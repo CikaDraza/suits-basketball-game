@@ -40,8 +40,10 @@ iza leđa i završavaju na suprotnoj ruci od početne. Vrati palicu u sredinu iz
 poteza. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
-Na telefonu se koriste džojstik i □/△/○/✕ u landscape
-prikazu. Mape za napad/odbranu i uređaje podešavaju se i pamte kroz Pause → Controls.
+Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
+ruke u odbrani, i □/△/○/✕. L2 menja post stav u napadu i niski stav u odbrani.
+R1 šalje držanu komandu za trčanje, a brzina i pravila trčanja tek treba da se
+definišu. Mape za napad/odbranu i uređaje podešavaju se i pamte kroz Pause → Controls.
 
 Svaki početak i restart ide sa leve aut linije. Ko postigne koš zadržava posed;
 aut pripada protivniku poslednjeg igrača koji je dodirnuo loptu.

@@ -10,7 +10,12 @@ import {
   stepBallHandling,
 } from '../simulation/ballHandling';
 import type { Camera } from 'three';
-import { resolveSkillFrame, type HandGesture } from '../input/skillGesture';
+import {
+  resolveSkillFrame,
+  SKILL_GESTURE_DEFAULTS,
+  type HandGesture,
+  type SkillVector,
+} from '../input/skillGesture';
 import { rightStickDebug } from '../input/rightStickDebug';
 import { createDefensiveHandInput, hasRaisedDefensiveHands } from '../input/defensiveHands';
 import {
@@ -38,6 +43,7 @@ import { isFreeMovement, isSoloPractice, practiceAttacker, useGameStore } from '
 import {
   getInputResetVersion,
   takeButtonEdges,
+  takeTouchSkillSamples,
   getHeldMovementDuration,
   takeReleasedMovements,
   useInputStore,
@@ -52,6 +58,7 @@ import { useHarnessStore } from '../state/harnessStore';
 import { useControlSettingsStore } from '../state/controlSettingsStore';
 import {
   readGamepadInput,
+  processSkillAxes,
   nthConnectedPad,
   createPadGate,
   getPadNeutral,
@@ -109,6 +116,8 @@ const defensiveInputs = [0, 1].map((slot) =>
     import.meta.env?.DEV ? (event) => motionAudit.gesture(slot, 'defense', event) : undefined,
   ),
 );
+let lastTouchStickVersion = -1;
+let padStickWasNeutral = false;
 
 /** Observe skill edges before Rapier; a release in a render frame cannot erase a pending command. */
 export function sampleDuelSkillInput(frame?: { camera: Camera }) {
@@ -117,19 +126,44 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
   const settings = useControlSettingsStore.getState();
   const pads = navigator.getGamepads?.() ?? [];
   const version = getInputResetVersion();
+  const touchSamples = takeTouchSkillSamples();
+  const { skill: touchVector, skillTouchActive } = useInputStore.getState();
+  if (touchSamples.length) lastTouchStickVersion = version;
   for (let slot = 0; slot < 2; slot++) {
     const pad = nthConnectedPad(pads, slot);
     const neutral = getPadNeutral(settings.profile, pad);
     const allowed = padGate(pad, slot, version, settings.profile.deadzone, neutral);
+    const context = inputContext(slot);
     const mapped = readGamepadInput(
       allowed ? pad : null,
-      settings.profile[inputContext(slot)],
+      settings.profile[context],
       settings.profile.deadzone,
       neutral,
     );
+    const padStickNeutral =
+      Math.hypot(mapped.skill.x, mapped.skill.z) <= SKILL_GESTURE_DEFAULTS.release;
+    const touchWasSelected = slot === 0 && lastTouchStickVersion === version;
+    // Keep the touch source during neutral so separate touch flicks can form a combo.
+    const touch =
+      touchWasSelected && (touchSamples.length > 0 || skillTouchActive || padStickNeutral);
+    const resumePadStick = touchWasSelected && !touch && padStickWasNeutral;
+    if (slot === 0) {
+      padStickWasNeutral = allowed && padStickNeutral;
+      if (!touch) lastTouchStickVersion = -1;
+    }
+    const device = touch
+      ? `touch:${context}`
+      : pad
+        ? JSON.stringify([pad.id, pad.index, pad.axes.length])
+        : null;
+    const raw = touch ? touchVector : mapped.skillRaw;
+    const vector = touch ? processSkillAxes(raw, settings.profile.deadzone) : mapped.skill;
     const player = duel.players[slot];
     const enabled =
-      allowed && (!freeMovement() || slot === 0) && isSimulationRunning() && !settings.capturing;
+      (touch || allowed) &&
+      (!freeMovement() || slot === 0) &&
+      isSimulationRunning() &&
+      !settings.capturing;
     const cameraAngle = frame
       ? Math.atan2(frame.camera.matrixWorld.elements[8], frame.camera.matrixWorld.elements[10])
       : c.camera.inputAngle;
@@ -138,7 +172,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       : skillVerticalScale;
     const defenseEnabled =
       enabled &&
-      inputContext(slot) === 'defense' &&
+      context === 'defense' &&
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
@@ -186,17 +220,6 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         gate,
       );
     }
-    player.defenseHands = defensiveInputs[slot].sample({
-      device: pad ? JSON.stringify([pad.id, pad.index, pad.axes.length]) : null,
-      version,
-      enabled: defenseEnabled,
-      time: duel.time,
-      vector: mapped.skill,
-      facing: player.angle,
-      cameraAngle,
-      verticalScale,
-    });
-    if (!defenseEnabled) player.defensePushAt = -10;
     const eligible =
       duel.owner === slot &&
       duel.ballState === 'held' &&
@@ -204,15 +227,17 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
-    skillInputs[slot].sample({
-      device: pad ? JSON.stringify([pad.id, pad.index, pad.axes.length]) : null,
+    const sample = {
+      device,
       version,
-      vector: mapped.skill,
-      hand: mapped.hand,
       facing: player.angle,
       time: duel.time,
       cameraAngle,
       verticalScale,
+    };
+    const offenseSample = {
+      ...sample,
+      hand: mapped.hand,
       enabled,
       eligible,
       ineligibleReason:
@@ -228,14 +253,36 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         duel.ballControl.mode === 'dribble' &&
         (duel.ballControl.crossing || duel.ballControl.skill !== null),
       crossingKind: duel.ballControl.owner === slot ? duel.ballControl.skill?.kind : null,
-    });
+    };
+    const sampleStick = (direction: SkillVector) => {
+      player.defenseHands = defensiveInputs[slot].sample({
+        ...sample,
+        enabled: defenseEnabled,
+        vector: direction,
+      });
+      skillInputs[slot].sample({ ...offenseSample, vector: direction });
+    };
+    if (touch && touchSamples.length) {
+      for (const { vector: next, cancelled } of touchSamples) {
+        if (cancelled) {
+          skillInputs[slot].reset('touch-cancelled');
+          defensiveInputs[slot].reset();
+          player.defensePushAt = -10;
+        }
+        sampleStick(processSkillAxes(next, settings.profile.deadzone));
+      }
+    } else {
+      // The pad was observed at neutral while touch owned RS, so its first flick can arm.
+      if (resumePadStick) sampleStick({ x: 0, z: 0 });
+      sampleStick(vector);
+    }
+    if (!defenseEnabled) player.defensePushAt = -10;
     if (import.meta.env?.DEV || useHarnessStore.getState().testMode) {
-      const resolved = resolveSkillFrame(mapped.skill, player.angle, cameraAngle, verticalScale);
+      const resolved = resolveSkillFrame(vector, player.angle, cameraAngle, verticalScale);
       const screenForward = resolved?.screenForward ??
         resolveSkillFrame({ x: 1, z: 0 }, player.angle, cameraAngle, verticalScale)
           ?.screenForward ?? { x: 0, z: 0 };
-      const context = inputContext(slot),
-        binding = settings.profile[context].gamepad;
+      const binding = settings.profile[context].gamepad;
       const defense = defensiveInputs[slot].debug,
         offense = skillInputs[slot];
       rightStickDebug[slot] = {
@@ -243,18 +290,20 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         legend: player.legend,
         context,
         time: duel.time,
-        device: pad?.id ?? null,
+        device: touch ? 'Touch RS' : (pad?.id ?? null),
         enabled,
         eligible: context === 'defense' ? defenseEnabled : eligible,
-        rawAxes: { axis2: pad?.axes[2] ?? 0, axis3: pad?.axes[3] ?? 0 },
+        rawAxes: touch
+          ? { axis2: raw.x, axis3: -raw.z }
+          : { axis2: pad?.axes[2] ?? 0, axis3: pad?.axes[3] ?? 0 },
         bindings: {
           left: binding.SKILL_LEFT,
           right: binding.SKILL_RIGHT,
           up: binding.SKILL_UP,
           down: binding.SKILL_DOWN,
         },
-        calibrated: mapped.skillRaw,
-        processed: mapped.skill,
+        calibrated: raw,
+        processed: vector,
         normalized: resolved?.normalized ?? { x: 0, z: 0 },
         screenForward,
         bodyRelative: resolved?.body ?? { left: 0, forward: 0 },
@@ -794,6 +843,7 @@ type Input = {
   chargePresses?: number;
   jump?: boolean;
   jumpPressed?: boolean;
+  sprint?: boolean;
   inbound?: boolean;
   inboundPressed?: boolean;
   skill?: HandGesture | null;
@@ -819,7 +869,7 @@ function controls(i: number, dt: number): Input {
     settings.profile.deadzone,
     neutral,
   );
-  const padSkill = skillInputs[i].take();
+  const stickSkill = skillInputs[i].take();
   const defensePush = defensiveInputs[i].takePush(duel.time);
   if (i === 0) {
     let x = input.moveX + mapped.x,
@@ -844,10 +894,11 @@ function controls(i: number, dt: number): Input {
       chargePresses: edges.filter((e) => e.action === 'chargeStance' && e.active).length,
       jump: input.jump || mapped.jump,
       jumpPressed: edges.some((e) => e.action === 'jump' && e.active),
+      sprint: input.sprint,
       inbound: input.inbound || mapped.inbound,
       inboundPressed: edges.some((e) => e.action === 'inbound' && e.active),
       hand,
-      skill: edgeHand ? null : padSkill,
+      skill: edgeHand ? null : stickSkill,
       defensePush,
       qPressed: edges.some((e) => e.action === 'actionB' && e.active),
       rPressed: edges.some((e) => e.action === 'actionA' && e.active),
@@ -866,7 +917,7 @@ function controls(i: number, dt: number): Input {
       mapped.jump ||
       mapped.inbound ||
       mapped.hand ||
-      padSkill ||
+      stickSkill ||
       defensePush ||
       Math.hypot(mapped.skill.x, mapped.skill.z) > 0)
   )
@@ -874,7 +925,7 @@ function controls(i: number, dt: number): Input {
   if (!pad && duel.p2Human) {
     duel.p2Human = false;
   }
-  if (duel.p2Human) return { ...mapped, hand: 0, skill: padSkill, defensePush };
+  if (duel.p2Human) return { ...mapped, hand: 0, skill: stickSkill, defensePush };
   if (useHarnessStore.getState().testMode) return { x: 0, z: 0, q: false, r: false };
   return cpu(i, dt);
 }

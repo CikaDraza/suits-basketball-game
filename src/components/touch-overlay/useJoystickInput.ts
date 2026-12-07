@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { dispatchGameInput } from './inputEvents';
 import type { ActionId } from './types';
+import { getInputResetVersion } from '../../game/state/inputStore';
 
 const directions = ['left', 'right', 'up', 'down'] as const;
 const directionActions: Record<(typeof directions)[number], ActionId> = {
@@ -11,17 +12,25 @@ const directionActions: Record<(typeof directions)[number], ActionId> = {
 };
 
 interface JoystickOptions {
+  action?: 'MOVE' | 'SKILL';
   enabled: boolean;
   deadzone: number;
   threshold: number;
   analogOnly: boolean;
 }
 
-export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: JoystickOptions) {
+export function useJoystickInput({
+  action = 'MOVE',
+  enabled,
+  deadzone,
+  threshold,
+  analogOnly,
+}: JoystickOptions) {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({
     pointerId: null as number | null,
+    version: 0,
     centerX: 0,
     centerY: 0,
     radius: 1,
@@ -29,16 +38,17 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
     digital: { left: false, right: false, up: false, down: false },
   });
   const emitAxis = useCallback(
-    (x: number, y: number) => {
+    (x: number, y: number, phase: 'change' | 'down' | 'up' | 'cancel' = 'change') => {
       const state = stateRef.current;
       const next = {
         x: Math.abs(x) < deadzone ? 0 : Math.round(x * 1000) / 1000,
         y: Math.abs(y) < deadzone ? 0 : Math.round(y * 1000) / 1000,
       };
-      if (next.x !== state.axis.x || next.y !== state.axis.y) {
+      if (phase !== 'change' || next.x !== state.axis.x || next.y !== state.axis.y) {
         state.axis = next;
-        dispatchGameInput('MOVE', 'change', { axis: next, source: 'touch' });
+        dispatchGameInput(action, phase, { axis: next, source: 'touch' });
       }
+      if (action === 'SKILL') return;
       const digital = {
         left: !analogOnly && x <= -threshold,
         right: !analogOnly && x >= threshold,
@@ -54,7 +64,7 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
       }
       state.digital = digital;
     },
-    [analogOnly, deadzone, threshold],
+    [action, analogOnly, deadzone, threshold],
   );
   const positionKnob = useCallback((x: number, y: number) => {
     const knob = knobRef.current;
@@ -63,17 +73,26 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
       knob.style.top = `${stateRef.current.radius + y}px`;
     }
   }, []);
-  const release = useCallback(() => {
-    stateRef.current.pointerId = null;
-    positionKnob(0, 0);
-    emitAxis(0, 0);
-  }, [emitAxis, positionKnob]);
+  const release = useCallback(
+    (cancelled: boolean) => {
+      const state = stateRef.current;
+      if (state.pointerId === null) return;
+      state.pointerId = null;
+      positionKnob(0, 0);
+      if (state.version === getInputResetVersion())
+        emitAxis(0, 0, action === 'MOVE' ? 'change' : cancelled ? 'cancel' : 'up');
+      state.axis = { x: 0, y: 0 };
+      state.digital = { left: false, right: false, up: false, down: false };
+    },
+    [action, emitAxis, positionKnob],
+  );
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (stateRef.current.pointerId !== null || !knobRef.current) return;
+      if (!enabled || stateRef.current.pointerId !== null || !knobRef.current) return;
       event.preventDefault();
       const state = stateRef.current;
       state.pointerId = event.pointerId;
+      state.version = getInputResetVersion();
       state.centerX = event.clientX;
       state.centerY = event.clientY;
       state.radius = Math.max(
@@ -82,9 +101,9 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
       );
       event.currentTarget.setPointerCapture(event.pointerId);
       positionKnob(0, 0);
-      emitAxis(0, 0);
+      if (action === 'SKILL') emitAxis(0, 0, 'down');
     },
-    [emitAxis, positionKnob],
+    [action, enabled, emitAxis, positionKnob],
   );
 
   useEffect(() => {
@@ -92,6 +111,10 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
     const onMove = (event: PointerEvent) => {
       const state = stateRef.current;
       if (event.pointerId !== state.pointerId) return;
+      if (state.version !== getInputResetVersion()) {
+        release(true);
+        return;
+      }
       event.preventDefault();
       const x = event.clientX - state.centerX;
       const y = event.clientY - state.centerY;
@@ -101,25 +124,33 @@ export function useJoystickInput({ enabled, deadzone, threshold, analogOnly }: J
       emitAxis((x * scale) / state.radius, (y * scale) / state.radius);
     };
     const onEnd = (event: PointerEvent) => {
-      if (event.pointerId === stateRef.current.pointerId) release();
+      if (event.pointerId === stateRef.current.pointerId) release(event.type !== 'pointerup');
     };
+    const cancel = () => release(true);
     const onVisibilityChange = () => {
-      if (document.hidden) release();
+      if (document.hidden) cancel();
     };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
-    window.addEventListener('blur', release);
+    window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
-      window.removeEventListener('blur', release);
+      window.removeEventListener('blur', cancel);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      release();
+      cancel();
     };
   }, [enabled, emitAxis, positionKnob, release]);
 
-  return { baseRef, knobRef, onPointerDown, onLostPointerCapture: release };
+  return {
+    baseRef,
+    knobRef,
+    onPointerDown,
+    onLostPointerCapture(event: ReactPointerEvent<HTMLDivElement>) {
+      if (event.pointerId === stateRef.current.pointerId) release(true);
+    },
+  };
 }

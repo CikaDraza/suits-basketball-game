@@ -3,13 +3,23 @@ import { motionRecorder } from '../../game/diagnostics/recorder';
 import { useEffect } from 'react';
 import { enableAudio } from '../../game/audio/audio';
 import { useGameStore } from '../../game/state/gameStore';
-import { useInputStore } from '../../game/state/inputStore';
+import { getInputResetVersion, useInputStore, type InputAction } from '../../game/state/inputStore';
 import { clamp } from '../../game/utils/math';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 import { GAME_INPUT_EVENT, type GameInputEvent } from './types';
 
 const digitalActions = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP', 'MOVE_DOWN'] as const;
 type DigitalAction = (typeof digitalActions)[number];
+const buttonActions = {
+  ACTION_A: 'actionA',
+  ACTION_B: 'actionB',
+  CHARGE_STANCE: 'chargeStance',
+  JUMP: 'jump',
+  INBOUND: 'inbound',
+  HAND_LEFT: 'handLeft',
+  HAND_RIGHT: 'handRight',
+  SPRINT: 'sprint',
+} as const satisfies Record<string, InputAction>;
 
 export function useInputBridge() {
   useEffect(() => {
@@ -21,15 +31,8 @@ export function useInputBridge() {
     };
     let analogX = 0;
     let analogZ = 0;
-    const actions = {
-      ACTION_A: { keyboard: false, touch: false, external: false },
-      ACTION_B: { keyboard: false, touch: false, external: false },
-      CHARGE_STANCE: { keyboard: false, touch: false, external: false },
-      JUMP: { keyboard: false, touch: false, external: false },
-      INBOUND: { keyboard: false, touch: false, external: false },
-      HAND_LEFT: { keyboard: false, touch: false, external: false },
-      HAND_RIGHT: { keyboard: false, touch: false, external: false },
-    };
+    const held = new Map<InputAction, Set<string>>();
+    let resetVersion = getInputResetVersion();
     const updateAxis = () =>
       useInputStore
         .getState()
@@ -37,16 +40,16 @@ export function useInputBridge() {
           clamp(analogX + Number(digital.MOVE_RIGHT) - Number(digital.MOVE_LEFT), -1, 1),
           clamp(analogZ + Number(digital.MOVE_UP) - Number(digital.MOVE_DOWN), -1, 1),
         );
-    const flush = () => {
+    const clearHeldInputs = () => {
       for (const action of digitalActions) digital[action] = false;
       analogX = 0;
       analogZ = 0;
-      for (const sources of Object.values(actions)) {
-        sources.keyboard = false;
-        sources.touch = false;
-        sources.external = false;
-      }
+      held.clear();
+      resetVersion = getInputResetVersion();
+    };
+    const flush = () => {
       useInputStore.getState().flush();
+      clearHeldInputs();
     };
     const onInput = (event: Event) => {
       const detail = (event as CustomEvent<GameInputEvent>).detail;
@@ -57,7 +60,8 @@ export function useInputBridge() {
           gameplayBridgeEnabled: useGameStore.getState().screen === 'playing',
         });
       if (!detail || useGameStore.getState().screen !== 'playing') return;
-      const { action, phase, axis, source } = detail;
+      if (resetVersion !== getInputResetVersion()) clearHeldInputs();
+      const { action, phase, axis, source, control } = detail;
       if (phase === 'down') enableAudio();
       const game = useGameStore.getState();
       if (
@@ -75,40 +79,23 @@ export function useInputBridge() {
         analogZ = -axis.y;
         updateAxis();
       }
+      if (action === 'SKILL' && source === 'touch' && axis)
+        useInputStore.getState().setSkillAxis(axis.x, -axis.y, phase);
       // Touch digitals remain available to event consumers. Movement already arrived
       // as the joystick's analog event, so adding it again would double the axis.
       if (Object.hasOwn(digital, action) && source !== 'touch') {
         digital[action as DigitalAction] = phase === 'down';
         updateAxis();
       }
-      const input = useInputStore.getState();
-      if (
-        action === 'ACTION_A' ||
-        action === 'ACTION_B' ||
-        action === 'CHARGE_STANCE' ||
-        action === 'JUMP' ||
-        action === 'INBOUND' ||
-        action === 'HAND_LEFT' ||
-        action === 'HAND_RIGHT'
-      ) {
-        const sources = actions[action];
-        sources[source ?? 'external'] = phase === 'down';
-        input.setAction(
-          action === 'ACTION_A'
-            ? 'actionA'
-            : action === 'ACTION_B'
-              ? 'actionB'
-              : action === 'CHARGE_STANCE'
-                ? 'chargeStance'
-                : action === 'JUMP'
-                  ? 'jump'
-                  : action === 'INBOUND'
-                    ? 'inbound'
-                    : action === 'HAND_LEFT'
-                      ? 'handLeft'
-                      : 'handRight',
-          Object.values(sources).some(Boolean),
-        );
+      if (Object.hasOwn(buttonActions, action)) {
+        const mapped = buttonActions[action as keyof typeof buttonActions];
+        const sources = held.get(mapped) ?? new Set<string>();
+        const key = source === 'touch' ? `touch:${control ?? ''}` : (source ?? 'external');
+        if (phase === 'down') sources.add(key);
+        else sources.delete(key);
+        if (sources.size) held.set(mapped, sources);
+        else held.delete(mapped);
+        useInputStore.getState().setAction(mapped, sources.size > 0);
       }
     };
     const onVisibilityChange = () => {

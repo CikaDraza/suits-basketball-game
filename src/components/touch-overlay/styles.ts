@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 
-/** Face-button size: small, PS5-pad-like, scaled to the short side of a landscape phone. */
-const FACE_BTN = 'min(10cqw, 54px, 14cqh)';
+const FACE_BTN = 'var(--touch-face-size)';
 
 export const styles: Record<string, CSSProperties> = {
   overlay: {
@@ -14,8 +13,9 @@ export const styles: Record<string, CSSProperties> = {
   },
   joyBase: {
     position: 'absolute',
-    width: 'min(27cqw, 132px, 30cqh)',
-    height: 'min(27cqw, 132px, 30cqh)',
+    width: 'var(--touch-stick-size)',
+    height: 'var(--touch-stick-size)',
+    bottom: 'var(--touch-bottom)',
     borderRadius: '50%',
     background: 'rgba(255, 255, 255, 0.08)',
     border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -35,13 +35,42 @@ export const styles: Record<string, CSSProperties> = {
     border: '1px solid rgba(255, 255, 255, 0.9)',
     boxShadow: '0 6px 12px rgba(0, 0, 0, 0.35)',
   },
+  skillBase: {
+    width: 'var(--touch-skill-size)',
+    height: 'var(--touch-skill-size)',
+    right: 'var(--touch-rs-right)',
+  },
+  skillKnob: {
+    display: 'grid',
+    placeItems: 'center',
+    color: '#111',
+    font: '700 clamp(9px, 3cqh, 13px)/1 system-ui, sans-serif',
+  },
   // diamond footprint: 3 button-widths square, small buttons like a PS5 pad
   faceCluster: {
     position: 'absolute',
-    right: '4cqw',
-    width: `calc(${FACE_BTN} * 2.75)`,
-    height: `calc(${FACE_BTN} * 2.75)`,
+    right: 'var(--touch-right)',
+    bottom: 'var(--touch-bottom)',
+    width: 'var(--touch-face-cluster)',
+    height: 'var(--touch-face-cluster)',
     pointerEvents: 'none',
+  },
+  shoulder: {
+    width: 'calc(var(--touch-face-size) * 1.55)',
+    height: 'clamp(32px, 9cqh, 44px)',
+    borderRadius: 8,
+    fontSize: 'clamp(13px, 3.5cqh, 17px)',
+    fontWeight: 700,
+  },
+  leftShoulder: {
+    left: 'calc(var(--touch-left) + var(--touch-stick-size) / 2)',
+    bottom: 'calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap))',
+    transform: 'translateX(-50%)',
+  },
+  rightShoulder: {
+    right: 'calc(var(--touch-right) + var(--touch-face-cluster) / 2)',
+    bottom: 'calc(var(--touch-bottom) + var(--touch-face-cluster) + var(--touch-gap))',
+    transform: 'translateX(50%)',
   },
   btn: {
     position: 'absolute',

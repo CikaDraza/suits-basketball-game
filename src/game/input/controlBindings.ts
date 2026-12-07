@@ -21,7 +21,7 @@ export type ControlContext = 'offense' | 'defense';
 export type InputDevice = 'keyboard' | 'gamepad' | 'mobile';
 export type PadBinding =
   { kind: 'button'; index: number } | { kind: 'axis'; index: number; sign: 1 | -1 };
-export const TOUCH_SLOTS = ['square', 'triangle', 'circle', 'cross', 'jump'] as const;
+export const TOUCH_SLOTS = ['square', 'triangle', 'circle', 'cross'] as const;
 export type TouchSlot = (typeof TOUCH_SLOTS)[number];
 export interface ContextBindings {
   keyboard: Record<ControlAction, string[]>;
@@ -78,7 +78,6 @@ export const TOUCH_GLYPHS: Record<TouchSlot, string> = {
   triangle: '△',
   circle: '○',
   cross: '✕',
-  jump: '↑',
 };
 export function createDefaultProfile(): ControlProfile {
   const context = (): ContextBindings => ({
@@ -123,7 +122,6 @@ export function createDefaultProfile(): ControlProfile {
       triangle: 'ACTION_B',
       circle: 'CHARGE_STANCE',
       cross: 'HAND_RIGHT',
-      jump: 'JUMP',
     },
   });
   const offense = context(),

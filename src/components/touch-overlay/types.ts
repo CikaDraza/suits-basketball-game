@@ -3,11 +3,11 @@ import {
   CONTROL_ACTIONS,
   type ControlAction,
 } from '../../game/input/controlBindings';
-export type ActionId = ControlAction | 'MOVE';
+export type ActionId = ControlAction | 'MOVE' | 'SKILL' | 'SPRINT';
 
 export const GAME_INPUT_EVENT = 'game:input';
 
-export type ActionPhase = 'down' | 'up' | 'change';
+export type ActionPhase = 'down' | 'up' | 'change' | 'cancel';
 
 export interface GameInputEvent {
   action: ActionId;
@@ -15,7 +15,7 @@ export interface GameInputEvent {
   axis?: { x: number; y: number };
   value?: number;
   source?: 'keyboard' | 'touch';
-  /** Physical on-screen control name for development input tracing. */
+  /** On-screen control identity for independent holds and development tracing. */
   control?: string;
 }
 

@@ -1,4 +1,5 @@
 import type { ContextBindings, ControlProfile, PadBinding } from './controlBindings';
+import type { SkillVector } from './skillGesture';
 export type PadState = Pick<Gamepad, 'axes' | 'buttons'>;
 export type PadDevice = Pick<Gamepad, 'id' | 'mapping' | 'axes'>;
 export function padCalibrationKey(pad: PadDevice): string {
@@ -42,6 +43,12 @@ export function padValue(
   if (b.kind === 'button') return Math.max(0, Math.min(1, raw));
   return raw <= deadzone ? 0 : Math.min(1, (raw - deadzone) / (1 - deadzone));
 }
+export function processSkillAxes({ x, z }: SkillVector, deadzone: number): SkillVector {
+  const length = Math.hypot(x, z);
+  if (length <= deadzone) return { x: 0, z: 0 };
+  const magnitude = (Math.min(1, length) - deadzone) / (1 - deadzone);
+  return { x: (x / length) * magnitude, z: (z / length) * magnitude };
+}
 export function readGamepadInput(
   pad: PadState | null,
   map: ContextBindings,
@@ -57,18 +64,10 @@ export function readGamepadInput(
     x /= length;
     z /= length;
   }
-  const rawSkillX = value('SKILL_RIGHT', 0) - value('SKILL_LEFT', 0),
-    rawSkillZ = value('SKILL_UP', 0) - value('SKILL_DOWN', 0);
-  const skillLength = Math.hypot(rawSkillX, rawSkillZ);
-  const skillMagnitude =
-    skillLength <= deadzone ? 0 : (Math.min(1, skillLength) - deadzone) / (1 - deadzone);
-  const skill =
-    skillLength > 0
-      ? {
-          x: (rawSkillX / skillLength) * skillMagnitude,
-          z: (rawSkillZ / skillLength) * skillMagnitude,
-        }
-      : { x: 0, z: 0 };
+  const skillRaw = {
+    x: value('SKILL_RIGHT', 0) - value('SKILL_LEFT', 0),
+    z: value('SKILL_UP', 0) - value('SKILL_DOWN', 0),
+  };
   return {
     x,
     z,
@@ -78,9 +77,9 @@ export function readGamepadInput(
     r: value('ACTION_A') > 0.5,
     inbound: value('INBOUND') > 0.5,
     hand: 0,
-    skill,
+    skill: processSkillAxes(skillRaw, deadzone),
     /** Calibrated/remapped screen vector before the radial deadzone (diagnostics). */
-    skillRaw: { x: rawSkillX, z: rawSkillZ },
+    skillRaw,
     pause: value('PAUSE') > 0.5,
   };
 }

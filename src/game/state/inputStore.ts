@@ -3,13 +3,24 @@ import { create } from 'zustand';
 import { clamp } from '../utils/math';
 import { config } from '../data/gameConfig';
 import { createMovementTracker } from '../simulation/heldMovement';
+import type { SkillVector } from '../input/skillGesture';
 
 export type InputAction =
-  'actionA' | 'actionB' | 'chargeStance' | 'jump' | 'inbound' | 'handLeft' | 'handRight' | 'pause';
+  | 'actionA'
+  | 'actionB'
+  | 'chargeStance'
+  | 'jump'
+  | 'inbound'
+  | 'handLeft'
+  | 'handRight'
+  | 'pause'
+  | 'sprint';
 
 interface InputState {
   moveX: number;
   moveZ: number;
+  skill: SkillVector;
+  skillTouchActive: boolean;
   actionA: boolean;
   actionB: boolean;
   chargeStance: boolean;
@@ -18,10 +29,13 @@ interface InputState {
   handLeft: boolean;
   handRight: boolean;
   pause: boolean;
+  /** Held R1 intent for future sprint gameplay. */
+  sprint: boolean;
 }
 
 interface InputStore extends InputState {
   setAxis: (x: number, z: number) => void;
+  setSkillAxis: (x: number, z: number, phase: 'down' | 'up' | 'change' | 'cancel') => void;
   setAction: (action: InputAction, active: boolean) => void;
   flush: () => void;
 }
@@ -29,6 +43,8 @@ interface InputStore extends InputState {
 const EMPTY_INPUT: InputState = {
   moveX: 0,
   moveZ: 0,
+  skill: { x: 0, z: 0 },
+  skillTouchActive: false,
   actionA: false,
   actionB: false,
   chargeStance: false,
@@ -37,6 +53,7 @@ const EMPTY_INPUT: InputState = {
   handLeft: false,
   handRight: false,
   pause: false,
+  sprint: false,
 };
 
 const normalizeAxis = (value: number) => (Number.isFinite(value) ? clamp(value, -1, 1) : 0);
@@ -44,8 +61,12 @@ const normalizeAxis = (value: number) => (Number.isFinite(value) ? clamp(value, 
 // Cancellation also covers gamepads and an empty flush without notifying UI subscribers.
 let inputResetVersion = 0;
 const buttonEdges: { action: InputAction; active: boolean }[] = [];
+const skillSamples: { vector: SkillVector; cancelled: boolean }[] = [];
 export function takeButtonEdges() {
   return buttonEdges.splice(0);
+}
+export function takeTouchSkillSamples() {
+  return skillSamples.splice(0);
 }
 export const getInputResetVersion = () => inputResetVersion;
 const movement = createMovementTracker(config.player.minMove);
@@ -64,6 +85,18 @@ export const useInputStore = create<InputStore>((set) => ({
       return { moveX, moveZ };
     });
   },
+  setSkillAxis: (x, z, phase) => {
+    const cancelled = phase === 'cancel';
+    // Screen Y is inverted by the touch bridge, so neutral can arrive as -0.
+    const vector = { x: normalizeAxis(x) || 0, z: normalizeAxis(z) || 0 };
+    if (cancelled) skillSamples.length = 0;
+    if (skillSamples.length === 128) skillSamples.shift();
+    skillSamples.push({ vector, cancelled });
+    set((state) => ({
+      skill: vector,
+      skillTouchActive: phase === 'change' ? state.skillTouchActive : phase === 'down',
+    }));
+  },
   setAction: (action, active) => {
     set((state) => {
       if (state[action] === active) return state;
@@ -78,9 +111,13 @@ export const useInputStore = create<InputStore>((set) => ({
     inputResetVersion++;
     movement.cancel();
     buttonEdges.length = 0;
+    skillSamples.length = 0;
     set((state) =>
       state.moveX === 0 &&
       state.moveZ === 0 &&
+      state.skill.x === 0 &&
+      state.skill.z === 0 &&
+      !state.skillTouchActive &&
       !state.actionA &&
       !state.actionB &&
       !state.chargeStance &&
@@ -88,7 +125,8 @@ export const useInputStore = create<InputStore>((set) => ({
       !state.inbound &&
       !state.handLeft &&
       !state.handRight &&
-      !state.pause
+      !state.pause &&
+      !state.sprint
         ? state
         : EMPTY_INPUT,
     );

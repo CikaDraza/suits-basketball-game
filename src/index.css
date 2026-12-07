@@ -49,6 +49,17 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   container-type: size;
+  --touch-bottom: max(4cqh, 34px, env(safe-area-inset-bottom, 0px));
+  --touch-left: max(4cqw, env(safe-area-inset-left, 0px));
+  --touch-right: max(4cqw, env(safe-area-inset-right, 0px));
+  --touch-stick-size: min(27cqw, 132px, 30cqh);
+  --touch-skill-size: min(var(--touch-stick-size), 16cqw);
+  --touch-face-size: min(10cqw, 54px, 14cqh);
+  --touch-face-cluster: calc(var(--touch-face-size) * 2.75);
+  --touch-gap: clamp(8px, 2cqw, 24px);
+  --touch-rs-right: calc(var(--touch-right) + var(--touch-face-cluster) + var(--touch-gap));
+  --touch-inbound-left: calc(var(--touch-left) + var(--touch-stick-size) + var(--touch-gap));
+  --touch-inbound-size: 52px;
 }
 .hud {
   position: absolute;
@@ -249,10 +260,10 @@ h2 span {
 .inbound-prompt {
   pointer-events: auto;
   position: absolute;
-  bottom: calc(max(4cqh, 34px) + min(27cqw, 132px, 30cqh) + 12px);
-  left: 5%;
-  height: 52px;
-  width: 52px;
+  bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
+  left: var(--touch-inbound-left);
+  height: var(--touch-inbound-size);
+  width: var(--touch-inbound-size);
   border-radius: 50%;
   border: 2px solid #ee5948;
   color: #ff7564;
@@ -661,8 +672,16 @@ h2 span {
     top: 12px;
   }
   .bottom-info {
+    --meter-left: calc(var(--touch-left) + var(--touch-stick-size) + 8px);
+    --meter-right: calc(100% - var(--touch-rs-right) - var(--touch-skill-size) - 8px);
+    --meter-width: min(150px, calc(var(--meter-right) - var(--meter-left)));
     bottom: 30px;
-    width: 150px;
+    left: clamp(
+      calc(var(--meter-left) + var(--meter-width) / 2),
+      50%,
+      calc(var(--meter-right) - var(--meter-width) / 2)
+    );
+    width: var(--meter-width);
     padding: 5px 12px 6px;
     background: #05080bd9;
     border: 1px solid var(--line);
@@ -679,6 +698,15 @@ h2 span {
   }
   .control-legend {
     bottom: 10px;
+  }
+  .brand-footer {
+    position: static;
+  }
+}
+
+@media (max-height: 400px) and (min-aspect-ratio: 1/1) {
+  .court-heading {
+    left: calc(var(--touch-inbound-left) + var(--touch-inbound-size) + 8px);
   }
 }
 

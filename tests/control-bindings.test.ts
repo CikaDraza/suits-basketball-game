@@ -128,6 +128,25 @@ test('right-stick capture ignores buttons and accepts only the deliberate signed
   assert.equal(useControlSettingsStore.getState().profile.offense.gamepad.HAND_LEFT, null);
 });
 
+test('legacy mobile profiles keep the face bindings and discard the removed arrow slot', () => {
+  const defaults = createDefaultProfile();
+  const saved = {
+    ...defaults,
+    offense: {
+      ...defaults.offense,
+      mobile: { ...defaults.offense.mobile, square: 'JUMP', jump: 'ACTION_A' },
+    },
+    defense: { ...defaults.defense, mobile: { ...defaults.defense.mobile, jump: 'JUMP' } },
+  };
+  const restored = restoreProfile(saved);
+  assert.deepEqual(restored.offense.mobile, { ...defaults.offense.mobile, square: 'JUMP' });
+  assert.deepEqual(restored.defense.mobile, defaults.defense.mobile);
+  for (const context of ['offense', 'defense'] as const) {
+    assert.deepEqual(restored[context].gamepad, defaults[context].gamepad);
+    assert.deepEqual(restored[context].keyboard, defaults[context].keyboard);
+  }
+});
+
 test('saved profiles gain a separate inbound default and reject non-axis stick bindings', () => {
   const restored = restoreProfile({
     offense: {
