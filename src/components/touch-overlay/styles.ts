@@ -35,17 +35,6 @@ export const styles: Record<string, CSSProperties> = {
     border: '1px solid rgba(255, 255, 255, 0.9)',
     boxShadow: '0 6px 12px rgba(0, 0, 0, 0.35)',
   },
-  skillBase: {
-    width: 'var(--touch-skill-size)',
-    height: 'var(--touch-skill-size)',
-    right: 'var(--touch-rs-right)',
-  },
-  skillKnob: {
-    display: 'grid',
-    placeItems: 'center',
-    color: '#111',
-    font: '700 clamp(9px, 3cqh, 13px)/1 system-ui, sans-serif',
-  },
   // diamond footprint: 3 button-widths square, small buttons like a PS5 pad
   faceCluster: {
     position: 'absolute',

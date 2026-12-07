@@ -7,7 +7,7 @@ test.setTimeout(60_000);
 
 const ls = (page: Page) => page.getByLabel('Movement joystick');
 const rs = (page: Page) => page.getByLabel('Right stick (RS)');
-const l2 = (page: Page) => page.getByRole('button', { name: /^L2:/ });
+const l1 = (page: Page) => page.getByRole('button', { name: /^L1:/ });
 const r1 = (page: Page) => page.getByRole('button', { name: /^R1:/ });
 const button = (page: Page, face: string) =>
   page.getByRole('button', { name: new RegExp(`^${face}:`) });
@@ -49,23 +49,27 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
   page.on('pageerror', (error) => errors.push(error.message));
   await bootGame(page);
   await expect(page.getByRole('button', { name: /^Jump:/ })).toHaveCount(0);
+  await expect(rs(page)).toHaveText('');
   const faces = ['Square', 'Triangle', 'Circle', 'Cross'].map((face) => button(page, face));
-  const look = [ls(page), rs(page), l2(page), r1(page), ...faces];
+  const look = [ls(page), rs(page), l1(page), r1(page), ...faces];
   for (const [width, height] of [
+    [480, 320],
     [568, 320],
     [667, 375],
     [844, 390],
   ]) {
     await page.setViewportSize({ width, height });
     const bounds = await Promise.all(look.map(box));
-    const [left, right, trigger, bumper, square, triangle] = bounds;
+    const [left, right, stance, bumper, square, triangle] = bounds;
+    expect(right.width).toEqual(left.width);
+    expect(right.height).toEqual(left.height);
     expect(Math.abs(left.y + left.height - right.y - right.height)).toBeLessThan(1);
     expect(right.x + right.width).toBeLessThan(square.x);
-    expect(trigger.y + trigger.height).toBeLessThan(left.y);
+    expect(stance.y + stance.height).toBeLessThan(left.y);
     expect(bumper.y + bumper.height).toBeLessThan(triangle.y);
     expect(bumper.width).toBeGreaterThan(bumper.height);
-    expect(trigger.width).toBeGreaterThan(trigger.height);
-    expectSeparate(trigger, await box(page.locator('.court-heading')));
+    expect(stance.width).toBeGreaterThan(stance.height);
+    expectSeparate(stance, await box(page.locator('.court-heading')));
     const hud = await Promise.all([
       box(page.getByRole('button', { name: 'Pause', exact: true })),
       box(page.locator('.bottom-info')),
@@ -109,7 +113,7 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
   const left = await center(ls(page), 1);
   const right = await center(rs(page), 2);
   const bumper = await center(r1(page), 3);
-  const trigger = await center(l2(page), 4);
+  const stance = await center(l1(page), 4);
   const triangle = await center(button(page, 'Triangle'), 5);
   const leftMove = { ...left, x: left.x + 26 };
   const rightMove = { ...right, y: right.y - 65 };
@@ -119,8 +123,8 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
     ...touchPoints: (typeof left)[]
   ) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
   try {
-    await send('touchStart', left, right, bumper, trigger, triangle);
-    await send('touchMove', leftMove, rightMove, bumper, trigger, triangle);
+    await send('touchStart', left, right, bumper, stance, triangle);
+    await send('touchMove', leftMove, rightMove, bumper, stance, triangle);
     await expect
       .poll(() => readInput(page))
       .toMatchObject({
@@ -134,7 +138,7 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
     expect(input.skill.z).toBeGreaterThan(0.75);
 
     await send('touchEnd', bumper);
-    await send('touchEnd', trigger);
+    await send('touchEnd', stance);
     await expect
       .poll(() => readInput(page))
       .toMatchObject({
@@ -177,8 +181,8 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
         skillTouchActive: false,
       });
     await send('touchCancel');
-    await send('touchStart', right, bumper, trigger);
-    await send('touchMove', rightMove, bumper, trigger);
+    await send('touchStart', right, bumper, stance);
+    await send('touchMove', rightMove, bumper, stance);
     await expect
       .poll(() => readInput(page))
       .toMatchObject({ sprint: true, actionB: true, skillTouchActive: true });
@@ -196,7 +200,7 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
   }
 });
 
-test('L2 toggles both stances and RS reaches the existing offense and defense gameplay', async ({
+test('L1 toggles both stances and RS reaches the existing offense and defense gameplay', async ({
   page,
 }) => {
   await bootGame(page);
@@ -206,18 +210,18 @@ test('L2 toggles both stances and RS reaches the existing offense and defense ga
     return (state.time as number) > 0 && state.screen === 'playing' && state.owner === 0;
   });
   expect(await fighter(page)).toMatchObject({ mode: 'idle', handling: 'hold' });
-  await expect(l2(page)).toHaveAccessibleName('L2: post stance');
-  await l2(page).tap();
+  await expect(l1(page)).toHaveAccessibleName('L1: post stance');
+  await l1(page).tap();
   await expect.poll(async () => (await fighter(page)).mode).toBe('post');
   await expect
     .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)?.posture))
     .toBe('post');
 
   const right = await center(rs(page), 1);
-  const trigger = await center(l2(page), 2);
+  const stance = await center(l1(page), 2);
   const client = await page.context().newCDPSession(page);
   try {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [trigger] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stance] });
     await expect.poll(async () => (await fighter(page)).mode).toBe('idle');
     await expect.poll(async () => (await readInput(page)).actionB).toBe(true);
     await expect
@@ -247,8 +251,8 @@ test('L2 toggles both stances and RS reaches the existing offense and defense ga
       seam.teleport('ball', [8.88, 0.28, 0]);
     });
     await expect.poll(async () => (await snapshot(page)).owner).toBe(1);
-    await expect(l2(page)).toHaveAccessibleName('L2: low defensive stance');
-    await l2(page).tap();
+    await expect(l1(page)).toHaveAccessibleName('L1: low defensive stance');
+    await l1(page).tap();
     await expect.poll(async () => (await fighter(page)).mode).toBe('post');
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))
@@ -267,7 +271,7 @@ test('L2 toggles both stances and RS reaches the existing offense and defense ga
     await expect.poll(async () => (await fighter(page)).defenseHands).toBe('up');
     await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
     await expect.poll(async () => (await fighter(page)).defenseHands).toBe('none');
-    await l2(page).tap();
+    await l1(page).tap();
     await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', defenseReleased: true });
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))

@@ -68,18 +68,20 @@ function ShoulderButton({
   description,
   action,
 }: {
-  readonly label: 'L2' | 'R1';
+  readonly label: 'L1' | 'R1';
   readonly description: string;
   readonly action: ActionId;
 }) {
-  const events = useActionButton(action, { control: label });
+  const isLeftShoulder = label === 'L1';
+  // The input bridge tracks held touches by their existing control IDs.
+  const events = useActionButton(action, { control: isLeftShoulder ? 'L2' : label });
   return (
     <button
       type="button"
       style={{
         ...styles.btn,
         ...styles.shoulder,
-        ...(label === 'L2' ? styles.leftShoulder : styles.rightShoulder),
+        ...(isLeftShoulder ? styles.leftShoulder : styles.rightShoulder),
       }}
       aria-label={`${label}: ${description}`}
       {...events}
@@ -136,16 +138,14 @@ export function TouchOverlay({
           </div>
           <div
             ref={skillBase}
-            style={{ ...styles.joyBase, ...styles.skillBase }}
+            style={{ ...styles.joyBase, right: 'var(--touch-rs-right)' }}
             {...skillEvents}
             aria-label="Right stick (RS)"
           >
-            <div ref={skillKnob} style={{ ...styles.joyKnob, ...styles.skillKnob }}>
-              RS
-            </div>
+            <div ref={skillKnob} style={styles.joyKnob} />
           </div>
           <ShoulderButton
-            label="L2"
+            label="L1"
             description={context === 'offense' ? 'post stance' : 'low defensive stance'}
             action="ACTION_B"
           />

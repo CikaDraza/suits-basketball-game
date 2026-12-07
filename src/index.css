@@ -52,8 +52,13 @@ button:focus-visible {
   --touch-bottom: max(4cqh, 34px, env(safe-area-inset-bottom, 0px));
   --touch-left: max(4cqw, env(safe-area-inset-left, 0px));
   --touch-right: max(4cqw, env(safe-area-inset-right, 0px));
-  --touch-stick-size: min(27cqw, 132px, 30cqh);
-  --touch-skill-size: min(var(--touch-stick-size), 16cqw);
+  /* Leave room for the meter and its side gaps on narrow landscape screens. */
+  --touch-stick-size: min(
+    27cqw,
+    132px,
+    30cqh,
+    calc((100cqw - var(--touch-left) - var(--touch-rs-right) - min(32cqw, 166px)) / 2)
+  );
   --touch-face-size: min(10cqw, 54px, 14cqh);
   --touch-face-cluster: calc(var(--touch-face-size) * 2.75);
   --touch-gap: clamp(8px, 2cqw, 24px);
@@ -673,7 +678,7 @@ h2 span {
   }
   .bottom-info {
     --meter-left: calc(var(--touch-left) + var(--touch-stick-size) + 8px);
-    --meter-right: calc(100% - var(--touch-rs-right) - var(--touch-skill-size) - 8px);
+    --meter-right: calc(100% - var(--touch-rs-right) - var(--touch-stick-size) - 8px);
     --meter-width: min(150px, calc(var(--meter-right) - var(--meter-left)));
     bottom: 30px;
     left: clamp(

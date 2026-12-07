@@ -156,7 +156,7 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
               <div className="controls-actions" aria-label="Mapiranje akcija">
                 {device === 'mobile' && (
                   <p className="controls-note">
-                    LS služi za kretanje, RS za dribling i ruke u odbrani. L2 menja stav. R1 je
+                    LS služi za kretanje, RS za dribling i ruke u odbrani. L1 menja stav. R1 je
                     rezervisan za trčanje.
                   </p>
                 )}

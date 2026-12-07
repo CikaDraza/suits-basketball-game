@@ -4,7 +4,7 @@ const helpSections = [
   {
     title: '01 / OWN THE PAINT',
     description:
-      'Joystick, WASD or arrows to move. Q / L1-LB or touch L2 / △ toggles stance. F / Triangle-Y makes a small jump. Jump can also be assigned to a touch face button in Controls. Push toward the hoop to back down. Left/right + Q while posting spins toward the rim.',
+      'Joystick, WASD or arrows to move. Q / L1-LB or touch L1 / △ toggles stance. F / Triangle-Y makes a small jump. Jump can also be assigned to a touch face button in Controls. Push toward the hoop to back down. Left/right + Q while posting spins toward the rim.',
   },
   {
     title: '02 / CASH THE SHOT',
@@ -14,7 +14,7 @@ const helpSections = [
   {
     title: '03 / DIRTY DEFENSE',
     description:
-      'Hold □ / R to contest. The right stick (RS on touch) controls defensive arms. Forward raises both arms. Two quick forward flicks push when contact is within reach. Hold back to brace with one forearm. Return to neutral between flicks. Q or touch L2 toggles low stance. Hold ○ / B or V to set for a charge. Double-tap the same control to flop backward. Mash Q, R or flick the stick to get up faster.',
+      'Hold □ / R to contest. The right stick (RS on touch) controls defensive arms. Forward raises both arms. Two quick forward flicks push when contact is within reach. Hold back to brace with one forearm. Return to neutral between flicks. Q or touch L1 toggles low stance. Hold ○ / B or V to set for a charge. Double-tap the same control to flop backward. Mash Q, R or flick the stick to get up faster.',
   },
   {
     title: '04 / KNOW WHEN TO REST',
