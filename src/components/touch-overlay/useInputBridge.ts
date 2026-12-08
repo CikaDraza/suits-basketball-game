@@ -6,6 +6,9 @@ import { useGameStore } from '../../game/state/gameStore';
 import { getInputResetVersion, useInputStore, type InputAction } from '../../game/state/inputStore';
 import { clamp } from '../../game/utils/math';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
+import { TOUCH_SLOTS } from '../../game/input/controlBindings';
+import { hudControlContext } from '../../game/input/controlContext';
+import { createSprintLatch } from './sprintLatch';
 import { GAME_INPUT_EVENT, type GameInputEvent } from './types';
 
 const digitalActions = ['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP', 'MOVE_DOWN'] as const;
@@ -32,6 +35,7 @@ export function useInputBridge() {
     let analogX = 0;
     let analogZ = 0;
     const held = new Map<InputAction, Set<string>>();
+    const sprintLatch = createSprintLatch();
     let resetVersion = getInputResetVersion();
     const updateAxis = () =>
       useInputStore
@@ -45,11 +49,24 @@ export function useInputBridge() {
       analogX = 0;
       analogZ = 0;
       held.clear();
+      sprintLatch.clear();
       resetVersion = getInputResetVersion();
     };
     const flush = () => {
       useInputStore.getState().flush();
       clearHeldInputs();
+    };
+    const syncSprint = () => {
+      const { latched } = sprintLatch;
+      const input = useInputStore.getState();
+      input.setAction('sprint', Boolean(latched || held.get('sprint')?.size));
+      if (input.sprintLatchedControl !== latched)
+        useInputStore.setState({ sprintLatchedControl: latched });
+    };
+    const cancelSprintLatch = () => {
+      if (resetVersion !== getInputResetVersion()) clearHeldInputs();
+      sprintLatch.clear();
+      syncSprint();
     };
     const onInput = (event: Event) => {
       const detail = (event as CustomEvent<GameInputEvent>).detail;
@@ -61,7 +78,7 @@ export function useInputBridge() {
         });
       if (!detail || useGameStore.getState().screen !== 'playing') return;
       if (resetVersion !== getInputResetVersion()) clearHeldInputs();
-      const { action, phase, axis, source, control } = detail;
+      const { action, phase, axis, source, control, timeStamp } = detail;
       if (phase === 'down') enableAudio();
       const game = useGameStore.getState();
       if (
@@ -91,18 +108,43 @@ export function useInputBridge() {
         const mapped = buttonActions[action as keyof typeof buttonActions];
         const sources = held.get(mapped) ?? new Set<string>();
         const key = source === 'touch' ? `touch:${control ?? ''}` : (source ?? 'external');
+        if (mapped === 'sprint' && source === 'touch') {
+          const slot = TOUCH_SLOTS.find((slot) => slot === control);
+          if (slot) {
+            const bindings = useControlSettingsStore.getState().profile[hudControlContext(game)];
+            if (phase === 'down') {
+              if (bindings.mobile[slot] !== 'SPRINT') return;
+              if (!sources.has(key)) sprintLatch.down(slot, timeStamp ?? performance.now());
+            } else if (phase === 'up' && sources.has(key)) {
+              sprintLatch.up(slot, timeStamp ?? performance.now());
+            } else if (phase === 'cancel') sprintLatch.clear();
+          }
+        }
         if (phase === 'down') sources.add(key);
         else sources.delete(key);
         if (sources.size) held.set(mapped, sources);
         else held.delete(mapped);
-        useInputStore.getState().setAction(mapped, sources.size > 0);
+        if (mapped === 'sprint') syncSprint();
+        else useInputStore.getState().setAction(mapped, sources.size > 0);
       }
     };
     const onVisibilityChange = () => {
       if (document.hidden) flush();
     };
     const unsubscribe = useGameStore.subscribe((state, previous) => {
-      if (state.screen !== previous.screen || state.revision !== previous.revision) flush();
+      if (state.screen !== previous.screen || state.revision !== previous.revision) {
+        flush();
+        return;
+      }
+      const context = hudControlContext(state);
+      if (context === hudControlContext(previous)) return;
+      if (resetVersion !== getInputResetVersion()) clearHeldInputs();
+      // A shared binding remains held through a catch or shot. A reassigned slot releases.
+      const bindings = useControlSettingsStore.getState().profile[context].mobile;
+      for (const slot of TOUCH_SLOTS)
+        if (bindings[slot] !== 'SPRINT') held.get('sprint')?.delete(`touch:${slot}`);
+      if (sprintLatch.slot && bindings[sprintLatch.slot] !== 'SPRINT') sprintLatch.clear();
+      syncSprint();
     });
 
     const unsubscribeSettings = useControlSettingsStore.subscribe((next, previous) => {
@@ -114,10 +156,12 @@ export function useInputBridge() {
     });
     window.addEventListener(GAME_INPUT_EVENT, onInput);
     window.addEventListener('blur', flush);
+    window.addEventListener('pointercancel', cancelSprintLatch);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener(GAME_INPUT_EVENT, onInput);
       window.removeEventListener('blur', flush);
+      window.removeEventListener('pointercancel', cancelSprintLatch);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       unsubscribe();
       unsubscribeSettings();

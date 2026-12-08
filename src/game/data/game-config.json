@@ -400,6 +400,7 @@
   },
   "movement": {
     "sprintMultiplier": 2.5,
+    "sprintDistance": 13.5,
     "accelTime": 0.4,
     "brakeTime": 0.28
   },

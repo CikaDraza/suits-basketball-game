@@ -4,6 +4,7 @@ import { clamp } from '../utils/math';
 import { config } from '../data/gameConfig';
 import { createMovementTracker } from '../simulation/heldMovement';
 import type { SkillVector } from '../input/skillGesture';
+import type { TouchSlot } from '../input/controlBindings';
 
 export type InputAction =
   | 'actionA'
@@ -29,8 +30,9 @@ interface InputState {
   handLeft: boolean;
   handRight: boolean;
   pause: boolean;
-  /** Held intent from the assigned mobile Sprint control. */
+  /** Effective held or latched intent from the assigned Sprint control. */
   sprint: boolean;
+  sprintLatchedControl: TouchSlot | null;
 }
 
 interface InputStore extends InputState {
@@ -54,6 +56,7 @@ const EMPTY_INPUT: InputState = {
   handRight: false,
   pause: false,
   sprint: false,
+  sprintLatchedControl: null,
 };
 
 const normalizeAxis = (value: number) => (Number.isFinite(value) ? clamp(value, -1, 1) : 0);
@@ -126,7 +129,8 @@ export const useInputStore = create<InputStore>((set) => ({
       !state.handLeft &&
       !state.handRight &&
       !state.pause &&
-      !state.sprint
+      !state.sprint &&
+      state.sprintLatchedControl === null
         ? state
         : EMPTY_INPUT,
     );

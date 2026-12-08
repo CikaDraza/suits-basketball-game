@@ -17,34 +17,41 @@ export function useActionButton(
   const pointerId = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const release = useCallback(() => {
-    pointerId.current = null;
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    if (!action || !pressed.current) return;
-    pressed.current = false;
-    if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.1)';
-    dispatchGameInput(action, 'up', { source: 'touch', control });
-  }, [action, highlight, control]);
-  const press = useCallback(() => {
-    if (!action || pressed.current) return;
-    pressed.current = true;
-    if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.25)';
-    dispatchGameInput(action, 'down', { source: 'touch', control });
-    if (pulseMs !== undefined) timer.current = setTimeout(release, pulseMs);
-  }, [action, highlight, pulseMs, release, control]);
+  const release = useCallback(
+    (phase: 'up' | 'cancel' = 'up', timeStamp?: number) => {
+      pointerId.current = null;
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = null;
+      if (!action || !pressed.current) return;
+      pressed.current = false;
+      if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.1)';
+      dispatchGameInput(action, phase, { source: 'touch', control, timeStamp });
+    },
+    [action, highlight, control],
+  );
+  const press = useCallback(
+    (timeStamp: number) => {
+      if (!action || pressed.current) return;
+      pressed.current = true;
+      if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.25)';
+      dispatchGameInput(action, 'down', { source: 'touch', control, timeStamp });
+      if (pulseMs !== undefined) timer.current = setTimeout(release, pulseMs);
+    },
+    [action, highlight, pulseMs, release, control],
+  );
+  const cancel = useCallback(() => release('cancel'), [release]);
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.hidden) release();
+      if (document.hidden) cancel();
     };
-    window.addEventListener('blur', release);
+    window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('blur', release);
+      window.removeEventListener('blur', cancel);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      release();
+      cancel();
     };
-  }, [release]);
+  }, [cancel]);
 
   return {
     ref: button,
@@ -53,28 +60,28 @@ export function useActionButton(
       if (pressed.current) return;
       pointerId.current = event.pointerId;
       event.currentTarget.setPointerCapture(event.pointerId);
-      press();
+      press(event.timeStamp);
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-      if (event.pointerId === pointerId.current) release();
+      if (event.pointerId === pointerId.current) release('up', event.timeStamp);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) {
-      if (event.pointerId === pointerId.current) release();
+      if (event.pointerId === pointerId.current) cancel();
     },
     onLostPointerCapture(event: PointerEvent<HTMLButtonElement>) {
-      if (event.pointerId === pointerId.current) release();
+      if (event.pointerId === pointerId.current) cancel();
     },
-    onBlur: release,
+    onBlur: cancel,
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.code === 'Space' || event.code === 'Enter') {
         event.preventDefault();
-        if (!event.repeat) press();
+        if (!event.repeat) press(event.timeStamp);
       }
     },
     onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.code === 'Space' || event.code === 'Enter') {
         event.preventDefault();
-        release();
+        if (pointerId.current === null) release('up', event.timeStamp);
       }
     },
   };

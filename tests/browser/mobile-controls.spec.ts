@@ -1,15 +1,20 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { config } from '../../src/game/data/gameConfig';
+import { createDefaultProfile } from '../../src/game/input/controlBindings';
 import type { Fighter } from '../../src/game/simulation/types';
 import { bootGame } from './helpers';
 
 test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 test.setTimeout(60_000);
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => route.abort());
+});
 
 const ls = (page: Page) => page.getByLabel('Movement joystick');
 const rs = (page: Page) => page.getByLabel('Right stick (RS)');
 const l1 = (page: Page) => page.getByRole('button', { name: /^L1:/ });
 const r1 = (page: Page) => page.getByRole('button', { name: /^R1:/ });
+const sprintName = (slot: string) => `${slot}: sprint (hold or double tap to lock)`;
 const button = (page: Page, face: string) =>
   page.getByRole('button', { name: new RegExp(`^${face}:`) });
 const snapshot = (page: Page) => page.evaluate(() => window.__TEST__!.getState());
@@ -21,6 +26,9 @@ const readInput = (page: Page) =>
         actionB: boolean;
         chargeStance: boolean;
         sprint: boolean;
+        sprintLatchedControl: string | null;
+        actionA: boolean;
+        jump: boolean;
         moveX: number;
         skill: { x: number; z: number };
         skillTouchActive: boolean;
@@ -138,6 +146,107 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
   expect(errors).toEqual([]);
 });
 
+test('landscape brand fits over L1 and mobile pause portraits retain their card and name geometry', async ({
+  page,
+}, info) => {
+  await bootGame(page);
+  await page.evaluate(() => {
+    window.__PAUSED__ = true;
+  });
+  const client = await page.context().newCDPSession(page);
+  const heading = page.locator('.court-heading');
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const panel = page.locator('.pause-panel');
+  try {
+    for (const [width, height, safeLeft, safeTop] of [
+      [866, 390, 45, 14],
+      [640, 288, 0, 0],
+      [568, 256, 0, 0],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await client.send('Emulation.setSafeAreaInsetsOverride', {
+        insets: {
+          left: safeLeft,
+          top: safeTop,
+          right: 0,
+          bottom: 0,
+          leftMax: safeLeft,
+          topMax: safeTop,
+          rightMax: 0,
+          bottomMax: 0,
+        },
+      });
+      const [brand, scoreboard, l1Box] = await Promise.all([
+        box(heading),
+        box(page.locator('.hud-header')),
+        box(l1(page)),
+      ]);
+      expect(brand.x).toBeGreaterThanOrEqual(safeLeft);
+      expect(Math.abs(brand.x - Math.max(l1Box.x, safeLeft))).toBeLessThan(1);
+      expect(brand.y).toBeGreaterThanOrEqual(scoreboard.y + scoreboard.height);
+      expect(brand.y + brand.height).toBeLessThanOrEqual(l1Box.y);
+      expect(l1Box.y - brand.y - brand.height).toBeLessThan(8);
+      await expect(heading.locator('span').first()).toHaveText('THE LAST DANCE');
+      await expect(heading.getByRole('heading')).toHaveText('SUITS.');
+      await expect(heading.locator('p')).toHaveText('ALL BUSINESS. NO FOULS.');
+      const quote = await box(heading.locator('.trash-talk'));
+      expect(quote.x).toBeCloseTo(brand.x, 0);
+      expect(quote.y + quote.height).toBeLessThanOrEqual(l1Box.y);
+      await page.screenshot({ path: info.outputPath(`brand-${width}x${height}.png`) });
+    }
+    for (const [width, height] of [
+      [866, 390],
+      [480, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await pause.tap();
+      await expect(panel.locator('.brand-footer')).toBeInViewport({ ratio: 1 });
+      expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(
+        1,
+      );
+      const portraits = panel.locator('.roster-card');
+      await expect(portraits).toHaveCount(4);
+      for (const card of await portraits.all()) {
+        const image = card.locator('img');
+        const name = card.locator('strong');
+        const [cardBox, imageBox, nameBox] = await Promise.all([box(card), box(image), box(name)]);
+        expect(imageBox.y).toBeGreaterThan(cardBox.y);
+        expect(await name.evaluate((el) => getComputedStyle(el).zIndex)).toBe('1');
+        await image.evaluate((el) => {
+          el.style.transform = 'none';
+        });
+        const unshifted = await box(image);
+        expect(imageBox).toMatchObject({
+          x: unshifted.x,
+          width: unshifted.width,
+          height: unshifted.height,
+        });
+        expect(imageBox.y - unshifted.y).toBeCloseTo(8);
+        expect(await box(card)).toEqual(cardBox);
+        expect(await box(name)).toEqual(nameBox);
+        await image.evaluate((el) => el.style.removeProperty('transform'));
+      }
+      await page.screenshot({ path: info.outputPath(`portraits-${width}x${height}.png`) });
+      await panel.getByRole('button', { name: /^BACK TO BUSINESS/ }).tap();
+    }
+  } finally {
+    await client.detach();
+  }
+});
+
+test.describe('desktop HUD and roster', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
+  test('keeps desktop brand coordinates and unshifted pause portraits', async ({ page }) => {
+    await bootGame(page);
+    const brand = await box(page.locator('.court-heading'));
+    expect(brand.x).toBeCloseTo(1280 * 0.04, 0);
+    expect(brand.y).toBe(135);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    for (const portrait of await page.locator('.pause-panel .roster-card img').all())
+      expect(await portrait.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+  });
+});
+
 test('pause and control settings remain readable in short landscape and on desktop', async ({
   page,
 }) => {
@@ -226,7 +335,7 @@ test('mobile stance and sprint remaps survive reload and use the new buttons in 
   // bootGame navigates back to the real game and loads the persisted profile.
   await bootGame(page);
   await expect(button(page, 'Square')).toHaveAccessibleName('Square: post stance');
-  await expect(button(page, 'Circle')).toHaveAccessibleName('Circle: sprint input (hold)');
+  await expect(button(page, 'Circle')).toHaveAccessibleName(sprintName('Circle'));
   await expect(l1(page)).toHaveAccessibleName('L1: shoot / contest');
   await expect(r1(page)).toHaveAccessibleName(/^R1: Postavljanje za charge/);
   await expect(button(page, 'Triangle')).toBeDisabled();
@@ -269,7 +378,7 @@ test('mobile stance and sprint remaps survive reload and use the new buttons in 
       session: { kind: 'training', drill: 'one-on-one', role: 'defense' },
       inbound: { owner: 1 },
     });
-  await expect(l1(page)).toHaveAccessibleName('L1: sprint input (hold)');
+  await expect(l1(page)).toHaveAccessibleName(sprintName('L1'));
   await expect(r1(page)).toHaveAccessibleName('R1: low defensive stance');
 
   const defenseSprint = await center(l1(page), 1);
@@ -289,7 +398,7 @@ test('mobile stance and sprint remaps survive reload and use the new buttons in 
   await expect.poll(async () => (await fighter(page)).mode).toBe('post');
 });
 
-test('default R1 and a saved Sprint remap change live movement only while held', async ({
+test('single holds on default R1 and a saved Sprint remap change live movement', async ({
   page,
 }) => {
   await bootGame(page);
@@ -303,7 +412,7 @@ test('default R1 and a saved Sprint remap change live movement only while held',
       await page.getByRole('button', { name: 'Dodeli circle', exact: true }).tap();
       await bootGame(page);
     }
-    const sprintButton = page.getByRole('button', { name: `${slot}: sprint input (hold)` });
+    const sprintButton = page.getByRole('button', { name: sprintName(slot) });
     const left = await center(ls(page), 1);
     const leftMove = { ...left, x: left.x + 65 };
     const sprint = await center(sprintButton, 2);
@@ -434,6 +543,206 @@ test('LS, RS and the shoulders track distinct touches, release, cancel and reset
         skill: { x: 0, z: 0 },
         skillTouchActive: false,
       });
+  } finally {
+    await client.detach();
+  }
+});
+
+const tapPhaseSeconds = 0.04;
+const doubleTapStart = () => (Date.now() - 200) / 1_000;
+
+async function shortSprintTap(
+  client: CDPSession,
+  timestamp: number,
+  sprint: Awaited<ReturnType<typeof center>>,
+  ...held: (typeof sprint)[]
+) {
+  // CDP timestamps use Unix seconds and keep tap timing independent of renderer delays.
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [...held, sprint],
+    timestamp,
+  });
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: held.length ? [sprint] : [],
+    timestamp: timestamp + tapPhaseSeconds,
+  });
+}
+
+test('remapped Sprint latch leaves LS and RS independent and clears on cancel, blur, restart and context remap', async ({
+  page,
+}) => {
+  const profile = createDefaultProfile();
+  profile.offense.mobile.r1 = 'CHARGE_STANCE';
+  profile.offense.mobile.circle = 'SPRINT';
+  await page.addInitScript(
+    (value) => localStorage.setItem('suits.controls.v1', value),
+    JSON.stringify(profile),
+  );
+  await bootGame(page);
+  await page.evaluate(() => {
+    window.__PAUSED__ = true;
+  });
+  const sprintButton = page.getByRole('button', { name: sprintName('Circle') });
+  const left = await center(ls(page), 1);
+  const right = await center(rs(page), 2);
+  const sprint = await center(sprintButton, 3);
+  const leftMove = { ...left, x: left.x + 65 };
+  const rightMove = { ...right, y: right.y - 36 };
+  const client = await page.context().newCDPSession(page);
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    ...touchPoints: (typeof left)[]
+  ) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const lock = async (...held: (typeof left)[]) => {
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint, ...held);
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint, ...held);
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(sprintButton).toHaveCSS('background-color', 'rgb(165, 39, 49)');
+  };
+  try {
+    await send('touchStart', left, right);
+    await send('touchMove', leftMove, rightMove);
+    await lock(leftMove, rightMove);
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({
+        sprint: true,
+        sprintLatchedControl: 'circle',
+        moveX: 1,
+        skillTouchActive: true,
+      });
+    await send('touchStart', leftMove, rightMove, sprint);
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({ sprint: true, moveX: 1, skillTouchActive: true });
+    await send('touchEnd', sprint);
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint, leftMove, rightMove);
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({
+        sprint: false,
+        sprintLatchedControl: null,
+        moveX: 1,
+        skillTouchActive: true,
+      });
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint, leftMove, rightMove);
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'true');
+    await send('touchCancel');
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({
+        sprint: false,
+        sprintLatchedControl: null,
+        moveX: 0,
+        skillTouchActive: false,
+      });
+
+    await lock();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'false');
+    await lock();
+    await page.evaluate(() => window.__TEST__!.reset(42, 'live'));
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'false');
+    await lock();
+    await page.getByRole('button', { name: 'Pause', exact: true }).tap();
+    await page.getByRole('button', { name: /^BACK TO BUSINESS/ }).tap();
+    await expect(sprintButton).toHaveAttribute('aria-pressed', 'false');
+    await lock();
+    await page.evaluate(() => {
+      window.__TEST__!.teleport('ball', [8, 0.3, -4]);
+      window.__PAUSED__ = false;
+    });
+    await expect(r1(page)).toHaveAccessibleName(sprintName('R1'));
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({ sprint: false, sprintLatchedControl: null });
+  } finally {
+    await client.detach();
+  }
+});
+
+test('latched default R1 survives RS, a mapped jump, loose-ball recovery and dunk input', async ({
+  page,
+}) => {
+  const profile = createDefaultProfile();
+  profile.defense.mobile.cross = 'JUMP';
+  await page.addInitScript(
+    (value) => localStorage.setItem('suits.controls.v1', value),
+    JSON.stringify(profile),
+  );
+  await bootGame(page);
+  await page.evaluate((y) => {
+    const seam = window.__TEST__!;
+    seam.teleport('player', [2.8, y, 0]);
+    seam.teleport('opponent', [9, y, -3]);
+    seam.teleport('ball', [7, 0.3, 0]);
+  }, config.physics.halfHeight + config.physics.radius);
+  await expect(button(page, 'Cross')).toHaveAccessibleName(/Mali skok/);
+  const sprint = await center(r1(page), 1);
+  const arm = await center(rs(page), 2);
+  const jump = await center(button(page, 'Cross'), 3);
+  const shoot = await center(button(page, 'Square'), 4);
+  const client = await page.context().newCDPSession(page);
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    ...touchPoints: (typeof sprint)[]
+  ) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  try {
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint);
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint);
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+    await send('touchStart', arm);
+    await expect
+      .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)))
+      .toMatchObject({ context: 'defense', device: 'Touch RS', phase: 'armed' });
+    const forward = await page.evaluate(
+      () => window.__TEST__!.getRightStickDebug!(0)!.screenForward,
+    );
+    const raisedArm = { ...arm, x: arm.x + forward.x * 45, y: arm.y - forward.z * 45 };
+    await send('touchMove', raisedArm);
+    await expect.poll(async () => (await fighter(page)).defenseHands).toBe('up');
+    await send('touchStart', raisedArm, jump);
+    await page.waitForFunction(() => {
+      const p = window.__TEST__!.getState().player as Fighter;
+      return p.jump.phase === 'airborne';
+    });
+    await send('touchEnd', jump);
+    await expect.poll(async () => (await fighter(page)).jump.phase).toBe('grounded');
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+
+    await page.evaluate(() => window.__TEST__!.teleport('ball', [2.05, 0.4, 0]));
+    await send('touchStart', raisedArm, shoot);
+    await page.waitForFunction(() => {
+      const ball = window.__TEST__!.getState().ball as { owner: number };
+      if (ball.owner !== 0) return false;
+      window.__PAUSED__ = true;
+      return true;
+    });
+    await send('touchEnd', shoot, raisedArm);
+    await page.evaluate(() => {
+      window.__PAUSED__ = false;
+    });
+    await expect
+      .poll(() => snapshot(page))
+      .toMatchObject({ pickups: 1, player: { handling: 'hold' } });
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await fighter(page)).charge).toBe(0);
+    await send('touchStart', shoot);
+    await expect
+      .poll(async () => (await fighter(page)).charge)
+      .toBeGreaterThan(config.shots.minHold);
+    await send('touchEnd', shoot);
+    await expect.poll(() => snapshot(page)).toMatchObject({ dunks: 1 });
+    await expect
+      .poll(() => readInput(page))
+      .toMatchObject({ sprint: true, sprintLatchedControl: 'r1' });
   } finally {
     await client.detach();
   }

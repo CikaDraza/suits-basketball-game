@@ -46,14 +46,14 @@ export const styles: Record<string, CSSProperties> = {
   },
   shoulder: {
     width: 'calc(var(--touch-face-size) * 1.55)',
-    height: 'clamp(32px, 9cqh, 44px)',
+    height: 'var(--touch-shoulder-height)',
     borderRadius: 8,
     fontSize: 'clamp(13px, 3.5cqh, 17px)',
     fontWeight: 700,
   },
   leftShoulder: {
     left: 'calc(var(--touch-left) + var(--touch-stick-size) / 2)',
-    bottom: 'calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap))',
+    bottom: 'var(--touch-l1-bottom)',
     transform: 'translateX(-50%)',
   },
   rightShoulder: {
@@ -86,5 +86,7 @@ export const styles: Record<string, CSSProperties> = {
   bottom: { left: '50%', bottom: 0, transform: 'translateX(-50%)' },
   left: { left: 0, top: '50%', transform: 'translateY(-50%)' },
   right: { right: 0, top: '50%', transform: 'translateY(-50%)' },
+  sprintLatched: { background: '#a52731', borderColor: '#ff9f9e' },
+  sprintMark: { position: 'absolute', top: '13%', right: '12%', fontSize: '0.55em' },
   disabled: { opacity: 0.32, pointerEvents: 'none', boxShadow: 'none' },
 };

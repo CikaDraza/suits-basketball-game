@@ -65,6 +65,8 @@ button:focus-visible {
   --touch-rs-right: calc(var(--touch-right) + var(--touch-face-cluster) + var(--touch-gap));
   --touch-inbound-left: calc(var(--touch-left) + var(--touch-stick-size) + var(--touch-gap));
   --touch-inbound-size: 52px;
+  --touch-shoulder-height: clamp(32px, 9cqh, 44px);
+  --touch-l1-bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
 }
 .hud {
   position: absolute;
@@ -154,6 +156,9 @@ button:focus-visible {
   color: var(--accent);
   font-size: 8px;
   letter-spacing: 2px;
+}
+.court-heading-space {
+  display: contents;
 }
 .court-heading {
   position: absolute;
@@ -477,7 +482,7 @@ h2 span {
 @keyframes toast {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(var(--toast-offset, 5px));
   }
   to {
     opacity: 1;
@@ -760,6 +765,89 @@ h2 span {
   .pause-panel > .eyebrow,
   .pause-panel > .panel-intro {
     display: none;
+  }
+}
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .hud {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-bottom: calc(var(--touch-l1-bottom) + var(--touch-shoulder-height) + 3px);
+  }
+  .hud-header {
+    position: relative;
+    inset: auto;
+    margin: max(20px, env(safe-area-inset-top)) 4% 0;
+  }
+  .court-heading-space {
+    display: block;
+    position: relative;
+    container: court-brand / size;
+    margin: 3px max(4%, env(safe-area-inset-right)) 0
+      max(
+        var(--touch-left),
+        calc(var(--touch-left) + var(--touch-stick-size) / 2 - var(--touch-face-size) * 0.775)
+      );
+  }
+  .court-heading {
+    inset: auto auto 0 0;
+    width: min(48cqw, 300px);
+    line-height: 1;
+  }
+  .court-heading > span {
+    display: block;
+    font-size: clamp(6px, 15cqh, 9px);
+    letter-spacing: 0.18em;
+  }
+  .court-heading h1 {
+    font-size: clamp(12px, 40cqh, 52px);
+    margin: 0;
+  }
+  .court-heading p {
+    font-size: clamp(6px, 14cqh, 9px);
+    letter-spacing: 0.16em;
+  }
+  .court-heading .trash-talk {
+    --toast-offset: 0px;
+    margin-top: min(5cqh, 6px);
+    font-size: clamp(6px, 15cqh, 11px);
+    line-height: 1.1;
+    max-width: none;
+  }
+  .pause-panel .roster-card img {
+    transform: translateY(8px);
+  }
+  .pause-panel .roster-card strong {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@container court-brand (max-height: 40px) {
+  .court-heading {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 5px;
+    align-items: center;
+  }
+  .court-heading h1 {
+    grid-area: 1 / 1 / 3;
+    font-size: clamp(12px, 50cqh, 24px);
+  }
+  .court-heading > span,
+  .court-heading p {
+    font-size: clamp(6px, 25cqh, 9px);
+  }
+  .court-heading .trash-talk {
+    grid-column: 1 / -1;
+    font-size: clamp(6px, 24cqh, 9px);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
+  .hud-header {
+    margin: max(8px, env(safe-area-inset-top)) calc(max(4%, env(safe-area-inset-right)) + 52px) 0
+      max(4%, env(safe-area-inset-left));
   }
 }
 

@@ -586,6 +586,21 @@ const inboundPassController = createInboundPassController({
 /** Runs after each actual Rapier substep, before another step can overwrite the contact. */
 export function afterDuelPhysicsStep(world: World): void {
   if (!isSimulationRunning()) return;
+  // Charge the run for travel that the solver actually allowed, including the acceleration ramp.
+  // Clipping the sample to the playable bounds ignores the overshoot that gets snapped back.
+  const { minX, maxX, minZ, maxZ } = level.bounds;
+  duel.players.forEach((p, i) => {
+    const body = bodies.players[i];
+    if (!body || !p.sprinting) return;
+    const speed = Math.hypot(p.moveVX, p.moveVZ);
+    if (speed === 0) return;
+    const { x, z } = body.translation();
+    const dx = clamp(x, minX, maxX) - clamp(p.x, minX, maxX);
+    const dz = clamp(z, minZ, maxZ) - clamp(p.z, minZ, maxZ);
+    const travel = clamp((dx * p.moveVX + dz * p.moveVZ) / speed, 0, speed * world.timestep);
+    p.energy = Math.max(0, p.energy - travel * (c.player.energyMax / c.movement.sprintDistance));
+    if (p.energy === 0) p.sprintExhausted = true;
+  });
   if (freeMovement()) {
     if (import.meta.env?.DEV) motionAudit.physics(world, duel, bodies);
     return;
@@ -1126,6 +1141,9 @@ export function tickDuel(delta: number) {
     p.bite = Math.max(0, p.bite - dt);
     p.steal += dt;
     p.clumsy += dt;
+    const looseInPlay = duel.ballState === 'loose' && isOnCourt(duel.ball, PASS_COURT);
+    // A live scramble has no post-up matchup. Leave the old stance without resetting inputs.
+    if (looseInPlay && p.mode === 'post') p.mode = 'idle';
     if (p.mode === 'down') {
       if (
         qDown ||
@@ -1254,7 +1272,7 @@ export function tickDuel(delta: number) {
       if (inboundDown) {
         useGameStore.getState().requestInboundPass(i as PlayerSlot);
       }
-      if (qDown) {
+      if (qDown && !looseInPlay) {
         const auditId = import.meta.env?.DEV ? motionAudit.request(i, 'stance_or_special') : 0;
         const auditMode = p.mode;
         if (
@@ -1473,9 +1491,18 @@ export function tickDuel(delta: number) {
     const guardAngle = defensiveFacing(i);
     const { owner: ballController, crossing, skill } = duel.ballControl;
     const dribbleSkillActive = ballController === i && (crossing || skill !== null);
+    const pushAge = duel.time - p.defensePushAt;
+    const forearmMode =
+      pushAge < c.defense.hands.pushDuration ? 'push' : p.defenseHands === 'brace' ? 'brace' : null;
+    const forearmGap = forearmMode ? currentForearmGap(i, forearmMode) : null;
+    const forearmContact =
+      forearmGap !== null && forearmGap <= c.defense.hands.forearmContactTolerance;
     // Sprint modifies open, grounded movement. Protected movement keeps its usual pace.
+    if (p.energy >= c.player.exhaustedThreshold) p.sprintExhausted = false;
     p.sprinting =
       Boolean(input.sprint) &&
+      p.energy > 0 &&
+      !p.sprintExhausted &&
       moving > 0 &&
       p.mode === 'idle' &&
       p.charge === 0 &&
@@ -1486,16 +1513,16 @@ export function tickDuel(delta: number) {
       !inboundPlay &&
       duel.ballState !== 'scored' &&
       guardAngle === null &&
-      p.defenseHands !== 'brace' &&
-      duel.time - p.defensePushAt >= c.defense.hands.pushDuration &&
+      !forearmContact &&
       !dribbleSkillActive;
     const stat = c.player[p.legend];
     const sprintSpeed = stat.speed * c.movement.sprintMultiplier;
-    const speed =
-      (p.sprinting ? sprintSpeed : stat.speed) *
-      (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
-      (p.mode === 'post' ? c.player.postSpeed : 1) *
-      (p.charge > 0 ? c.player.chargingSpeed : 1);
+    const speed = p.sprinting
+      ? sprintSpeed
+      : stat.speed *
+        (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
+        (p.mode === 'post' ? c.player.postSpeed : 1) *
+        (p.charge > 0 ? c.player.chargingSpeed : 1);
     let x = 0,
       z = 0;
     if (!disabled) {
@@ -1516,7 +1543,25 @@ export function tickDuel(delta: number) {
               : facing(p, rim.x, rim.z) + Math.PI;
       else if (anchored || p.charge > 0)
         targetAngle = facing(p, rim.x, rim.z); // triple threat faces the rim
-      else if (p.mode === 'contest' && !freeMovement()) targetAngle = facing(p, o.x, o.z);
+      else if (
+        looseInPlay &&
+        (p.mode === 'idle' || p.mode === 'contest') &&
+        p.jump.phase === 'grounded' &&
+        !p.chargeStance &&
+        p.bite === 0 &&
+        p.jab === 0
+      ) {
+        const ballAngle = defensiveStanceYaw(p, duel.ball);
+        if (ballAngle !== null) {
+          const offset = ballAngle - targetAngle;
+          // Face the ball at rest. While steering, bias the chest only toward a ball ahead.
+          targetAngle =
+            moving === 0
+              ? ballAngle
+              : targetAngle + Math.sin(offset) * Math.max(0, Math.cos(offset)) * 0.7;
+        }
+      } else if (p.mode === 'contest' && !freeMovement() && !looseInPlay)
+        targetAngle = facing(p, o.x, o.z);
       else if (guardAngle !== null) {
         targetAngle = guardAngle; // slide/backpedal, chest on the man
         // heavy defenders slide and backpedal slower than they run forward
@@ -1531,7 +1576,8 @@ export function tickDuel(delta: number) {
       if (
         (p.chargeStance ||
           p.defenseHands === 'brace' ||
-          (duel.time - p.defensePushAt < c.defense.hands.pushDuration && !p.defensePushApplied)) &&
+          (pushAge < c.defense.hands.pushDuration && !p.defensePushApplied)) &&
+        ((!looseInPlay && !p.sprinting) || forearmContact || p.chargeStance) &&
         bodies.players[1 - i] &&
         dist(p, o) < c.defense.guardRange
       )
@@ -1631,18 +1677,21 @@ export function tickDuel(delta: number) {
       if (bx !== p.x) p.moveVX = 0;
       if (bz !== p.z) p.moveVZ = 0;
     }
-    p.energy = clamp(
-      p.energy +
-        dt *
-          (moving > c.player.drainThreshold && !disabled
-            ? -(c.player.moveDrain + (p.mode === 'post' ? c.player.postDrain : 0))
-            : moving > 0
-              ? c.player.slowRecovery
-              : c.player.recovery),
-      0,
-      c.player.energyMax,
-    );
+    if (!p.sprinting) {
+      p.energy = clamp(
+        p.energy +
+          dt *
+            (moving > c.player.drainThreshold && !disabled
+              ? -(c.player.moveDrain + (p.mode === 'post' ? c.player.postDrain : 0))
+              : moving > 0
+                ? c.player.slowRecovery
+                : c.player.recovery),
+        0,
+        c.player.energyMax,
+      );
+    }
     if (
+      !p.sprinting &&
       p.energy < c.player.exhaustedThreshold &&
       p.clumsy > c.player.fumbleInterval &&
       moving > c.player.drainThreshold &&

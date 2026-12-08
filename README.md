@@ -26,8 +26,8 @@ Kontrole: WASD/strelice za kretanje, Space/R za šut ili odbranu, Q/J za post/sp
 E za inbound, Escape za pauzu/nastavak. Na gamepadu je inbound zasebno ✕ / A,
 Square/X šut, a Triangle/Y stav. Z/C biraju anatomsku levu/desnu ruku na tastaturi.
 U odbrani desna palica prati telo i kameru: levo/desno otvara odgovarajuću ruku
-sa dlanom napred, napred podiže obe, a dva brza poteza napred uključuju mahanje.
-Držanje nazad postavlja obe podlaktice za kontakt; dva brza poteza nazad odguruju
+sa dlanom napred, a napred podiže obe.
+Držanje nazad postavlja obe podlaktice za kontakt. Dva brza poteza napred odguruju
 protivnika ispred i u dometu. Između poteza vrati palicu u neutralu.
 Neutralni položaj spušta ruke;
 obe podignute ruke računaju se kao contest. Četiri Axis smera mogu se podesiti
@@ -42,9 +42,13 @@ kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
 ruke u odbrani, i □/△/○/✕. L1 menja post stav u napadu i niski stav u odbrani.
-Drži R1 i usmeri LS za trčanje, uključujući poteru za slobodnom loptom. Ciljna
-brzina trčanja je 2,5× brzina hoda pri istom unosu. Mape za napad/odbranu i
-uređaje podešavaju se i pamte kroz Pause → Controls.
+Drži R1 i usmeri LS za trčanje. Dvaput brzo dodirni dugme za trčanje da ostane
+uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
+Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. LS vodi poteru
+za slobodnom loptom. RS upravlja rukama, a lopta se preuzima po postojećim
+pravilima dometa, visine i vremena. Ciljna brzina trčanja je 2,5× osnovna brzina
+hoda pri istom unosu. Puna energija traje približno 13,5 m trčanja. Mape za
+napad/odbranu i uređaje podešavaju se i pamte kroz Pause → Controls.
 
 Svaki početak i restart ide sa leve aut linije. Ko postigne koš zadržava posed;
 aut pripada protivniku poslednjeg igrača koji je dodirnuo loptu.

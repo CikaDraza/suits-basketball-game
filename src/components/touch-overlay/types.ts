@@ -15,6 +15,7 @@ export interface GameInputEvent {
   phase: ActionPhase;
   axis?: { x: number; y: number };
   value?: number;
+  timeStamp?: number;
   source?: 'keyboard' | 'touch';
   /** On-screen control identity for independent holds and development tracing. */
   control?: string;

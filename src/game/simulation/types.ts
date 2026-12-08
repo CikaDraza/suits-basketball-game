@@ -78,6 +78,7 @@ export interface Fighter {
   moveVZ: number;
   /** The current directional movement request qualifies for the sprint profile. */
   sprinting: boolean;
+  sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;
 }

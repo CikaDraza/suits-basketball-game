@@ -71,6 +71,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     moveVX: 0,
     moveVZ: 0,
     sprinting: false,
+    sprintExhausted: false,
     passRequestAt: -Infinity,
   };
 }

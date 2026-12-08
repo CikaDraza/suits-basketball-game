@@ -3,7 +3,9 @@ import { styles } from './styles';
 import type { TouchOverlayConfig } from './types';
 import { useActionButton } from './useActionButton';
 import { useJoystickInput } from './useJoystickInput';
-import { isFreeMovement, useGameStore } from '../../game/state/gameStore';
+import { useGameStore } from '../../game/state/gameStore';
+import { useInputStore } from '../../game/state/inputStore';
+import { hudControlContext } from '../../game/input/controlContext';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 import {
   TOUCH_FACE_SLOTS,
@@ -46,7 +48,9 @@ function MappedButton({
   readonly context: ControlContext;
   readonly enabled: boolean;
 }) {
-  const events = useActionButton(enabled ? action : null, { control: slot });
+  const sprint = action === 'SPRINT' && enabled;
+  const latched = useInputStore((state) => sprint && state.sprintLatchedControl === slot);
+  const events = useActionButton(enabled ? action : null, { control: slot, highlight: !sprint });
   const description =
     action === 'ACTION_A'
       ? 'shoot / contest'
@@ -55,19 +59,30 @@ function MappedButton({
           ? 'post stance'
           : 'low defensive stance'
         : action === 'SPRINT'
-          ? 'sprint input (hold)'
+          ? 'sprint (hold or double tap to lock)'
           : action
             ? ACTION_LABELS[context][action]
             : 'not assigned';
   return (
     <button
       type="button"
-      style={{ ...styles.btn, ...positions[slot], ...(!action || !enabled ? styles.disabled : {}) }}
+      style={{
+        ...styles.btn,
+        ...positions[slot],
+        ...(!action || !enabled ? styles.disabled : {}),
+        ...(latched ? styles.sprintLatched : {}),
+      }}
       aria-label={`${slotNames[slot]}: ${description}`}
+      aria-pressed={sprint ? latched : undefined}
       disabled={!action || !enabled}
       {...events}
     >
       {TOUCH_GLYPHS[slot]}
+      {latched && (
+        <span aria-hidden="true" style={styles.sprintMark}>
+          ✓
+        </span>
+      )}
     </button>
   );
 }
@@ -83,9 +98,7 @@ export function TouchOverlay({
 }: TouchOverlayConfig = {}) {
   const [isMobile] = useState(isMobileDevice);
   const shouldShow = forceShow || isMobile;
-  const context = useGameStore((s) =>
-    !isFreeMovement(s.session) && (s.inbound?.owner ?? s.owner) === 0 ? 'offense' : 'defense',
-  );
+  const context = useGameStore(hudControlContext);
   const bindings = useControlSettingsStore((s) => s.profile[context].mobile);
   const { baseRef, knobRef, ...joystickEvents } = useJoystickInput({
     enabled: shouldShow && showJoystick,

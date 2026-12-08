@@ -310,6 +310,7 @@ export function Character({ index, legend }: CharacterProps) {
     revision: -1,
     moveWeight: 0,
     sprintWeight: 0,
+    ballLook: 0,
     wPost: 0,
     wDefensive: 0,
     wHold: 0,
@@ -354,6 +355,7 @@ export function Character({ index, legend }: CharacterProps) {
       ankle: new Vector3(),
       pole: new Vector3(),
       footWorld: new Quaternion(),
+      headLook: new Quaternion(),
     }),
     [],
   );
@@ -403,6 +405,7 @@ export function Character({ index, legend }: CharacterProps) {
     const explicitHands = p.chargeStance
       ? 'charge'
       : (preview ?? (pushingArms ? 'push' : p.defenseHands));
+    const contactPosture = !p.sprinting && (explicitHands === 'brace' || explicitHands === 'push');
     const staggering = t < p.staggerUntil;
     const jumpActive = p.jump.phase !== 'grounded';
     const states = p.chargeStance
@@ -420,7 +423,7 @@ export function Character({ index, legend }: CharacterProps) {
           opponentDistance,
           guardRange: config.defense.guardRange,
           defenseReleased: p.defenseReleased,
-          contactReady: explicitHands === 'brace' || explicitHands === 'push',
+          contactReady: contactPosture,
           sinceRequest: t - p.passRequestAt,
           sinceCut: t - st.lastCut,
           callForPass: {
@@ -640,12 +643,19 @@ export function Character({ index, legend }: CharacterProps) {
       ballLocalZ = bx * Math.sin(p.angle) + bz * Math.cos(p.angle);
     const look = Math.atan2(ballLocalX, Math.max(0.2, ballLocalZ));
     const lookFull = Math.atan2(ballLocalX, ballLocalZ);
+    const trackBall =
+      (duel.ballState === 'shot' || duel.ballState === 'loose') &&
+      (p.mode === 'idle' || p.mode === 'post' || p.mode === 'contest') &&
+      !p.chargeStance;
+    st.ballLook += (Number(trackBall) - st.ballLook) * dampingFactor(14, dt);
+    if (reset) st.ballLook = Number(trackBall);
     const ballSide = ballLocalX >= 0 ? 1 : -1; // +1 = ball on the character's left
-    target.headYaw = clamp(look * 0.55, -0.7, 0.7);
+    target.headYaw = trackBall ? clamp(lookFull * 0.7, -0.95, 0.95) : clamp(look * 0.55, -0.7, 0.7);
+    const ballRise = duel.ballState === 'inactive' ? 0 : duel.ball.y - rig.headY;
     target.headPitch = clamp(
-      (-(duel.ballState === 'inactive' ? 0 : duel.ball.y - rig.headY) /
-        Math.max(1, Math.hypot(bx, bz))) *
-        0.4,
+      trackBall
+        ? -Math.atan2(ballRise, Math.max(0.35, Math.hypot(bx, bz))) * 0.7
+        : (-ballRise / Math.max(1, Math.hypot(bx, bz))) * 0.4,
       -0.45,
       0.35,
     );
@@ -884,7 +894,7 @@ export function Character({ index, legend }: CharacterProps) {
       !jumpActive && !controlled && !receiving && grounded && p.mode !== 'stun';
     if (defensiveArmsEnabled) {
       applyDefensiveArmPose(target, defensiveHands, t, pushAge / config.defense.hands.pushDuration);
-      if (defensiveHands === 'brace' || defensiveHands === 'push') {
+      if (contactPosture && (defensiveHands === 'brace' || defensiveHands === 'push')) {
         const handsConfig = config.defense.hands;
         const contactLean =
           defensiveHands === 'brace'
@@ -1069,7 +1079,10 @@ export function Character({ index, legend }: CharacterProps) {
       groundFeet?.(groundPoint.y);
     }
     if (defense && defense.debug.phase !== 'inactive') {
+      const head = rig.bones.Head;
+      if (head) scratch.headLook.copy(head.quaternion);
       defense.apply();
+      if (head) head.quaternion.slerp(scratch.headLook, st.ballLook);
       model.updateWorldMatrix(true, true);
       // Ground the blended FK pose without applying root motion to physics.
       // During movement the lower layer fades back to the existing foot IK.

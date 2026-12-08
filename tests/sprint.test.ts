@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { config, type Legend } from '../src/game/data/gameConfig';
-import { afterDuelPhysicsStep, bodies, duel, resetDuel, tickDuel } from '../src/game/entities/Duel';
+import { config, level, type Legend } from '../src/game/data/gameConfig';
+import {
+  afterDuelPhysicsStep,
+  bodies,
+  duel,
+  resetDuel,
+  sampleDuelSkillInput,
+  tickDuel,
+} from '../src/game/entities/Duel';
+import { movementRequests } from '../src/game/entities/locomotionDebug';
+import { rightStickDebug } from '../src/game/input/rightStickDebug';
 import { PLAYER_COLLISION_GROUPS } from '../src/game/physics/ballCollision';
 import { createMovementTransform } from '../src/game/simulation/coordinates';
 import { useGameStore } from '../src/game/state/gameStore';
@@ -15,7 +24,7 @@ const restY = config.physics.halfHeight + config.physics.radius;
 const { worldToStick } = createMovementTransform(config.camera.inputAngle);
 const input = () => useInputStore.getState();
 
-async function court(t: TestContext) {
+async function court(t: TestContext, withOpponent = false) {
   await initialized;
   const world = new RAPIER.World({ x: 0, y: config.physics.gravity[1], z: 0 });
   world.timestep = dt;
@@ -24,16 +33,21 @@ async function court(t: TestContext) {
       .setTranslation(7, -0.2, 0)
       .setFriction(config.physics.floorFriction),
   );
-  const player = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().lockRotations().setLinearDamping(config.physics.damping),
-  );
-  world.createCollider(
-    RAPIER.ColliderDesc.capsule(config.physics.halfHeight, config.physics.radius)
-      .setMass(config.player.shaq.mass)
-      .setFriction(0)
-      .setCollisionGroups(PLAYER_COLLISION_GROUPS),
-    player,
-  );
+  function spawn(legend: Legend) {
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().lockRotations().setLinearDamping(config.physics.damping),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.capsule(config.physics.halfHeight, config.physics.radius)
+        .setMass(config.player[legend].mass)
+        .setFriction(0)
+        .setCollisionGroups(PLAYER_COLLISION_GROUPS),
+      body,
+    );
+    return body;
+  }
+  const player = spawn('shaq');
+  const opponent = withOpponent ? spawn('chuck') : null;
   const ball = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true));
   world.createCollider(
     RAPIER.ColliderDesc.ball(config.ball.radius)
@@ -46,9 +60,11 @@ async function court(t: TestContext) {
   const previousTestMode = useHarnessStore.getState().testMode;
   useHarnessStore.getState().setTestMode(true);
   bodies.players[0] = player;
+  bodies.players[1] = opponent;
   bodies.ball = ball;
   t.after(() => {
     bodies.players[0] = null;
+    bodies.players[1] = null;
     bodies.ball = null;
     useGameStore.setState(previousGame);
     useHarnessStore.getState().setTestMode(previousTestMode);
@@ -58,6 +74,7 @@ async function court(t: TestContext) {
 
   function step(ticks: number) {
     for (let tick = 0; tick < ticks; tick++) {
+      sampleDuelSkillInput();
       tickDuel(dt);
       world.step();
       afterDuelPhysicsStep(world);
@@ -77,7 +94,7 @@ async function court(t: TestContext) {
     return duel.players[0];
   }
 
-  return { player, setup, step };
+  return { player, opponent, setup, step };
 }
 
 function close(actual: number, expected: number, tolerance = 0.001) {
@@ -87,6 +104,198 @@ function close(actual: number, expected: number, tolerance = 0.001) {
 function distance(a: { x: number; z: number }, b: typeof a) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
+
+test('full Sprint drains by actual court travel, falls back at zero and recovers after release', async (t) => {
+  const { player, setup, step } = await court(t);
+  const { minZ, maxZ } = level.bounds;
+  for (const legend of ['shaq', 'chuck'] as const) {
+    const p = setup(legend, 'movement');
+    player.setTranslation({ x: 7, y: restY, z: minZ }, true);
+    input().setAction('sprint', true);
+    step(Math.ceil(config.player.fumbleInterval / dt));
+    close(p.energy, config.player.energyMax);
+    const direction = worldToStick(0, 1);
+    input().setAxis(direction.x, direction.z);
+    const start = player.translation();
+    let ticks = 0;
+    for (; ticks < 180 && p.energy > 0; ticks++) {
+      const previous = p.energy;
+      step(1);
+      assert.ok(p.energy <= previous && p.energy >= 0);
+      assert.ok(p.sprinting);
+    }
+    const traveled = distance(start, player.translation());
+    assert.equal(p.energy, 0);
+    close(traveled, config.movement.sprintDistance, 0.13);
+    assert.ok(traveled < maxZ - minZ);
+    t.diagnostic(
+      `${legend} exhausted after ${traveled.toFixed(2)} m in ${(ticks * dt).toFixed(2)} s`,
+    );
+    step(24);
+    assert.equal(p.sprinting, false);
+    const { x, z } = movementRequests[0]!.worldVelocity;
+    close(Math.hypot(x, z), config.player[legend].speed * config.player.exhaustedSpeed);
+    assert.equal(p.energy, 0);
+
+    input().setAxis(0, 0);
+    step(60);
+    close(p.energy, config.player.recovery);
+    assert.equal(p.sprinting, false);
+    input().setAxis(-direction.x, -direction.z);
+    step(10);
+    assert.equal(p.sprinting, true);
+    assert.ok(p.energy < config.player.recovery);
+  }
+});
+
+test('walking keeps its normal drain and a blocked or stationary sprint burns no travel energy', async (t) => {
+  const { player, setup, step } = await court(t);
+  const p = setup('shaq', 'movement');
+  const direction = worldToStick(0, 1);
+  input().setAxis(direction.x, direction.z);
+  step(30);
+  close(p.energy, config.player.energyMax - 30 * dt * config.player.moveDrain);
+  input().setAxis(0, 0);
+  input().setAction('sprint', true);
+  step(1);
+  close(
+    p.energy,
+    config.player.energyMax - 30 * dt * config.player.moveDrain + dt * config.player.recovery,
+  );
+  step(30);
+  close(p.energy, config.player.energyMax);
+  player.setTranslation({ x: 7, y: restY, z: level.bounds.maxZ }, true);
+  input().setAxis(direction.x, direction.z);
+  step(120);
+  close(p.energy, config.player.energyMax, 0.02);
+
+  player.setTranslation({ x: 7, y: restY, z: 0 }, true);
+  input().setAxis(direction.x * 0.3, direction.z * 0.3);
+  const start = player.translation();
+  const energy = p.energy;
+  step(30);
+  assert.ok(p.sprinting);
+  const burn =
+    (distance(start, player.translation()) * config.player.energyMax) /
+    config.movement.sprintDistance;
+  assert.ok(burn > 3);
+  close(p.energy, energy - burn, 0.02);
+});
+
+test('a defender holding LS + Sprint leaves low stance on an actual miss, steers and contests the pickup', async (t) => {
+  const pad = (index: number) => ({
+    connected: true,
+    index,
+    id: `test-${index}`,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 10 }, () => ({ pressed: false, value: 0 })),
+  });
+  const p2Pad = pad(1);
+  const previousPads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', {
+    configurable: true,
+    value: () => [pad(0), p2Pad],
+  });
+  t.after(() => {
+    if (previousPads) Object.defineProperty(navigator, 'getGamepads', previousPads);
+    else Reflect.deleteProperty(navigator, 'getGamepads');
+  });
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  duel.owner = 1; // Start the possession with the shooter. Use the normal shot and rebound path.
+  player.setTranslation({ x: 8.5, y: restY, z: 0.5 }, true);
+  opponent!.setTranslation({ x: 12.5, y: restY, z: 0.5 }, true);
+  const towardRim = worldToStick(-1, 0);
+  input().setAction('sprint', true);
+  input().setAction('actionB', true);
+  input().setAxis(towardRim.x, towardRim.z);
+  step(20);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
+  assert.ok(Math.sin(p.angle) > 0.95);
+  p2Pad.buttons[2] = { pressed: true, value: 1 };
+  step(18);
+  p2Pad.buttons[2] = { pressed: false, value: 0 };
+  step(1);
+  assert.equal(duel.ballState, 'shot');
+  assert.equal(duel.flight.shooter, 1);
+  assert.equal(duel.flight.made, false);
+  for (let tick = 0; tick < 100 && duel.ballState === 'shot'; tick++) step(1);
+  assert.equal(duel.ballState, 'loose');
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
+  const before = p.angle;
+  step(1);
+  assert.equal(p.mode, 'idle');
+  assert.equal(p.sprinting, true);
+  assert.notEqual(p.angle, before);
+  assert.ok(Math.abs(p.angle - before) < 0.8);
+  assert.equal(input().actionB, true);
+  assert.equal(input().sprint, true);
+  close(input().moveX, towardRim.x);
+  close(input().moveZ, towardRim.z);
+  assert.equal(duel.pickups, 0);
+  step(12);
+  assert.ok(p.moveVX < -config.player.shaq.speed);
+
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(26);
+  assert.ok(
+    Math.sin(p.angle) > 0.95,
+    JSON.stringify({
+      angle: p.angle,
+      mode: p.mode,
+      ball: duel.ballState,
+      x: p.x,
+      movement: movementRequests[0],
+    }),
+  );
+  assert.ok(p.moveVX > config.player.shaq.speed);
+  input().setSkillAxis(0, 0, 'down');
+  step(1);
+  const rsForward = rightStickDebug[0]!.screenForward;
+  input().setSkillAxis(-rsForward.x, -rsForward.z, 'change');
+  step(1);
+  assert.equal(p.defenseHands, 'brace');
+  assert.equal(p.sprinting, true);
+  input().setSkillAxis(0, 0, 'up');
+  step(1);
+  for (let flick = 0; flick < 2; flick++) {
+    const forward = rightStickDebug[0]!.screenForward;
+    input().setSkillAxis(forward.x, forward.z, 'down');
+    step(1);
+    input().setSkillAxis(0, 0, 'up');
+    step(1);
+  }
+  assert.ok(duel.time - p.defensePushAt < config.defense.hands.pushContactTime);
+  assert.equal(p.sprinting, true);
+  assert.equal(duel.defensePushes, 0);
+
+  input().setAction('actionB', false);
+  input().setAxis(0, 0);
+  step(25);
+  const still = player.translation();
+  const aimed = movementRequests[0]!.requestedYaw;
+  assert.ok(Math.cos(p.angle - aimed) > 0.98);
+  step(6);
+  close(distance(player.translation(), still), 0);
+  assert.equal(duel.pickups, 0);
+
+  input().setAction('actionA', true);
+  step(1);
+  assert.equal(p.mode, 'contest');
+  for (let tick = 0; tick < 150 && duel.owner < 0; tick++) {
+    const here = player.translation();
+    const steer = worldToStick(duel.ball.x - here.x, duel.ball.z - here.z);
+    input().setAxis(steer.x, steer.z);
+    step(1);
+  }
+  assert.equal(duel.owner, 0);
+  assert.equal(duel.pickups, 1);
+  assert.equal(p.handling, 'hold');
+  assert.equal(input().sprint, true);
+});
 
 test('held Sprint changes real settled displacement by 2.5× and follows the existing direction', async (t) => {
   const { player, setup, step } = await court(t);
