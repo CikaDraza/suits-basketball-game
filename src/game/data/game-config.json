@@ -91,6 +91,12 @@
         "defensive": 0.06
       },
       "slowStrideScale": 0.72,
+      "sprint": {
+        "strideScale": 0.9,
+        "liftScale": 0.65,
+        "armSwingScale": 0.7,
+        "leanScale": 0.5
+      },
       "bob": 0.014,
       "armSwing": 0.38,
       "velocitySmoothing": 14,
@@ -393,6 +399,7 @@
     }
   },
   "movement": {
+    "sprintMultiplier": 2.5,
     "accelTime": 0.4,
     "brakeTime": 0.28
   },

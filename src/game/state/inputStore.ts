@@ -29,7 +29,7 @@ interface InputState {
   handLeft: boolean;
   handRight: boolean;
   pause: boolean;
-  /** Held R1 intent for future sprint gameplay. */
+  /** Held intent from the assigned mobile Sprint control. */
   sprint: boolean;
 }
 

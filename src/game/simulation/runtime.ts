@@ -70,6 +70,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     gripOffset: { x: 0, y: 0, z: 0 },
     moveVX: 0,
     moveVZ: 0,
+    sprinting: false,
     passRequestAt: -Infinity,
   };
 }

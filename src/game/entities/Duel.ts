@@ -1469,9 +1469,30 @@ export function tickDuel(delta: number) {
     const anchored = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
     const moving = disabled || anchored || p.chargeStance || staggering ? 0 : stick;
     p.moving = moving;
+    const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
+    const guardAngle = defensiveFacing(i);
+    const { owner: ballController, crossing, skill } = duel.ballControl;
+    const dribbleSkillActive = ballController === i && (crossing || skill !== null);
+    // Sprint modifies open, grounded movement. Protected movement keeps its usual pace.
+    p.sprinting =
+      Boolean(input.sprint) &&
+      moving > 0 &&
+      p.mode === 'idle' &&
+      p.charge === 0 &&
+      p.jab === 0 &&
+      p.bite === 0 &&
+      p.jump.grounded &&
+      p.jump.phase === 'grounded' &&
+      !inboundPlay &&
+      duel.ballState !== 'scored' &&
+      guardAngle === null &&
+      p.defenseHands !== 'brace' &&
+      duel.time - p.defensePushAt >= c.defense.hands.pushDuration &&
+      !dribbleSkillActive;
     const stat = c.player[p.legend];
+    const sprintSpeed = stat.speed * c.movement.sprintMultiplier;
     const speed =
-      stat.speed *
+      (p.sprinting ? sprintSpeed : stat.speed) *
       (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
       (p.mode === 'post' ? c.player.postSpeed : 1) *
       (p.charge > 0 ? c.player.chargingSpeed : 1);
@@ -1485,8 +1506,6 @@ export function tickDuel(delta: number) {
       }
       let targetAngle = p.angle;
       if (moving > 0 && (p.mode !== 'post' || freeMovement())) targetAngle = Math.atan2(x, z);
-      const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
-      const guardAngle = defensiveFacing(i);
       if (p.mode === 'post' && !freeMovement())
         targetAngle =
           !owner &&
@@ -1575,10 +1594,15 @@ export function tickDuel(delta: number) {
     } else {
       rampTarget.x = x;
       rampTarget.z = z;
+      // Keep the same braking time scale while shedding speed above the walk limit.
+      const rampSpeed =
+        p.sprinting || Math.hypot(p.moveVX, p.moveVZ) > stat.speed + 1e-6
+          ? sprintSpeed
+          : stat.speed;
       approachVelocity(
         { x: p.moveVX, z: p.moveVZ },
         rampTarget,
-        stat.speed,
+        rampSpeed,
         c.movement.accelTime,
         c.movement.brakeTime,
         dt,

@@ -114,3 +114,25 @@ mirovanja; prag zaustavljanja 0,08 m/s.
 - Teleport lopte unutar kapsule u visini poda, odmah posle reseta u istom kadru
   (moguće samo iz testa), na starom commit-u je lansirao igrača. Sa ispravkom sudara
   više se ne reprodukuje, ali je proveren samo kroz test seam.
+
+## Prva proba trčanja
+
+Trčanje koristi proceduralne korake vođene stvarnim pomerajem kapsule. U hodu
+Shaq koristi postojeći uvezeni klip gde je primenljiv, a u trčanju postojeći
+gait i IK stopala. Trčanje skraćuje ciljni korak na 90% proceduralnog hoda,
+spušta zamah stopala na 65% i ublažava zamah ruku i nagib trupa. Gait zadržava
+jedno stopalo u osloncu. Pomeraj veći od 0,5 m između dva kadra ponovo postavlja
+stopala. Na punoj brzini se taj prag može dostići na sporijim uređajima.
+
+Na oba lika vizuelno pregledati ritam sitnih koraka, kontakt đona i klizanje,
+uspravnost trupa, promenu smera i prelaze hod–trčanje–hod. Na telefonu u landscape
+prikazu proveriti držanje LS i R1 istovremeno, remap i puštanje Sprint dugmeta uz
+zadržan LS. Standardni duel omogućava oporavak slobodne lopte posle odbitka.
+Solo trening i dalje obnavlja posed posle promašaja, a 1v1 trening zadržava
+dodeljenog napadača.
+
+```bash
+node --import tsx --test --test-isolation=none tests/sprint.test.ts
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome \
+  npm run test:browser -- tests/browser/mobile-controls.spec.ts tests/browser/locomotion.spec.ts
+```

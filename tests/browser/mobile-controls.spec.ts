@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { config } from '../../src/game/data/gameConfig';
 import type { Fighter } from '../../src/game/simulation/types';
 import { bootGame } from './helpers';
 
@@ -35,6 +36,39 @@ async function box(locator: Locator) {
 async function center(locator: Locator, id: number) {
   const { x, y, width, height } = await box(locator);
   return { x: x + width / 2, y: y + height / 2, id };
+}
+
+async function measureMovement(page: Page, settle: number, duration: number) {
+  return page.evaluate(
+    async ({ settle, duration }) => {
+      const seam = window.__TEST__!;
+      const sample = () => {
+        const state = seam.getState();
+        return { time: state.time as number, player: state.player as Fighter };
+      };
+      const sampleAfter = async (target: number) => {
+        let current = sample();
+        while (current.time < target) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          current = sample();
+        }
+        return current;
+      };
+      const start = await sampleAfter(sample().time + settle);
+      const end = await sampleAfter(start.time + duration);
+      const gait = seam.getLocomotion!(0);
+      return {
+        speed:
+          Math.hypot(end.player.x - start.player.x, end.player.z - start.player.z) /
+          (end.time - start.time),
+        target: Math.hypot(end.player.moveVX, end.player.moveVZ),
+        sprinting: end.player.sprinting,
+        posture: gait?.posture,
+        importedWalkWeight: gait?.importedWalk?.weight,
+      };
+    },
+    { settle, duration },
+  );
 }
 
 function expectSeparate(a: Awaited<ReturnType<typeof box>>, b: typeof a) {
@@ -253,6 +287,58 @@ test('mobile stance and sprint remaps survive reload and use the new buttons in 
   }
   await r1(page).tap();
   await expect.poll(async () => (await fighter(page)).mode).toBe('post');
+});
+
+test('default R1 and a saved Sprint remap change live movement only while held', async ({
+  page,
+}) => {
+  await bootGame(page);
+  const assigned = ['R1', 'Circle'] as const;
+  for (const slot of assigned) {
+    if (slot === 'Circle') {
+      await page.getByRole('button', { name: 'Pause', exact: true }).tap();
+      await page.getByRole('button', { name: 'CONTROLS / KONTROLE' }).tap();
+      await page.getByRole('tab', { name: 'Mobile', exact: true }).tap();
+      await page.locator('[data-control-action="SPRINT"]').tap();
+      await page.getByRole('button', { name: 'Dodeli circle', exact: true }).tap();
+      await bootGame(page);
+    }
+    const sprintButton = page.getByRole('button', { name: `${slot}: sprint input (hold)` });
+    const left = await center(ls(page), 1);
+    const leftMove = { ...left, x: left.x + 65 };
+    const sprint = await center(sprintButton, 2);
+    const bodyY = config.physics.halfHeight + config.physics.radius;
+    await page.evaluate((y) => {
+      const seam = window.__TEST__!;
+      seam.teleport('player', [3, y, 4]);
+      seam.teleport('opponent', [12, y, -6]);
+      seam.setHandling!(0, 'dribble', 1);
+    }, bodyY);
+    const client = await page.context().newCDPSession(page);
+    const send = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+      ...touchPoints: (typeof left)[]
+    ) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+    try {
+      await send('touchStart', sprint);
+      expect(await measureMovement(page, 0.05, 0.15)).toMatchObject({ speed: 0, sprinting: false });
+      await send('touchStart', sprint, left);
+      await send('touchMove', sprint, leftMove);
+      await expect.poll(() => readInput(page)).toMatchObject({ moveX: 1, sprint: true });
+      const run = await measureMovement(page, 0.45, 0.15);
+      expect(run).toMatchObject({ sprinting: true, posture: 'upright', importedWalkWeight: 0 });
+      await send('touchEnd', sprint);
+      await expect.poll(() => readInput(page)).toMatchObject({ moveX: 1, sprint: false });
+      const walk = await measureMovement(page, 0.35, 0.15);
+      expect(walk.sprinting).toBe(false);
+      expect(run.target / walk.target).toBeCloseTo(2.5, 6);
+      expect(run.speed / walk.speed).toBeCloseTo(2.5, 1);
+      await send('touchCancel');
+      expect((await measureMovement(page, 0.35, 0.15)).speed).toBeLessThan(0.01);
+    } finally {
+      await client.detach();
+    }
+  }
 });
 
 test('LS, RS and the shoulders track distinct touches, release, cancel and reset', async ({

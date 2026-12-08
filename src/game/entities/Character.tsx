@@ -309,6 +309,7 @@ export function Character({ index, legend }: CharacterProps) {
     previousPlanted: [false, false],
     revision: -1,
     moveWeight: 0,
+    sprintWeight: 0,
     wPost: 0,
     wDefensive: 0,
     wHold: 0,
@@ -465,6 +466,20 @@ export function Character({ index, legend }: CharacterProps) {
       Math.hypot(travelX, travelZ) >
         config.animation.maxPlausibleSpeed * Math.max(frameDt, 1 / 60) ||
       p.mode === 'spin';
+    const sprintPoseAllowed =
+      grounded &&
+      !jumpActive &&
+      !staggering &&
+      p.mode === 'idle' &&
+      p.charge === 0 &&
+      p.jab === 0 &&
+      p.bite === 0 &&
+      states.posture === 'upright' &&
+      (states.upper === 'relaxed' || states.upper === 'dribble');
+    const sprintGait = p.sprinting && sprintPoseAllowed;
+    if (reset || !sprintPoseAllowed) st.sprintWeight = 0;
+    else st.sprintWeight += (Number(sprintGait) - st.sprintWeight) * blendK;
+    const sprintScale = (scale: number) => 1 + (scale - 1) * st.sprintWeight;
     if (reset && st.groundReady) st.resets++;
     st.lastGround.copy(groundPoint);
     st.revision = duel.revision;
@@ -507,6 +522,8 @@ export function Character({ index, legend }: CharacterProps) {
       liftH += (G.lift.post - liftH) * st.wPost;
       const pace = clamp(gait.speed / config.player[legend].speed, 0, 1);
       stride = legRig.legLength * strideF * (G.slowStrideScale + (1 - G.slowStrideScale) * pace);
+      stride *= sprintScale(G.sprint.strideScale);
+      liftH *= sprintScale(G.sprint.liftScale);
       // A shove gets short recovery steps from measured travel, even below walk distance.
       GAIT_TUNING.startDistance = staggering ? G.startDistance / 3 : G.startDistance;
       if (staggering) stride *= 0.65;
@@ -534,7 +551,7 @@ export function Character({ index, legend }: CharacterProps) {
           bodyZ: groundPoint.z,
           angle: p.angle,
           neutral: scratch.neutral,
-          step: { stride, lift: liftH },
+          step: { stride, lift: liftH, sprint: sprintGait },
           reset,
         },
         GAIT_TUNING,
@@ -585,6 +602,8 @@ export function Character({ index, legend }: CharacterProps) {
         p.charge === 0 &&
         p.jab === 0 &&
         p.bite === 0 &&
+        !sprintGait &&
+        st.sprintWeight <= 0.1 &&
         !pushing,
       reset ||
         jumpActive ||
@@ -600,13 +619,18 @@ export function Character({ index, legend }: CharacterProps) {
     // ---------- 3. upper-body + spine target pose (rebuilt from REST every frame) ----------
     Object.assign(target, REST);
     // arm swing counter to the legs (left arm forward while the left foot is back)
-    const swing = Math.cos(gait.phase * Math.PI * 2) * G.armSwing * mv * Math.abs(along);
+    const swing =
+      Math.cos(gait.phase * Math.PI * 2) *
+      G.armSwing *
+      mv *
+      Math.abs(along) *
+      sprintScale(G.sprint.armSwingScale);
     target.lPitch = swing;
     target.rPitch = -swing;
     target.lElbow = target.rElbow = 0.25 + 0.2 * mv;
     target.lean =
       0.04 +
-      (along > 0 ? 0.1 * mv : -0.04 * mv) +
+      (along > 0 ? 0.1 * mv : -0.04 * mv) * sprintScale(G.sprint.leanScale) +
       Math.sin(t * (exhausted ? 7 : 3)) * (exhausted ? 0.04 : 0.012);
 
     // look at the ball (head yaw in local frame); chest follows within anatomical limits
@@ -1294,7 +1318,9 @@ export function Character({ index, legend }: CharacterProps) {
                     ? `imported-defense:${defense.debug.clip}`
                     : walk && walk.debug.weight > 0
                       ? `imported-walk:${walk.debug.clip}`
-                      : 'procedural-gait',
+                      : sprintGait && gait.moving
+                        ? 'procedural-sprint'
+                        : 'procedural-gait',
             feet: grounded ? 'foot-grounding' : 'airborne-pose',
             torso:
               jumpLayer && jumpLayer.debug.appliedUpper > 0

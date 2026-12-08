@@ -44,6 +44,8 @@ export interface GaitStep {
   /** body-relative stride (m): body travel per single step */
   stride: number;
   lift: number;
+  /** Sample fast grounded travel swings within the takeoff frame. */
+  sprint?: boolean;
 }
 
 export interface FootState {
@@ -231,7 +233,8 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
   }
 
   // ---- distance-driven step clock (frozen at rest)
-  if (state.moving) state.phase += travel / (2 * Math.max(0.05, step.stride));
+  const phaseAdvance = state.moving ? travel / (2 * Math.max(0.05, step.stride)) : 0;
+  state.phase += phaseAdvance;
 
   const landing = (i: number, out: Vector3) => {
     out.copy(neutral[i]);
@@ -325,6 +328,17 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
     f.duration = state.moving
       ? Math.min(tuning.settleDuration, Math.max(0.1, (0.5 * step.stride) / Math.max(speed, 0.1)))
       : tuning.settleDuration;
+    if (step.sprint && state.moving) {
+      // Travel is sampled once per frame. Start the sprint swing within that interval
+      // so a phase wrap or reach handoff next frame cannot erase the entire swing arc.
+      if (f.timed) {
+        f.swing = Math.min(0.5, dt / (2 * f.duration));
+      } else {
+        const elapsed = Math.min(phaseAdvance / 2, 1 - lp);
+        f.swingStart -= elapsed;
+        f.swing = elapsed / Math.max(1e-3, 1 - f.swingStart);
+      }
+    }
     // a forced replant counts as this cycle's step so the clock does not double-step
     if (state.moving) f.cycle = cycle;
     f.from.copy(f.planted);

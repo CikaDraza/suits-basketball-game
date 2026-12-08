@@ -94,6 +94,11 @@ Osnovni posture/moving drop se kombinuje kroz maksimum, ne sabiranjem svih stavo
 `maxReachDrop: 0.1` m ograničava korekciju dohvata. Detalji i merene proporcije su u
 [postojećem Slice 3 izveštaju](../slice3-locomotion.md).
 
+`movement.sprintMultiplier` postavlja cilj trčanja na 2,5× cilj hoda pri istom
+unosu i energiji. Za pun otklon uz punu energiju cilj je 6,625 m/s za Shaqa i
+7,75 m/s za Chucka. Trenje parketa utiče na izmereni pomeraj. `animation.gait.sprint`
+upravlja dužinom koraka, visinom zamaha stopala, zamahom ruku i nagibom trupa.
+
 ### Fizičko dodavanje i prostor
 
 | `inbound.passing.*`                                                           | Vrednost              | Jedinica / značenje                                   |

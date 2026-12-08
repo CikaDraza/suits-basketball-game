@@ -19,7 +19,7 @@ deterministički replay i sve buduće tehnike još nisu implementirani.
 | E / Cross ili A      | INBOUND: zaseban zahtev za dodavanje u inbound pass prozoru; rani pritisak ne zakazuje dodavanje                                                                                                                                                                                                                                                           |
 | Escape               | Pauza/nastavak jednom po fizičkom pritisku                                                                                                                                                                                                                                                                                                                 |
 | Z / C                | Leva/desna ruka: pokreće dribling u mestu ili traži crossover; ne pokreće telo                                                                                                                                                                                                                                                                             |
-| Touch                | LS za kretanje, RS za dribling i odbrambene ruke, L1 za post/niski stav, Square/Triangle/Circle/Cross po mobilnoj mapi. R1 beleži držani sprint unos za buduće trčanje.                                                                                                                                                                                    |
+| Touch                | LS za kretanje, RS za dribling i odbrambene ruke, L1 za post/niski stav, Square/Triangle/Circle/Cross po mobilnoj mapi. Držanje R1 uz LS podiže ciljnu brzinu otvorenog kretanja na 2,5×.                                                                                                                                                                  |
 | Gamepad              | Leva palica pomera telo; desna palica je zaseban 2D smer relativan telu i kameri (default ose 2/3). Strana lopte: dva brza bočna driblinga istom rukom; suprotna strana: crossover; napred: tri brza prebacivanja; nazad: jedno iza leđa; dva brza poteza nazad: tri prebacivanja iza leđa. Cross/A inbound, Square/X šut, Triangle/Y stav, Options pauza. |
 
 Pause → Controls čuva odvojene offense/defense mape za keyboard, gamepad i mobile
@@ -33,10 +33,12 @@ Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
 biraju ruku, napred podiže ruke, nazad daje oslonac podlakticom, a dva brza
 poteza napred s neutralom između traže odgurivanje. Fizičko mapiranje Axis
 smerova ostaje u Gamepad podešavanjima.
-Dugme dodeljeno akciji `SPRINT` (podrazumevano R1) šalje unos dok je pritisnuto.
-Puštanje i prekid brišu unos. Simulacija prima `input.sprint` za P1, ali još
-ne menja brzinu kretanja. Brzi sitni koraci i potera za slobodnom loptom
-posle odbitka ostaju za naredni korak.
+Dugme dodeljeno akciji `SPRINT` (podrazumevano R1) menja ciljnu brzinu P1 dok
+je držano i postoji unos za kretanje. Puštanje i prekid brišu sprint unos.
+Igrač usmerava poteru za slobodnom loptom postojećim kontrolama. Preuzimanje
+i dalje zavisi od dometa, visine i postojećeg prozora za preuzimanje. Ubacivanje,
+držanje lopte na grudima, stavovi, kontaktni potezi, šut i skok imaju prednost.
+Sprint je u postojećoj mobilnoj mapi, koja se podešava odvojeno po kontekstu.
 
 Keyboard/touch aliasi i izvori već imaju testove oslobađanja i blur/pause cleanup-a.
 Aktuelna desna palica daje zaseban 2D vektor za izbor driblinga prema

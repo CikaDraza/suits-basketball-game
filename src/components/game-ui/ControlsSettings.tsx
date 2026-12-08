@@ -325,8 +325,8 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                       })}
                     </div>
                     <p className="controls-note">
-                      LS služi za kretanje. RS prati telo i kameru za dribling i ruke u odbrani.
-                      Držanje komande za trčanje šalje signal za budući sprint.
+                      LS služi za kretanje. RS prati telo i kameru za dribling i ruke u odbrani. Za
+                      trčanje drži dodeljeno dugme i usmeri LS.
                     </p>
                   </>
                 )}
