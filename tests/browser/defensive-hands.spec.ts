@@ -173,13 +173,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
           expect(pose.defensiveArms[active].elbowFlex).toBeLessThan(18);
           expect(pose.defensiveArms[active].elbowPlaneError).toBeLessThan(1);
           const guard = pose.defensiveArms[1 - active];
-          expect(guard.elbowFlex).toBeGreaterThan(85);
-          expect(guard.wrist.y).toBeGreaterThan(guard.elbow.y);
-          expect(guard.wrist.y).toBeLessThan(guard.shoulder.y - 0.1);
-          expect(
-            (guard.wrist.x - guard.shoulder.x) * Math.sin(before.angle) +
-              (guard.wrist.z - guard.shoulder.z) * Math.cos(before.angle),
-          ).toBeGreaterThan(0.25);
+          expect(guard.elbowFlex).toBeGreaterThan(10);
+          expect(guard.elbowFlex).toBeLessThan(24);
+          expect(guard.wrist.y).toBeLessThan(guard.elbow.y - guard.foreLength * 0.8);
           const contacts = await page.evaluate(
             (slot) => window.__TEST__!.getHandContacts!(slot),
             slot,

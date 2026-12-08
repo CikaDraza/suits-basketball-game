@@ -488,6 +488,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
       .toMatchObject({ stage: 'pass', owner: 1 });
     await page.evaluate(() => window.__TEST__!.requestInboundPass!(1));
     await expect.poll(() => page.evaluate(() => window.__TEST__!.getState().owner)).toBe(1);
+    await expect
+      .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))
+      .toMatchObject({ posture: 'upright', upper: 'relaxed' });
     await page.keyboard.press('q');
     await expect
       .poll(() =>

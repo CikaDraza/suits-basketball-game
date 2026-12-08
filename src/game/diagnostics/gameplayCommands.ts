@@ -113,8 +113,15 @@ export function matchesGameplayPose(
     );
   if (command.action === 'shoot_charge') return ownsBall && ballArms && player.charge > 0;
   if (command.action === 'shoot_release') return pose.mode === 'shoot' || pose.mode === 'dunk';
-  if (command.action === 'contest' || command.action === 'intercept_window')
-    return pose.mode === 'contest';
+  if (command.action === 'contest')
+    return (
+      pose.mode === 'contest' ||
+      (pose.mode === 'post' &&
+        player.stanceContest &&
+        pose.defense === 'up' &&
+        pose.layers.arms === 'defensive-arm-ik')
+    );
+  if (command.action === 'intercept_window') return pose.mode === 'contest';
   if (command.action === 'hand_change')
     return ownsBall && ballArms && player.hand === command.execution.data.hand;
   if (command.action === 'jab') return player.jab > 0;

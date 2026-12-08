@@ -363,6 +363,56 @@ test('offense/defense controls learn keyboard, gamepad and mobile bindings, pers
   await page.evaluate(() => (window.__mockPad.pressed = []));
 });
 
+test('gamepad Sprint learns a held button per context and releases during play', async ({
+  page,
+}) => {
+  await mockController(page, true, [0, 0, 0, 0]);
+  await bootGame(page);
+  await advance(page);
+  await openControls(page);
+  const sprint = page.locator('[data-control-action="SPRINT"]');
+  await expect(sprint).toContainText('Trčanje');
+  await expect(sprint).toContainText('R1 / RB');
+  await sprint.click();
+  // Capture requires an observed neutral sample.
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.__mockPad.axes[0] = 1;
+  });
+  await page.waitForTimeout(100);
+  await expect(sprint).toHaveAttribute('aria-pressed', 'true');
+  expect((await savedProfile(page))?.offense.gamepad.SPRINT).toEqual({ kind: 'button', index: 5 });
+  await page.evaluate(() => {
+    window.__mockPad.axes[0] = 0;
+    window.__mockPad.pressed = [7];
+  });
+  await expect
+    .poll(async () => (await savedProfile(page))?.offense.gamepad.SPRINT)
+    .toEqual({ kind: 'button', index: 7 });
+  await expect(sprint).toHaveAttribute('aria-pressed', 'true');
+  expect((await state(page)).screen).toBe('paused');
+  await page.evaluate(() => (window.__mockPad.pressed = []));
+  await expect(sprint).toContainText('Button 7');
+  await page.getByRole('tab', { name: 'Defense · odbrana' }).click();
+  await expect(sprint).toContainText('R1 / RB');
+  await page.getByRole('button', { name: '← NAZAD' }).click();
+  await page.getByRole('button', { name: /BACK TO BUSINESS/ }).click();
+  await advance(page, 0.15);
+  await page.evaluate(() => {
+    window.__TEST__!.teleport('player', [6, 0.95, 0]);
+    window.__TEST__!.setHandling!(0, 'dribble', 1);
+    window.__mockPad.axes[0] = 1;
+    window.__mockPad.pressed = [7];
+  });
+  await expect.poll(async () => (await state(page)).player).toMatchObject({ sprinting: true });
+  const start = ((await state(page)).player as Point).x;
+  await expect
+    .poll(async () => ((await state(page)).player as Point).x)
+    .toBeGreaterThan(start + 0.5);
+  await page.evaluate(() => (window.__mockPad.pressed = [5]));
+  await expect.poll(async () => (await state(page)).player).toMatchObject({ sprinting: false });
+});
+
 test('pausing during a charged shot cancels the gesture instead of releasing a shot after resume', async ({
   page,
 }) => {

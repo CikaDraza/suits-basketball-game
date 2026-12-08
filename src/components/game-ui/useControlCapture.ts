@@ -40,7 +40,9 @@ export function useControlCapture(
           : device === 'gamepad'
             ? next.startsWith('SKILL_')
               ? 'Pusti komande, pa pomeri desnu palicu u izabrani smer (Axis). Esc odustaje.'
-              : 'Pusti komande, pa pritisni dugme ili pomeri jednu palicu. Esc odustaje.'
+              : next === 'SPRINT'
+                ? 'Pusti komande, pa pritisni dugme za trčanje. Esc odustaje.'
+                : 'Pusti komande, pa pritisni dugme ili pomeri jednu palicu. Esc odustaje.'
             : 'Dodirni željeno dugme u prikazu mobilnih kontrola.',
       );
       useControlSettingsStore.getState().setCapturing(true);
@@ -94,7 +96,8 @@ export function useControlCapture(
   }, [action, context, device, cancel, finish]);
 
   useEffect(() => {
-    if (!action || action === 'SPRINT' || device !== 'gamepad') return;
+    if (!action || device !== 'gamepad') return;
+    const kind = action === 'SPRINT' ? 'button' : action.startsWith('SKILL_') ? 'axis' : undefined;
     let armed = false;
     let neutralAxes: readonly number[] | undefined;
     const timer = window.setInterval(() => {
@@ -114,12 +117,16 @@ export function useControlCapture(
         if (neutral) neutralAxes = baseline ?? Array.from(pad.axes);
         return;
       }
-      const binding = pressedPadBinding(pad, neutralAxes, action.startsWith('SKILL_'));
+      const binding = pressedPadBinding(pad, neutralAxes, kind);
       if (!binding) return;
       useControlSettingsStore.getState().bindPad(context, action, binding);
       useControlSettingsStore.getState().setCapturing(true);
       phase.current = 'release';
-      setMessage('Sačuvano. Pusti dugme ili vrati palicu u sredinu.');
+      setMessage(
+        kind === 'button'
+          ? 'Sačuvano. Pusti dugme.'
+          : 'Sačuvano. Pusti dugme ili vrati palicu u sredinu.',
+      );
     }, 32);
     return () => window.clearInterval(timer);
   }, [action, context, device, padIndex, deadzone, finish]);

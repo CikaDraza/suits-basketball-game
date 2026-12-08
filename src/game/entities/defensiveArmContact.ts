@@ -19,6 +19,7 @@ const LIMITS: Record<'extension' | 'guard' | 'contact', DefensiveArmLimits> = {
 export function createDefensiveArmContact(
   arms: ReturnType<typeof createArmContact>[],
   legend: Legend,
+  hipJoints: readonly [Bone | undefined, Bone | undefined],
 ) {
   const solvers = arms.map(createDefensiveArmIK);
   const up = new Vector3(0, 1, 0);
@@ -170,10 +171,10 @@ export function createDefensiveArmContact(
           (mode === 'brace' && !selected);
         const overhead = mode === 'up' || mode === 'wave';
         const contact = (mode === 'brace' && selected) || mode === 'push';
-        const kind = lateral || overhead ? 'extension' : contact ? 'contact' : 'guard';
-        let flex = 95,
-          elevation = 0.04;
+        const kind = contact ? 'contact' : !active || mode === 'charge' ? 'guard' : 'extension';
+        let elevation = 0;
         if (active) {
+          let flex: number;
           if (lateral) {
             direction.set(sign, 0, 0.12).normalize();
             flex = 12;
@@ -286,11 +287,19 @@ export function createDefensiveArmContact(
             fingers.set(0, 0, 1);
             pole.set(sign * 0.35, -1, -0.15);
           } else {
-            // Open shoulders, hands below the chest; a small asymmetry avoids a rigid guard.
-            direction.set(sign * 0.3, -0.48 - i * 0.04, 0.7).normalize();
-            normal.set(-sign, 0, 0.2).normalize();
-            fingers.set(0, 0.6, 0.8);
-            pole.set(sign * 0.25, -1, -0.1);
+            // Hang the arms just outside the hips, with the palms facing the defended player.
+            flex = 16;
+            elevation = 0;
+            solver.arm.upper.getWorldPosition(shoulder);
+            const hip = hipJoints[i]?.getWorldPosition(target) ?? target.copy(floor);
+            hip.sub(shoulder);
+            const reach = solver.reach(flex);
+            const side = clamp(hip.dot(left) + sign * 0.2, -reach * 0.4, reach * 0.4);
+            const depth = clamp(hip.dot(forward) + 0.04, -reach * 0.25, reach * 0.25);
+            direction.set(side, -Math.sqrt(reach ** 2 - side ** 2 - depth ** 2), depth).normalize();
+            normal.set(0, 0, 1);
+            fingers.set(0, -1, 0);
+            pole.set(-sign, 0, -0.25);
           }
           palmFrame(normal, fingers, frame);
           if (!m.initialized) {
@@ -306,7 +315,7 @@ export function createDefensiveArmContact(
             m.flex += (flex - m.flex) * blend;
           }
         }
-        m.elevation += ((active ? elevation : 0) - m.elevation) * blend;
+        m.elevation += (elevation - m.elevation) * blend;
         desiredClavicle
           .copy(m.restDirection)
           .multiplyScalar(1 - m.elevation)
@@ -332,7 +341,7 @@ export function createDefensiveArmContact(
           m.weight,
           LIMITS[kind],
           dt,
-          contact,
+          true,
         );
         if (contact && opponent && m.weight > 0.8) {
           const arm = solver.debug;

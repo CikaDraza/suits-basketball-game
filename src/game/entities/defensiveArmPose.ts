@@ -22,12 +22,9 @@ export function applyDefensiveArmPose(
 ) {
   if (hands === 'none') return;
   // A guarding base also owns the opposite arm during the entry/release blend.
-  pose.lDown = 0.85;
-  pose.rDown = 0.95;
-  pose.lPitch = -0.3;
-  pose.rPitch = -0.25;
-  pose.lElbow = 1.55;
-  pose.rElbow = 1.65;
+  pose.lDown = pose.rDown = 1.36;
+  pose.lPitch = pose.rPitch = 0;
+  pose.lElbow = pose.rElbow = 0.27;
   pose.lIn = pose.rIn = 0;
   if (hands === 'ready') return;
   if (hands === 'charge') {
@@ -52,6 +49,8 @@ export function applyDefensiveArmPose(
   if (hands === 'left' || hands === 'right' || hands === 'wide') return;
   if (hands === 'brace' || hands === 'push') {
     const extension = hands === 'push' ? defensivePushPose(pushProgress).extension : 0;
+    pose.lDown = 0.85;
+    pose.rDown = 0.95;
     pose.lPitch = pose.rPitch = -0.5 - extension * 0.25;
     pose.lElbow = pose.rElbow = 1.45 - extension;
     pose.lIn = pose.rIn = 0.25;

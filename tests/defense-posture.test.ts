@@ -14,18 +14,27 @@ const input: PostureInput = {
   opponentHasBall: true,
   opponentDistance: 1.3,
   guardRange: 3.2,
-  defenseReleased: false,
+  autoGuard: false,
   sinceRequest: Infinity,
   sinceCut: Infinity,
   callForPass: { fallback: 'none', requestHold: 1, cutHold: 1 },
 };
-test('Q exit suppresses proximity guarding without bypassing possession, explicit post or inbound denial', () => {
-  assert.deepEqual(deriveStates(input), { posture: 'defensive', upper: 'guard' });
-  const released = { ...input, defenseReleased: true };
-  assert.deepEqual(deriveStates(released), { posture: 'upright', upper: 'relaxed' });
-  assert.equal(deriveStates({ ...released, mode: 'post' }).posture, 'post');
-  assert.equal(deriveStates({ ...released, controlled: true }).upper, 'hold');
-  assert.deepEqual(deriveStates({ ...released, ballState: 'inbound' }), {
+test('nearby possession leaves human defenders upright until they request stance or contact', () => {
+  assert.deepEqual(deriveStates(input), { posture: 'upright', upper: 'relaxed' });
+  assert.deepEqual(deriveStates({ ...input, autoGuard: true }), {
+    posture: 'defensive',
+    upper: 'guard',
+  });
+  assert.deepEqual(deriveStates({ ...input, mode: 'post', opponentDistance: 4 }), {
+    posture: 'post',
+    upper: 'guard',
+  });
+  assert.equal(deriveStates({ ...input, contactReady: true }).posture, 'post');
+  assert.deepEqual(deriveStates({ ...input, mode: 'post', controlled: true }), {
+    posture: 'post',
+    upper: 'hold',
+  });
+  assert.deepEqual(deriveStates({ ...input, ballState: 'inbound' }), {
     posture: 'defensive',
     upper: 'deny',
   });

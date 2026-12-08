@@ -1,6 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { config } from '../../src/game/data/gameConfig';
+import { config, level } from '../../src/game/data/gameConfig';
 import { createDefaultProfile } from '../../src/game/input/controlBindings';
+import { createMovementTransform } from '../../src/game/simulation/coordinates';
 import type { Fighter } from '../../src/game/simulation/types';
 import { bootGame } from './helpers';
 
@@ -44,6 +45,20 @@ async function box(locator: Locator) {
 async function center(locator: Locator, id: number) {
   const { x, y, width, height } = await box(locator);
   return { x: x + width / 2, y: y + height / 2, id };
+}
+
+async function giveOpponentBall(page: Page) {
+  await page.evaluate(async () => {
+    const seam = window.__TEST__!;
+    await seam.reset(42, 'inbound-cpu');
+    seam.teleport('opponent', [5, 0.95, 1.5]);
+    seam.teleport('player', [2, 0.95, -2]);
+  });
+  await expect
+    .poll(async () => (await snapshot(page)).inbound, { timeout: 18_000 })
+    .toMatchObject({ stage: 'pass', owner: 1 });
+  await page.evaluate(() => window.__TEST__!.requestInboundPass!(1));
+  await expect.poll(() => snapshot(page)).toMatchObject({ ball: { owner: 1, state: 'held' } });
 }
 
 async function measureMovement(page: Page, settle: number, duration: number) {
@@ -440,8 +455,8 @@ test('single holds on default R1 and a saved Sprint remap change live movement',
       await expect.poll(() => readInput(page)).toMatchObject({ moveX: 1, sprint: false });
       const walk = await measureMovement(page, 0.35, 0.15);
       expect(walk.sprinting).toBe(false);
-      expect(run.target / walk.target).toBeCloseTo(2.5, 6);
-      expect(run.speed / walk.speed).toBeCloseTo(2.5, 1);
+      expect(run.target / walk.target).toBeCloseTo(2.25, 6);
+      expect(run.speed / walk.speed).toBeCloseTo(2.25, 1);
       await send('touchCancel');
       expect((await measureMovement(page, 0.35, 0.15)).speed).toBeLessThan(0.01);
     } finally {
@@ -748,7 +763,7 @@ test('latched default R1 survives RS, a mapped jump, loose-ball recovery and dun
   }
 });
 
-test('L1 toggles both stances and RS reaches the existing offense and defense gameplay', async ({
+test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits low stance', async ({
   page,
 }) => {
   await bootGame(page);
@@ -757,6 +772,8 @@ test('L1 toggles both stances and RS reaches the existing offense and defense ga
     const state = window.__TEST__!.getState();
     return (state.time as number) > 0 && state.screen === 'playing' && state.owner === 0;
   });
+  // Keep the CPU outside steal range while verifying the separate offensive inputs.
+  await page.evaluate(() => window.__TEST__!.teleport('opponent', [13, 0.95, -7]));
   expect(await fighter(page)).toMatchObject({ mode: 'idle', handling: 'hold' });
   await expect(l1(page)).toHaveAccessibleName('L1: post stance');
   await l1(page).tap();
@@ -767,22 +784,24 @@ test('L1 toggles both stances and RS reaches the existing offense and defense ga
 
   const right = await center(rs(page), 1);
   const stance = await center(l1(page), 2);
+  const gait = () => page.evaluate(() => window.__TEST__!.getLocomotion!(0));
   const client = await page.context().newCDPSession(page);
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    ...touchPoints: (typeof right)[]
+  ) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
   try {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stance] });
+    await send('touchStart', stance);
     await expect.poll(async () => (await fighter(page)).mode).toBe('idle');
     await expect.poll(async () => (await readInput(page)).actionB).toBe(true);
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)?.posture))
       .toBe('upright');
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await send('touchEnd');
     await expect.poll(async () => (await readInput(page)).actionB).toBe(false);
 
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right] });
-    await client.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ ...right, x: right.x + 40 }],
-    });
+    await send('touchStart', right);
+    await send('touchMove', { ...right, x: right.x + 40 });
     await expect
       .poll(() => snapshot(page))
       .toMatchObject({
@@ -790,40 +809,356 @@ test('L1 toggles both stances and RS reaches the existing offense and defense ga
         dribbles: 1,
         player: { mode: 'idle', handling: 'dribble' },
       });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await send('touchEnd');
 
-    await page.evaluate(() => {
+    // Give the opponent a live catch before exercising the human defense controls.
+    await giveOpponentBall(page);
+
+    // An upward touch drag sends positive stick Z to the movement transform.
+    const retreat = createMovementTransform(config.camera.inputAngle).stickToWorld(0, 1);
+    await page.evaluate(({ x, z }) => {
       const seam = window.__TEST__!;
-      seam.teleport('player', [5, 0.95, 0]);
-      seam.teleport('opponent', [8, 0.95, 0]);
-      seam.teleport('ball', [8.88, 0.28, 0]);
-    });
-    await expect.poll(async () => (await snapshot(page)).owner).toBe(1);
+      seam.teleport('opponent', [8, 0.95, 1.5]);
+      seam.teleport('player', [8 + x * 2.2, 0.95, 1.5 + z * 2.2]);
+    }, retreat);
     await expect(l1(page)).toHaveAccessibleName('L1: low defensive stance');
+    await expect.poll(gait).toMatchObject({
+      posture: 'upright',
+      upper: 'relaxed',
+      importedDefense: { phase: 'inactive' },
+    });
+    const left = await center(ls(page), 3);
+    const sprint = await center(r1(page), 4);
+    const away = { ...left, y: left.y - 60 };
+    const toward = { ...left, y: left.y + 60 };
+    await send('touchStart', left);
+    await send('touchMove', away);
+    await expect.poll(gait).toMatchObject({
+      posture: 'upright',
+      moving: true,
+      movement: {
+        worldVelocity: {
+          x: expect.closeTo(retreat.x * config.player.shaq.speed, 2),
+          z: expect.closeTo(retreat.z * config.player.shaq.speed, 2),
+        },
+      },
+    });
+    await send('touchStart', away, sprint);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', sprinting: true });
+    await send('touchEnd', sprint);
+    await send('touchEnd');
+    await expect.poll(async () => (await gait())?.moving).toBe(false);
+
     await l1(page).tap();
-    await expect.poll(async () => (await fighter(page)).mode).toBe('post');
-    await expect
-      .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))
-      .toMatchObject({ posture: 'post', upper: 'guard' });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right] });
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      upper: 'guard',
+      importedDefense: { requested: true, armsOwned: false },
+    });
+    await send('touchStart', left);
+    await send('touchMove', toward);
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      moving: true,
+      importedDefense: { phase: 'interrupted', feetOwned: true, appliedLower: 0 },
+    });
+    const lsEntry = (await gait())!.importedDefense!;
+    expect(lsEntry.time).toBeLessThan(lsEntry.duration);
+    await send('touchEnd');
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      moving: false,
+      importedDefense: { phase: 'interrupted', time: lsEntry.time },
+    });
+    await l1(page).tap();
+    await expect.poll(async () => (await gait())?.posture).toBe('upright');
+
+    await l1(page).tap();
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      importedDefense: { requested: true, armsOwned: false },
+    });
+    await send('touchStart', right);
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)))
       .toMatchObject({ context: 'defense', device: 'Touch RS', phase: 'armed' });
     const direction = await page.evaluate(
       () => window.__TEST__!.getRightStickDebug!(0)!.screenForward,
     );
-    await client.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ ...right, x: right.x + direction.x * 40, y: right.y - direction.z * 40 }],
+    await send('touchMove', {
+      ...right,
+      x: right.x + direction.x * 45,
+      y: right.y - direction.z * 45,
     });
     await expect.poll(async () => (await fighter(page)).defenseHands).toBe('up');
-    await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-    await expect.poll(async () => (await fighter(page)).defenseHands).toBe('none');
-    await l1(page).tap();
-    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', defenseReleased: true });
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      importedDefense: { phase: 'interrupted', armOwner: 'defensive-arm-ik' },
+    });
     await expect
-      .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))
-      .toMatchObject({ posture: 'upright', upper: 'relaxed' });
+      .poll(() =>
+        page.evaluate(() => {
+          const arms = window.__TEST__!.getCharacterPose!(0)!.defensiveArms;
+          return (
+            arms.length === 2 &&
+            arms.every((arm) => arm.mode === 'up' && arm.wrist.y > arm.shoulder.y)
+          );
+        }),
+      )
+      .toBe(true);
+    const rsEntry = (await gait())!.importedDefense!;
+    expect(rsEntry.time).toBeLessThan(rsEntry.duration);
+    await send('touchEnd');
+    await expect.poll(async () => (await fighter(page)).defenseHands).toBe('none');
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      importedDefense: { phase: 'interrupted', time: rsEntry.time },
+    });
+
+    await l1(page).tap();
+    await expect.poll(async () => (await gait())?.posture).toBe('upright');
+    await l1(page).tap();
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      importedDefense: { requested: true, armsOwned: false },
+    });
+    await button(page, 'Square').tap();
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      importedDefense: { phase: 'interrupted', armOwner: 'defensive-arm-ik' },
+    });
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', stanceContest: false });
+
+    // Put the handler within the low stance's body-pressure range.
+    await page.evaluate(
+      ({ retreat, gap }) => {
+        const seam = window.__TEST__!;
+        const player = seam.getState().player as Fighter;
+        seam.teleport('opponent', [player.x - retreat.x * gap, 0.95, player.z - retreat.z * gap]);
+      },
+      { retreat, gap: 2 * config.physics.radius + config.physics.contactPadding / 2 },
+    );
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint);
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint);
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+    expect(await fighter(page)).toMatchObject({ mode: 'post', sprinting: false });
+    await send('touchStart', left);
+    await send('touchMove', toward);
+    await expect
+      .poll(() => fighter(page))
+      .toMatchObject({ mode: 'post', sprinting: false, moving: expect.closeTo(1, 2) });
+    await send('touchMove', away);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', sprinting: true });
+    await expect
+      .poll(gait)
+      .toMatchObject({ posture: 'upright', importedDefense: { phase: 'inactive' } });
+    await send('touchEnd');
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await client.detach();
+  }
+});
+
+test('mobile R1 slides in low stance with live RS, waits out an active push, and sprints on a loose ball', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await bootGame(page);
+  await giveOpponentBall(page);
+
+  const movement = createMovementTransform(config.camera.inputAngle);
+  const retreat = movement.stickToWorld(0, 1);
+  const slide = movement.stickToWorld(1, 0);
+  await page.evaluate(({ x, z }) => {
+    const seam = window.__TEST__!;
+    seam.teleport('player', [6, 0.95, 0]);
+    seam.teleport('opponent', [6 - x * 5, 0.95, -z * 5]);
+  }, retreat);
+  const gait = () => page.evaluate(() => window.__TEST__!.getLocomotion!(0));
+  const readyHands = () =>
+    page.evaluate(() => {
+      const seam = window.__TEST__!;
+      const pose = seam.getCharacterPose!(0);
+      const { angle } = seam.getState().player as Fighter;
+      if (pose?.defensiveArms.length !== 2) return false;
+      return pose.defensiveArms.every((arm, i) => {
+        const { palm, normal } = pose.hands[i];
+        const hip = pose.joints[i === 0 ? 'LeftUpLeg' : 'RightUpLeg'];
+        const side = (palm.x - hip.x) * Math.cos(angle) - (palm.z - hip.z) * Math.sin(angle);
+        return (
+          arm.mode === 'ready' &&
+          arm.weight > 0.97 &&
+          arm.wrist.y < arm.elbow.y - 0.15 &&
+          Math.abs(side * (i === 0 ? 1 : -1) - 0.2) < 0.06 &&
+          normal.x * Math.sin(angle) + normal.z * Math.cos(angle) > 0.85
+        );
+      });
+    });
+
+  const left = await center(ls(page), 1);
+  const sprint = await center(r1(page), 2);
+  const right = await center(rs(page), 3);
+  const stepRight = { ...left, x: left.x + 60 };
+  const stepLeft = { ...left, x: left.x - 60 };
+  const client = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: (typeof left)[]) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  try {
+    await expect.poll(gait).toMatchObject({ posture: 'upright', upper: 'relaxed' });
+    await l1(page).tap();
+    await expect.poll(gait).toMatchObject({
+      posture: 'post',
+      moving: false,
+      importedDefense: { armOwner: 'imported-defense' },
+    });
+    await send('touchStart', sprint);
+    await expect.poll(async () => (await readInput(page)).sprint).toBe(true);
+    const pressedAt = (await gait())!.importedDefense!.time;
+    await expect
+      .poll(async () => (await gait())!.importedDefense!.time)
+      .toBeGreaterThan(pressedAt + 0.4);
+    await send('touchEnd');
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint);
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint);
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await readInput(page)).sprint).toBe(true);
+    const latchedAt = (await gait())!.importedDefense!.time;
+    await expect.poll(async () => (await gait())!.importedDefense!.time).toBeGreaterThan(latchedAt);
+    expect((await gait())?.importedDefense).toMatchObject({ armOwner: 'imported-defense' });
+    await r1(page).tap();
+    await expect.poll(async () => (await readInput(page)).sprint).toBe(false);
+
+    await send('touchStart', left);
+    await send('touchMove', stepRight);
+    const normal = await measureMovement(page, 0.4, 0.18);
+    expect(normal).toMatchObject({ posture: 'post', sprinting: false });
+    expect(normal.speed).toBeGreaterThan(1);
+    await expect.poll(gait).toMatchObject({ importedDefense: { phase: 'interrupted' } });
+
+    await send('touchStart', stepRight, sprint);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sliding: true });
+    const boost = await measureMovement(page, 0.4, 0.18);
+    expect(boost).toMatchObject({ posture: 'post', sprinting: false });
+    expect(boost.target / normal.target).toBeCloseTo(2.5, 1);
+    // The solver applies floor friction and the sampled arc is measured by its chord.
+    expect(boost.speed / normal.speed).toBeGreaterThan(2.3);
+    expect(boost.speed / normal.speed).toBeLessThan(2.75);
+    const facing = (await gait())!.movement!;
+    expect(facing.requestedYaw).toBeCloseTo(
+      Math.atan2(facing.opponentRelative!.x, facing.opponentRelative!.z),
+      5,
+    );
+
+    await send('touchMove', stepLeft, sprint);
+    await expect
+      .poll(async () => {
+        const velocity = (await gait())!.movement!.worldVelocity;
+        return velocity.x * slide.x + velocity.z * slide.z;
+      })
+      .toBeLessThan(-2);
+    await send('touchStart', stepLeft, sprint, right);
+    await expect
+      .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)))
+      .toMatchObject({ context: 'defense', device: 'Touch RS', phase: 'armed' });
+    const direction = await page.evaluate(
+      () => window.__TEST__!.getRightStickDebug!(0)!.screenForward,
+    );
+    await send('touchMove', stepLeft, sprint, {
+      ...right,
+      x: right.x + direction.x * 45,
+      y: right.y - direction.z * 45,
+    });
+    await expect
+      .poll(() => fighter(page))
+      .toMatchObject({ mode: 'post', sliding: true, defenseHands: 'up' });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const arms = window.__TEST__!.getCharacterPose!(0)?.defensiveArms;
+          return (
+            arms?.length === 2 &&
+            arms.every((arm) => arm.mode === 'up' && arm.wrist.y > arm.shoulder.y)
+          );
+        }),
+      )
+      .toBe(true);
+    await send('touchEnd', right);
+    await expect.poll(readyHands).toBe(true);
+    expect(await fighter(page)).toMatchObject({
+      mode: 'post',
+      sliding: true,
+      defenseHands: 'none',
+    });
+    await send('touchEnd');
+    await expect
+      .poll(() => fighter(page))
+      .toMatchObject({ mode: 'post', sliding: false, moving: 0 });
+    await expect.poll(gait).toMatchObject({ moving: false });
+    await expect.poll(readyHands).toBe(true);
+    await page.screenshot({ path: info.outputPath('low-ready-hands.png') });
+
+    // The wall keeps the attacker in pushing range even when the defender requests retreat.
+    const gap = 2 * config.physics.radius + config.defense.hands.bodyContactSkin / 2;
+    const wall = level.bounds.minX;
+    const away = movement.worldToStick(-1, 0);
+    const retreatTouch = { ...left, x: left.x + away.x * 60, y: left.y - away.z * 60 };
+    await page.evaluate(
+      ({ wall, gap }) => {
+        const seam = window.__TEST__!;
+        seam.teleport('player', [wall, 0.95, 0]);
+        seam.teleport('opponent', [wall + gap, 0.95, 0]);
+        seam.setHandling!(1, 'dribble', 1);
+        const pads = [0, 1].map((index) => ({
+          id: 'Pressure fixture',
+          index,
+          connected: true,
+          mapping: 'standard',
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+        }));
+        Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads });
+      },
+      { wall, gap },
+    );
+    await expect
+      .poll(async () => (await gait())?.movement?.opponentRelative?.x)
+      .toBeCloseTo(gap, 2);
+    const bumps = Number((await snapshot(page)).bumps);
+    await page.evaluate(({ x, z }) => {
+      const pad = navigator.getGamepads()[1]!;
+      (pad.axes as number[]).splice(0, 2, x, -z);
+    }, away);
+    await expect.poll(async () => (await snapshot(page)).bumps).toBeGreaterThan(bumps);
+    await send('touchStart', left, sprint);
+    await send('touchMove', retreatTouch, sprint);
+    await expect
+      .poll(() => fighter(page))
+      .toMatchObject({
+        mode: 'post',
+        moving: expect.closeTo(1, 2),
+        sprinting: false,
+        sliding: false,
+      });
+    await page.evaluate(() => {
+      (navigator.getGamepads()[1]!.axes as number[]).fill(0);
+    });
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', sprinting: true });
+    await send('touchEnd');
+
+    await l1(page).tap();
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sprinting: false });
+    await page.evaluate(() => window.__TEST__!.teleport('ball', [4, 1, -4]));
+    await expect
+      .poll(() => snapshot(page))
+      .toMatchObject({ ball: { owner: -1, state: 'loose' }, player: { mode: 'idle' } });
+    await send('touchStart', left, sprint);
+    await send('touchMove', stepRight, sprint);
+    await expect
+      .poll(() => fighter(page))
+      .toMatchObject({ mode: 'idle', sprinting: true, sliding: false });
+    await send('touchEnd');
   } finally {
     await client.detach();
   }

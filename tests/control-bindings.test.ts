@@ -111,8 +111,8 @@ test('inbound defaults to cross/A independently from stance and shooting and can
 });
 
 test('right-stick capture ignores buttons and accepts only the deliberate signed axis', () => {
-  assert.equal(pressedPadBinding(pad([], [0]), undefined, true), null);
-  assert.deepEqual(pressedPadBinding(pad([0, 0, 0, -1], [0]), undefined, true), {
+  assert.equal(pressedPadBinding(pad([], [0]), undefined, 'axis'), null);
+  assert.deepEqual(pressedPadBinding(pad([0, 0, 0, -1], [0]), undefined, 'axis'), {
     kind: 'axis',
     index: 3,
     sign: -1,
@@ -126,6 +126,30 @@ test('right-stick capture ignores buttons and accepts only the deliberate signed
   });
   settings.bindPad('offense', 'HAND_LEFT', { kind: 'button', index: 0 });
   assert.equal(useControlSettingsStore.getState().profile.offense.gamepad.HAND_LEFT, null);
+});
+
+test('gamepad Sprint is a held, button-only binding and migration preserves a claimed R1', () => {
+  const profile = restoreProfile({
+    offense: { gamepad: { JUMP: { index: 5, kind: 'button' } } },
+    defense: { gamepad: { ACTION_A: { kind: 'button', index: 8 } } },
+  });
+  assert.deepEqual(profile.offense.gamepad.JUMP, { index: 5, kind: 'button' });
+  assert.equal(profile.offense.gamepad.SPRINT, null);
+  assert.deepEqual(profile.defense.gamepad.SPRINT, { kind: 'button', index: 5 });
+  assert.deepEqual(profile.defense.gamepad.ACTION_A, { kind: 'button', index: 8 });
+  assert.equal(readGamepadInput(pad([], [5]), profile.defense, 0.18).sprint, true);
+  assert.equal(readGamepadInput(pad(), profile.defense, 0.18).sprint, false);
+  assert.equal(pressedPadBinding(pad([1]), undefined, 'button'), null);
+  assert.deepEqual(pressedPadBinding(pad([1], [7]), undefined, 'button'), {
+    kind: 'button',
+    index: 7,
+  });
+  assert.equal(
+    restoreProfile({ defense: { gamepad: { SPRINT: { kind: 'axis', index: 4, sign: 1 } } } })
+      .defense.gamepad.SPRINT?.kind,
+    'button',
+  );
+  assert.equal(restoreProfile(profile).offense.gamepad.SPRINT, null);
 });
 
 test('legacy mobile profiles keep the face bindings and discard the removed arrow slot', () => {

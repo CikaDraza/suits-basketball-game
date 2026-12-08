@@ -94,18 +94,32 @@ Osnovni posture/moving drop se kombinuje kroz maksimum, ne sabiranjem svih stavo
 `maxReachDrop: 0.1` m ograničava korekciju dohvata. Detalji i merene proporcije su u
 [postojećem Slice 3 izveštaju](../slice3-locomotion.md).
 
-`movement.sprintMultiplier` postavlja cilj trčanja na 2,5× osnovnu brzinu hoda
-pri istom unosu. Za pun otklon cilj je 6,625 m/s za Shaqa i 7,75 m/s za Chucka.
+`movement.sprintMultiplier` postavlja cilj trčanja na 2,25× osnovnu brzinu hoda
+pri istom unosu. Za pun otklon cilj je 5,9625 m/s za Shaqa i 6,975 m/s za Chucka.
 `movement.sprintDistance` (13,5 m) određuje koliko pređenog puta u trku troši punu
 energiju. Od centralne linije do obruča ima 12,425 m, odnosno 12,275 m od granice
 kretanja kod centralne linije. Između bočnih granica kretanja ima 14,70 m.
-Rapier test preko terena merio je 13,60 m za Shaqa i 13,63 m
-za Chucka do prazne trake energije. Potrošnja koristi stvarni pomeraj po koraku
+Rapier test preko terena merio je 13,60 m za Shaqa i 13,52 m za Chucka do prazne
+trake energije. Potrošnja koristi stvarni pomeraj po koraku
 fizike, od ubrzanja nadalje. Na nuli se vraća postojeća brzina iscrpljenog hoda.
 Rizik od posrtanja zbog iscrpljenosti ponovo važi pri povratku na hod.
 Posle iscrpljenog Sprinta energija se mora vratiti na postojeći prag od 15/100
-pre novog trčanja. `animation.gait.sprint` upravlja dužinom koraka, visinom
-zamaha stopala, zamahom ruku i nagibom trupa.
+pre novog ubrzanja.
+
+`defense.lateralSprint.speedMultiplier` daje ciljnu brzinu klizanja 2,5× brzine
+normalnog niskog stava pri istom otklonu LS. Osnovica uključuje `player.postSpeed`
+(0,74) i postojeće usporenje pri iscrpljenosti. Iznad `player.drainThreshold` (0,5)
+normalan niski stav troši 19 energije/s (`moveDrain + postDrain`), a ubrzano klizanje
+38 energije/s (`drainMultiplier` 2). Oba se obračunavaju po vremenu dok je taj
+unos aktivan, uključujući zalet i zaustavljanje uz granicu terena. Mali otklon
+zadržava postojeći `slowRecovery` od 12 energije/s. Pri nuli ubrzanje prestaje.
+
+`enterSideRatio` (0,85) određuje bočni udeo komande za početak klizanja.
+`heldDirectionRatio` (0,985) zadržava izabrani smer i njegovu suprotnost dok
+se protivnik pomera. Kad se LS svesno pomeri van tog ugla, `exitSideRatio`
+(0,72) proverava novi smer u odnosu na trenutnu orijentaciju ka protivniku.
+Bočna brzina uvek prati trenutnu bočnu osu stava. `animation.gait.sprint`
+upravlja dužinom koraka, visinom zamaha stopala, zamahom ruku i nagibom trupa.
 
 ### Fizičko dodavanje i prostor
 

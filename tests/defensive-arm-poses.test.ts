@@ -12,7 +12,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     const asset = await loadCharacter(legend);
     context.after(asset.dispose);
     const contacts = createHandContactPose(asset.model, legend);
-    const defense = createDefensiveArmContact(contacts.arms, legend);
+    const defense = createDefensiveArmContact(contacts.arms, legend, [
+      asset.bones.LeftUpLeg,
+      asset.bones.RightUpLeg,
+    ]);
     const floor = new Vector3(),
       opponent = { x: 0, z: 1, legend };
     for (const mode of ['ready', 'wide', 'left', 'right', 'up', 'brace', 'push'] as const) {
@@ -50,11 +53,16 @@ for (const legend of ['shaq', 'chuck'] as const) {
           assert.ok((palm.y - shoulder.y) / (d.maximumOverheadPalmY - shoulder.y) > 0.98);
           assert.ok(d.elbowFlex > 5 && d.elbowFlex < 12);
         } else if (mode === 'ready' || mode === 'left' || mode === 'right') {
-          assert.ok(wrist.z - shoulder.z > (d.upperLength + d.foreLength) * 0.5);
-          assert.ok(wrist.y > elbow.y, 'ready forearm remains available in front');
-          assert.ok(wrist.y < shoulder.y - 0.15, 'relaxed guard stays below the chest');
-          assert.ok(Math.abs(wrist.x - shoulder.x) > 0.08, 'elbows open away from the torso');
-          assert.ok(d.elbowFlex > 85 && d.elbowFlex < 105);
+          const hip = asset.bones[i === 0 ? 'LeftUpLeg' : 'RightUpLeg'].getWorldPosition(
+            new Vector3(),
+          );
+          const side = (palm.x - hip.x) * (i === 0 ? 1 : -1);
+          assert.ok(Math.abs(side - 0.2) < 0.04, `palm ${side} m outside hip`);
+          assert.ok(Math.abs(palm.y - hip.y) < 0.09, 'palm stays near hip height');
+          assert.ok(wrist.y < elbow.y - d.foreLength * 0.8, 'forearm hangs toward the floor');
+          assert.ok(Math.abs(palm.z - hip.z) < 0.12, 'palm stays alongside the hip');
+          assert.ok(arm.debug.normal.z > 0.9, `ready palm faces forward: ${arm.debug.normal.z}`);
+          assert.ok(d.elbowFlex > 10 && d.elbowFlex < 24);
         } else if (mode === 'brace' || mode === 'push') {
           assert.ok(wrist.z > elbow.z && elbow.z > shoulder.z);
           assert.ok(
@@ -72,7 +80,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     const asset = await loadCharacter(legend);
     context.after(asset.dispose);
     const contacts = createHandContactPose(asset.model, legend);
-    const defense = createDefensiveArmContact(contacts.arms, legend);
+    const defense = createDefensiveArmContact(contacts.arms, legend, [
+      asset.bones.LeftUpLeg,
+      asset.bones.RightUpLeg,
+    ]);
     const floor = new Vector3(),
       opponent = { x: 0, z: 1, legend };
     const bones = contacts.arms.flatMap((a) => [a.upper.parent!, a.upper, a.fore, a.hand]);
@@ -104,7 +115,10 @@ test('imported walking leaves an owned defensive shoulder and arm chain untouche
   const asset = await loadCharacter('shaq');
   context.after(asset.dispose);
   const contacts = createHandContactPose(asset.model, 'shaq');
-  const defense = createDefensiveArmContact(contacts.arms, 'shaq');
+  const defense = createDefensiveArmContact(contacts.arms, 'shaq', [
+    asset.bones.LeftUpLeg,
+    asset.bones.RightUpLeg,
+  ]);
   const walk = createImportedWalk(asset.model, asset.clips);
   for (let frame = 0; frame < 100; frame++) {
     asset.reset();

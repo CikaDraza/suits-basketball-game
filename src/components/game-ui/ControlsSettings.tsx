@@ -59,13 +59,12 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
     (action) =>
       !(context === 'defense' && action.startsWith('HAND_')) &&
       !(device === 'gamepad' && action.startsWith('HAND_')) &&
+      !(device === 'keyboard' && action === 'SPRINT') &&
       !(action.startsWith('SKILL_') && device !== 'gamepad'),
   );
   const currentBinding = (action: ControlAction | TouchAction) => {
-    if (action !== 'SPRINT') {
-      if (device === 'keyboard') return bindings.keyboard[action].map(keyLabel).join(' / ');
-      if (device === 'gamepad') return bindingLabel(bindings.gamepad[action]);
-    }
+    if (device === 'keyboard') return bindings.keyboard[action].map(keyLabel).join(' / ');
+    if (device === 'gamepad') return bindingLabel(bindings.gamepad[action]);
     return (
       TOUCH_SLOTS.filter((slot) => bindings.mobile[slot] === action)
         .map((slot) => TOUCH_GLYPHS[slot])
@@ -182,7 +181,11 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                     aria-pressed={capture.action === action}
                     onClick={() => capture.arm(action)}
                   >
-                    <span>{ACTION_LABELS[context][action]}</span>
+                    <span>
+                      {device === 'gamepad' && action === 'SPRINT'
+                        ? 'Trčanje'
+                        : ACTION_LABELS[context][action]}
+                    </span>
                     <strong>{capture.action === action ? '…' : currentBinding(action)}</strong>
                   </button>
                 ))}

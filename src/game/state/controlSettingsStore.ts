@@ -5,6 +5,7 @@ import {
   createDefaultProfile,
   restoreProfile,
   acceptsPadBinding,
+  padBindingKey,
   isTouchAction,
   type ControlAction,
   type ControlContext,
@@ -51,7 +52,8 @@ export const useControlSettingsStore = create<Settings>((set, get) => {
     profile: readSaved(),
     capturing: false,
     setCapturing: (capturing) => set({ capturing }),
-    bindKey: (context, action, code) =>
+    bindKey: (context, action, code) => {
+      if (action === 'SPRINT') return;
       update((p) => {
         const keys = p[context].keyboard,
           old = keys[action][0];
@@ -61,15 +63,19 @@ export const useControlSettingsStore = create<Settings>((set, get) => {
             if (!keys[other].length) keys[other] = [old];
           }
         keys[action] = [code];
-      }),
+      });
+    },
     bindPad: (context, action, binding) => {
       if (!acceptsPadBinding(action, binding)) return;
       update((p) => {
         const map = p[context].gamepad,
           old = map[action];
-        for (const other of CONTROL_ACTIONS)
-          if (other !== action && JSON.stringify(map[other]) === JSON.stringify(binding))
+        const key = padBindingKey(binding);
+        for (const other of CONTROL_ACTIONS) {
+          const candidate = map[other];
+          if (other !== action && candidate && padBindingKey(candidate) === key)
             map[other] = acceptsPadBinding(other, old) ? old : null;
+        }
         map[action] = binding;
       });
     },

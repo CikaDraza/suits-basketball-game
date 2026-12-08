@@ -11,16 +11,16 @@ Osnovne mape i učenje komandi sada su implementirani na korisnički zahtev.
 To ne označava završetak punog S02 ugovora opisanog niže: zajednički intent sat,
 deterministički replay i sve buduće tehnike još nisu implementirani.
 
-| Izvor/komanda        | Sadašnji smisao                                                                                                                                                                                                                                                                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WASD ili strelice    | Kretanje relativno kameri; kratak direction tap iz hold-a daje jab, zadržano kretanje prelazi u dribling                                                                                                                                                                                                                                                   |
-| R ili Space / Square | ACTION_A: priprema/puštanje šuta u napadu; contest/steal u odbrani; postojeći triple-tap smash                                                                                                                                                                                                                                                             |
-| Q ili J / Triangle   | ACTION_B: post/spin, dupli tap flop; tokom celog inbound-a samo stav/zagrađivanje                                                                                                                                                                                                                                                                          |
-| E / Cross ili A      | INBOUND: zaseban zahtev za dodavanje u inbound pass prozoru; rani pritisak ne zakazuje dodavanje                                                                                                                                                                                                                                                           |
-| Escape               | Pauza/nastavak jednom po fizičkom pritisku                                                                                                                                                                                                                                                                                                                 |
-| Z / C                | Leva/desna ruka: pokreće dribling u mestu ili traži crossover; ne pokreće telo                                                                                                                                                                                                                                                                             |
-| Touch                | LS za kretanje, RS za dribling i odbrambene ruke, L1 za post/niski stav, Square/Triangle/Circle/Cross po mobilnoj mapi. R1 uz LS podiže ciljnu brzinu otvorenog kretanja na 2,5×. Dva brza dodira zaključavaju Sprint.                                                                                                                                     |
-| Gamepad              | Leva palica pomera telo; desna palica je zaseban 2D smer relativan telu i kameri (default ose 2/3). Strana lopte: dva brza bočna driblinga istom rukom; suprotna strana: crossover; napred: tri brza prebacivanja; nazad: jedno iza leđa; dva brza poteza nazad: tri prebacivanja iza leđa. Cross/A inbound, Square/X šut, Triangle/Y stav, Options pauza. |
+| Izvor/komanda        | Sadašnji smisao                                                                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WASD ili strelice    | Kretanje relativno kameri; kratak direction tap iz hold-a daje jab, zadržano kretanje prelazi u dribling                                                                                                                     |
+| R ili Space / Square | ACTION_A: priprema/puštanje šuta u napadu; contest/steal u odbrani; postojeći triple-tap smash                                                                                                                               |
+| Q ili J / Triangle   | ACTION_B: post/spin, dupli tap flop; tokom celog inbound-a samo stav/zagrađivanje                                                                                                                                            |
+| E / Cross ili A      | INBOUND: zaseban zahtev za dodavanje u inbound pass prozoru; rani pritisak ne zakazuje dodavanje                                                                                                                             |
+| Escape               | Pauza/nastavak jednom po fizičkom pritisku                                                                                                                                                                                   |
+| Z / C                | Leva/desna ruka: pokreće dribling u mestu ili traži crossover; ne pokreće telo                                                                                                                                               |
+| Touch                | LS za kretanje, RS za dribling i odbrambene ruke, L1 za post/niski stav, Square/Triangle/Circle/Cross po mobilnoj mapi. R1 uz LS podiže ciljnu brzinu otvorenog kretanja na 2,25×. Dva brza dodira zaključavaju Sprint.      |
+| Gamepad              | Leva palica pomera telo. Desna palica zadaje dribling ili ruke relativno telu i kameri (podrazumevane ose 2/3). Cross/A je inbound, Square/X šut ili contest, L1/LB stav, R1/RB trčanje dok je dugme držano i Options pauza. |
 
 Pause → Controls čuva odvojene offense/defense mape za keyboard, gamepad i mobile
 u `suits.controls.v1`. Učenje prvo zahteva neutralan kontroler, a posle čuva komandu
@@ -32,8 +32,13 @@ komandu za post u napadu i niski stav u odbrani.
 Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
 biraju ruku, napred podiže ruke, nazad daje oslonac podlakticom, a dva brza
 poteza napred s neutralom između traže odgurivanje. Fizičko mapiranje Axis
-smerova ostaje u Gamepad podešavanjima.
-Dugme dodeljeno akciji `SPRINT` (podrazumevano R1) šalje zahtev dok je držano.
+smerova ostaje u Gamepad podešavanjima. Igrači P1 i P2 koriste isti sačuvani profil
+prema svom trenutnom kontekstu i postojećem redosledu povezanih kontrolera.
+„Trčanje“ u Gamepad podešavanjima prihvata dugme za svaki kontekst i podrazumevano
+koristi R1/RB. U staroj mapi postojeća dodela R1/RB ima prednost i Trčanje u tom
+kontekstu ostaje nedodeljeno do ručnog mapiranja. Fizičko dugme šalje zahtev
+tokom držanja i završava ga po puštanju.
+Mobilno dugme dodeljeno akciji `SPRINT` (podrazumevano R1) šalje zahtev dok je držano.
 Dva dodira istog dugmeta, svaki do 175 ms i sa razmakom do 280 ms od puštanja
 do sledećeg pritiska, zaključavaju zahtev pri drugom puštanju. Dugme postaje
 crveno, sa kvačicom i stanjem `aria-pressed`. Sledeći pritisak odmah otključava
@@ -42,13 +47,26 @@ Otkazivanje dodira, pauza, restart, gubitak fokusa i promena dodeljenog dugmeta
 brišu zaključavanje. Promena poseda zadržava zahtev ako je istom dugmetu i dalje
 dodeljen Sprint.
 
+U otvorenoj igri igrač ostaje uspravan kad izgubi posed, bez obzira na udaljenost
+protivnika koji preuzme loptu. L1 pokreće animaciju niskog stava koja se završava
+sa obe ruke iznad glave. Pomeranje LS ili RS i pritisak komande Square/X za contest
+prekidaju animaciju ili završnu pozu. Contest zadržava niski stav, kretanje i RS.
+Po puštanju komandi za ruke šake se spuštaju do visine kukova, oko 20 cm spolja,
+sa dlanovima prema protivniku. Uz držan ili mobilno zaključan R1, bočni LS daje
+brzo klizanje sa grudima okrenutim ka protivniku. Držan bočni smer i njegova
+promena na suprotnu stranu prate okretanje oko protivnika. Namerno usmeravanje
+LS napred ili nazad uz R1 prelazi u uspravan trk kad odbrambeni
+igrač može da se odvoji. Aktivno protivničko guranje ili kretanje u bliski
+kontakt zadržavaju niski stav. R1 bez smera ostavlja animaciju i završnu pozu aktivnim.
+RS upravlja rukama i tokom klizanja.
+
 Kad odbitak uđe u igru, niski/post stav ustupa mesto slobodnom kretanju. Glava
 prati šut i odbitak, a telo se u mestu postepeno okreće ka slobodnoj lopti. Pri
 kretanju LS zadaje putanju i glavni smer tela. Za preuzimanje važe postojeći
 domet, visina i prozor za preuzimanje. RS upravlja rukama i postojećim
-odgurivanjem protivnika. Za hvatanje nema posebnog RS gesta. Ubacivanje,
-držanje lopte na grudima, aktivni stavovi, kontakt, šut i skok imaju prednost
-nad ubrzanjem.
+odgurivanjem protivnika. Za hvatanje nema posebnog RS gesta. Ubacivanje, držanje
+lopte na grudima, napadački post, aktivan kontakt, šut i skok imaju prednost nad
+ubrzanjem.
 
 Keyboard/touch aliasi i izvori već imaju testove oslobađanja i blur/pause cleanup-a.
 Aktuelna desna palica daje zaseban 2D vektor za izbor driblinga prema

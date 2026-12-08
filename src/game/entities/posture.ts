@@ -31,8 +31,8 @@ export interface PostureInput {
   opponentHasBall: boolean;
   opponentDistance: number;
   guardRange: number;
-  /** Explicit Q exit suppresses proximity guard; possession and inbound still win. */
-  defenseReleased: boolean;
+  /** CPU proximity guard. Human defenders enter the low stance explicitly. */
+  autoGuard: boolean;
   contactReady?: boolean;
   /** seconds since this slot explicitly asked for the inbound pass (Infinity if never) */
   sinceRequest: number;
@@ -70,12 +70,8 @@ export function deriveStates(s: PostureInput): DerivedStates {
   // Contact requires the deeper, supported base already used for close post work,
   // including reaching a shorter opponent's lower torso without dropping the wrist.
   if (s.contactReady) return { posture: 'post', upper: 'guard' };
-  if (
-    !s.defenseReleased &&
-    s.opponentHasBall &&
-    s.opponentDistance < s.guardRange &&
-    s.mode !== 'contest'
-  )
-    return { posture: post ? 'post' : 'defensive', upper: 'guard' };
-  return { posture: post ? 'post' : 'upright', upper: 'relaxed' };
+  if (post) return { posture: 'post', upper: 'guard' };
+  if (s.autoGuard && s.opponentHasBall && s.opponentDistance < s.guardRange && s.mode !== 'contest')
+    return { posture: 'defensive', upper: 'guard' };
+  return { posture: 'upright', upper: 'relaxed' };
 }

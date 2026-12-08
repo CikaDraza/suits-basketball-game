@@ -399,7 +399,7 @@
     }
   },
   "movement": {
-    "sprintMultiplier": 2.5,
+    "sprintMultiplier": 2.25,
     "sprintDistance": 13.5,
     "accelTime": 0.4,
     "brakeTime": 0.28
@@ -440,6 +440,13 @@
     },
     "guardRange": 3.2,
     "denyBallBias": 0.6,
-    "slideSpeed": 0.75
+    "slideSpeed": 0.75,
+    "lateralSprint": {
+      "speedMultiplier": 2.5,
+      "drainMultiplier": 2,
+      "enterSideRatio": 0.85,
+      "exitSideRatio": 0.72,
+      "heldDirectionRatio": 0.985
+    }
   }
 }

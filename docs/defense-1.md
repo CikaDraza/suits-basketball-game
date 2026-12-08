@@ -2,15 +2,25 @@
 
 Implementation branch: `feature/defense-1`. PR target: `staging`.
 
+Current mobile behavior uses manual low stance for human defenders in open play.
+An opponent pickup leaves the player free to walk or sprint at any distance. L1
+plays the imported sequence through its two-hands-overhead hold. LS, RS or
+Square/X contest hands off to the procedural stance. Pressing or latching R1
+at rest leaves the sequence or its final pose active.
+R1 boosts lateral LS to 2.5× the normal low-stance speed with the chest facing
+the opponent. A held lateral command can reverse while the opponent moves.
+A forward or backward run exits the stance when contact and sprint
+eligibility allow it. The current body-pressure check uses the attacker's movement
+toward the defender inside the existing body contact skin.
+CPU proximity guard and tactical inbound denial still follow their original rules.
+
 ## Slice A — stance and locomotion
 
 Root causes:
 
-- `importedDefense.apply()` sampled all arm tracks every frame. Neutral RS disabled the
-  overriding IK, revealing the still-active overhead clip. Arm ownership now transfers
-  once per stance entry and remains with the defensive controller through neutral.
-  The torso/lower stance continues independently. The full original clip is restored
-  on the next stance entry; its asset, timing and character model are unchanged.
+- The imported clip animates both arms through the overhead hold. LS or RS blends
+  from the last rendered pose into procedural movement and defensive arm IK. Once
+  interrupted, the clip stays interrupted until the next stance entry.
 - `deriveStates()` and `defensiveFacing()` automatically guarded any nearby ball handler,
   even immediately after explicit Q exit. That prevented the upright/forward walking
   eligibility gate from opening. `Fighter.defenseReleased` records the existing Q
@@ -20,8 +30,9 @@ Root causes:
 - Planted gait targets kept the capsule's initial spawn height after Rapier settled
   onto the court. This could leave the shoes about 3 cm above the court. Planted feet
   now follow the measured support plane vertically while retaining world-fixed X/Z/yaw.
-- The old ready FK/IK targeted a high, inward, symmetric guard. The new relaxed ready
-  target opens the arms and lowers the hands below the chest, with slight asymmetry.
+- The relaxed ready pose places the palms about 0.20 m outside the hip joints with
+  downward-pointing fingers and palms facing forward. RS controls the active gesture
+  and returns the arms to the ready pose on release, including during lateral movement.
 
 Entry/exit captures the actual last rendered bones before FK/IK resets. Q exit clears
 the accepted hand input and requires neutral before a new gesture. Existing hand/ball
@@ -72,9 +83,9 @@ The solver aims a near-90-degree elbow and approximately horizontal forearm at t
 target, with bounded anatomical reach. An unreachable target remains a miss. Free
 Movement uses a local virtual target and cannot establish physical contact.
 
-The contact solver may gradually change its elbow bend side and unwind forearm twist
-after an overhead action. Other IK actions retain the original singularity and wrist
-continuity behavior. Original numerical IK regression tolerances are unchanged.
+The defensive pose controller can gradually change its elbow bend side and unwind
+forearm twist between actions. This lets the wrists return to the low ready angle
+after overhead actions while preserving the singularity and joint angle limits.
 
 Push retains double rear-flick recognition, neutral rearming and the 0.75 s cooldown.
 Its 0.72 s motion has 0.20 s preparation, 0.20 s extension and 0.32 s recovery. Maximum

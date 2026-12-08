@@ -38,10 +38,9 @@ function checkAnatomy(pose: CharacterPoseSnapshot, mode: string) {
         (pose.hands[i].palm.y - a.shoulder.y) / (a.maximumOverheadPalmY - a.shoulder.y),
       ).toBeGreaterThan(0.97);
     } else if (mode === 'ready' || mode === 'left' || mode === 'right') {
-      expect(a.elbowFlex).toBeGreaterThan(85);
-      expect(a.elbowFlex).toBeLessThan(105);
-      expect(a.wrist.y).toBeGreaterThan(a.elbow.y);
-      expect(a.wrist.y).toBeLessThan(a.shoulder.y - 0.1);
+      expect(a.elbowFlex).toBeGreaterThan(10);
+      expect(a.elbowFlex).toBeLessThan(24);
+      expect(a.wrist.y).toBeLessThan(a.elbow.y - a.foreLength * 0.8);
     }
   }
 }

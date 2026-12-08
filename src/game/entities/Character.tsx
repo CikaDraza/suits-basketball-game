@@ -20,7 +20,7 @@ import { clamp, dampingFactor } from '../utils/math';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
 import { useHarnessStore } from '../state/harnessStore';
 import type { PlayerSlot } from '../simulation/types';
-import { bodies, duel } from './Duel';
+import { bodies, duel, isHumanPlayer, lastDefensiveHandGesture } from './Duel';
 import { hoop } from '../court/hoopRig';
 import { createShadowTexture } from '../court/courtGeometry';
 import { createFaceController } from './faceController';
@@ -277,7 +277,10 @@ export function Character({ index, legend }: CharacterProps) {
       // measured in the detached bind pose, before any posing
       legRig: createLegRig(model, rig.bones),
       hands,
-      defenseArms: createDefensiveArmContact(hands.arms, legend),
+      defenseArms: createDefensiveArmContact(hands.arms, legend, [
+        rig.bones.LeftUpLeg,
+        rig.bones.RightUpLeg,
+      ]),
       groundFeet: createFootGrounding(
         model,
         rig.bones.Hips,
@@ -317,6 +320,8 @@ export function Character({ index, legend }: CharacterProps) {
     wExhausted: 0,
     brace: 0,
     lastCut: -Infinity,
+    lastDefenseGestureSequence: 0,
+    lastPrimaryPress: -Infinity,
     velX: 0,
     velZ: 0,
     netX: 0,
@@ -391,6 +396,8 @@ export function Character({ index, legend }: CharacterProps) {
       duel.ballState === 'pass' &&
       Math.hypot(duel.ball.x - p.x, duel.ball.z - p.z) < config.animation.catchReadyDistance;
     const controlled = owner && duel.ballState === 'held' && p.mode !== 'down' && p.mode !== 'stun';
+    const lowStance = p.mode === 'post' && !owner && !awaitingPass;
+    const human = isHumanPlayer(index);
     // Measured horizontal velocity = the body's actual displacement, smoothed. Rapier's
     // linvel after the solver can still report the pushing intent when an opponent is
     // shoved and clamped back each step (a blocked player would "walk in place").
@@ -404,7 +411,12 @@ export function Character({ index, legend }: CharacterProps) {
     const pushingArms = pushAge >= 0 && pushAge < config.defense.hands.pushDuration;
     const explicitHands = p.chargeStance
       ? 'charge'
-      : (preview ?? (pushingArms ? 'push' : p.defenseHands));
+      : (preview ??
+        (pushingArms
+          ? 'push'
+          : p.defenseHands === 'none' && p.stanceContest
+            ? 'up'
+            : p.defenseHands));
     const contactPosture = !p.sprinting && (explicitHands === 'brace' || explicitHands === 'push');
     const staggering = t < p.staggerUntil;
     const jumpActive = p.jump.phase !== 'grounded';
@@ -422,7 +434,7 @@ export function Character({ index, legend }: CharacterProps) {
           opponentHasBall: duel.owner === 1 - index && duel.ballState === 'held',
           opponentDistance,
           guardRange: config.defense.guardRange,
-          defenseReleased: p.defenseReleased,
+          autoGuard: !human && !p.defenseReleased,
           contactReady: contactPosture,
           sinceRequest: t - p.passRequestAt,
           sinceCut: t - st.lastCut,
@@ -576,9 +588,17 @@ export function Character({ index, legend }: CharacterProps) {
       p.mode !== 'down' && p.mode !== 'stun' && p.mode !== 'dunk',
       reset && !jumpActive,
     );
+    const movingHands = explicitHands !== 'none' && explicitHands !== 'ready';
+    const handGesture = lastDefensiveHandGesture(index);
+    // A complete touch flick can arrive in one batch and already be neutral at render time.
+    const flickedHands =
+      handGesture !== null && handGesture.sequence !== st.lastDefenseGestureSequence;
+    if (handGesture) st.lastDefenseGestureSequence = handGesture.sequence;
+    const pressedContest = p.lastR >= 0 && p.lastR !== st.lastPrimaryPress;
+    st.lastPrimaryPress = p.lastR;
     defense?.step(
       frameDt,
-      p.mode === 'post' && !controlled && !p.chargeStance,
+      lowStance && !p.chargeStance,
       (grounded || jumpActive) &&
         !controlled &&
         !receiving &&
@@ -589,8 +609,9 @@ export function Character({ index, legend }: CharacterProps) {
         p.bite === 0,
       jumpActive || gait.moving || turning || gait.feet.some((foot) => foot.swinging),
       reset && !jumpActive,
-      explicitHands !== 'none' && explicitHands !== 'ready',
+      movingHands,
       jumpActive || gait.moving || turning,
+      human && (p.moving > config.player.minMove || movingHands || flickedHands || pressedContest),
     );
     defense?.resetPose();
     walk?.step(
@@ -867,18 +888,12 @@ export function Character({ index, legend }: CharacterProps) {
         target.rDown = 0.9;
       }
     }
-    const defensiveHands = p.chargeStance
-      ? 'charge'
-      : (preview ??
-        (pushingArms
-          ? 'push'
-          : p.defenseHands !== 'none'
-            ? p.defenseHands
-            : (p.mode === 'post' && !controlled && !awaitingPass) ||
-                states.upper === 'guard' ||
-                states.upper === 'deny'
-              ? 'ready'
-              : 'none'));
+    const defensiveHands =
+      explicitHands === 'none' &&
+      preview === null &&
+      (lowStance || states.upper === 'guard' || states.upper === 'deny')
+        ? 'ready'
+        : explicitHands;
     if (jumpActive && !jumpLayer) {
       target.rPitch = -2.9;
       target.rDown = 1.25;
@@ -1078,7 +1093,11 @@ export function Character({ index, legend }: CharacterProps) {
       // The capsule remains authoritative. Hand IK below sees the final grounded torso.
       groundFeet?.(groundPoint.y);
     }
-    if (defense && defense.debug.phase !== 'inactive') {
+    const importedDefenseActive =
+      defense != null &&
+      defense.debug.phase !== 'inactive' &&
+      (defense.debug.phase !== 'interrupted' || defense.debug.weight > 0);
+    if (importedDefenseActive) {
       const head = rig.bones.Head;
       if (head) scratch.headLook.copy(head.quaternion);
       defense.apply();
@@ -1168,7 +1187,6 @@ export function Character({ index, legend }: CharacterProps) {
         1 -
           smoothUnit((ballPoint.distanceTo(catchPoint) - config.inbound.passing.catchRadius) / 0.4),
       );
-    const importedDefenseActive = defense != null && defense.debug.phase !== 'inactive';
     if (
       (defensiveArmsEnabled && (defensiveHands !== 'none' || defenseArms.active)) ||
       importedDefenseActive
@@ -1193,6 +1211,7 @@ export function Character({ index, legend }: CharacterProps) {
       Math.min(rawDt, 0.25),
       defensiveArmsEnabled &&
         (p.chargeStance ||
+          movingHands ||
           (defense?.debug.phase !== 'exit' &&
             !(importedDefenseActive && !defense.debug.armsOwned))),
       pushAge / config.defense.hands.pushDuration,

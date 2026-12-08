@@ -153,7 +153,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     const asset = await loadCharacter(legend);
     context.after(asset.dispose);
     const hands = createHandContactPose(asset.model, legend);
-    const defense = createDefensiveArmContact(hands.arms, legend);
+    const defense = createDefensiveArmContact(hands.arms, legend, [
+      asset.bones.LeftUpLeg,
+      asset.bones.RightUpLeg,
+    ]);
     const floor = new Vector3();
     for (const mode of ['left', 'right', 'brace'] as const) {
       for (let n = 0; n < 60; n++) {
@@ -208,10 +211,10 @@ test('lateral FK entry keeps the opposite arm guarding and waving moves both rai
   };
   applyDefensiveArmPose(pose, 'left', 0);
   assert.equal(pose.lDown, 0);
-  assert.ok(pose.rPitch > -0.5 && pose.rElbow > 1.2, 'opposite arm keeps the lower ready guard');
+  assert.ok(pose.rDown > 1.25 && pose.rElbow < 0.35, 'opposite arm hangs in the ready guard');
   applyDefensiveArmPose(pose, 'right', 0);
   assert.equal(pose.rDown, 0);
-  assert.ok(pose.lPitch > -0.5 && pose.lElbow > 1.2, 'opposite arm keeps the lower ready guard');
+  assert.ok(pose.lDown > 1.25 && pose.lElbow < 0.35, 'opposite arm hangs in the ready guard');
   applyDefensiveArmPose(pose, 'up', 0);
   assert.ok(pose.lPitch < -2.8 && pose.rPitch < -2.8);
   applyDefensiveArmPose(pose, 'wave', 0.1);

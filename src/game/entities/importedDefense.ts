@@ -38,12 +38,13 @@ export function createImportedDefense(
   const sampled = new Quaternion();
   const blended = new Quaternion();
   let requested = false;
+  let interrupted = false;
   let transition = tuning.blendDuration;
   const debug = {
     clip: clip.name,
     source: 'imported-defense',
     requested: false,
-    phase: 'inactive' as 'inactive' | 'enter' | 'playing' | 'hold' | 'exit',
+    phase: 'inactive' as 'inactive' | 'enter' | 'playing' | 'hold' | 'interrupted' | 'exit',
     time: 0,
     duration: clip.duration,
     weight: 0,
@@ -67,13 +68,15 @@ export function createImportedDefense(
       allowed: boolean,
       moving: boolean,
       reset: boolean,
-      armCommand = false,
+      useProceduralArms = false,
       footCommand = moving,
+      interrupt = false,
     ) {
       debug.applied = debug.appliedLower = 0;
       debug.requested = wantStance;
       if (reset || !allowed) {
         requested = false;
+        interrupted = false;
         transition = tuning.blendDuration;
         debug.phase = 'inactive';
         debug.weight = debug.lowerWeight = debug.time = 0;
@@ -86,17 +89,29 @@ export function createImportedDefense(
       if (wantStance !== requested) {
         // Capture the previous final pose BEFORE procedural FK/IK is rebuilt. Entry
         // therefore starts at the visible walk pose, including its toe/finger bones.
-        for (const track of tracks) track.from.copy(reset ? track.rest : track.bone.quaternion);
+        // After interruption, releasing stance can finish that same blend.
+        if (wantStance || !interrupted) {
+          for (const track of tracks) track.from.copy(reset ? track.rest : track.bone.quaternion);
+          transition = 0;
+        }
         requested = wantStance;
-        transition = 0;
         if (requested) {
+          interrupted = false;
           debug.time = 0;
           debug.armsOwned = debug.overheadInterrupted = false;
           debug.armReleaseWeight = 0;
           debug.feetOwned = false;
         }
       }
-      if (requested && armCommand && !debug.armsOwned) {
+      if (requested && interrupt && !interrupted) {
+        // Keep the low stance and blend the last rendered pose into its procedural
+        // legs, torso and hands. Letting go of either stick cannot restart the clip.
+        for (const track of tracks) track.from.copy(reset ? track.rest : track.bone.quaternion);
+        transition = debug.weight > 0 ? 0 : tuning.blendDuration;
+        interrupted = true;
+        debug.armsOwned = debug.feetOwned = debug.overheadInterrupted = true;
+        debug.armReleaseWeight = 0;
+      } else if (requested && useProceduralArms && !debug.armsOwned) {
         for (const track of tracks) if (track.arm) track.armFrom.copy(track.bone.quaternion);
         debug.armsOwned = debug.overheadInterrupted = true;
         debug.armReleaseWeight = 1;
@@ -105,8 +120,8 @@ export function createImportedDefense(
       debug.armReleaseWeight = Math.max(0, debug.armReleaseWeight - dt / tuning.blendDuration);
       transition = Math.min(tuning.blendDuration, transition + dt);
       const alpha = smooth(transition / tuning.blendDuration);
-      debug.weight = requested ? alpha : 1 - alpha;
-      if (requested) {
+      debug.weight = requested && !interrupted ? alpha : 1 - alpha;
+      if (requested && !interrupted) {
         debug.time = Math.min(clip.duration, debug.time + dt);
         debug.lowerWeight +=
           (Number(!moving && !debug.feetOwned) - debug.lowerWeight) *
@@ -114,7 +129,7 @@ export function createImportedDefense(
         if (debug.lowerWeight < 0.001) debug.lowerWeight = 0;
         debug.phase = alpha < 1 ? 'enter' : debug.time >= clip.duration ? 'hold' : 'playing';
       } else {
-        debug.phase = debug.weight > 0 ? 'exit' : 'inactive';
+        debug.phase = requested ? 'interrupted' : debug.weight > 0 ? 'exit' : 'inactive';
         if (debug.weight === 0) debug.lowerWeight = 0;
       }
       debug.armOwner =
@@ -125,19 +140,20 @@ export function createImportedDefense(
             : 'imported-defense';
     },
     apply() {
-      if (debug.phase === 'inactive') return;
+      if (debug.phase === 'inactive' || (interrupted && debug.weight === 0)) return;
       for (const track of tracks) {
-        if (requested && track.arm && debug.armsOwned) {
-          // A neutral stick never reacquires the clip. Blend the last rendered arm
-          // into the controller's base instead of sampling the overhead ending.
+        if (requested && !interrupted && track.arm && debug.armsOwned) {
+          // Blend from the last rendered arm into the controller's base. The clip
+          // cannot take its arm tracks back when the player releases RS.
           track.bone.quaternion.slerp(track.armFrom, debug.armReleaseWeight);
           continue;
         }
-        const lowerInfluence = requested
-          ? 1 - debug.weight + debug.weight * debug.lowerWeight
-          : debug.weight;
+        const lowerInfluence =
+          requested && !interrupted
+            ? 1 - debug.weight + debug.weight * debug.lowerWeight
+            : debug.weight;
         if (track.lower && lowerInfluence < 0.001) continue;
-        if (requested) {
+        if (requested && !interrupted) {
           sampled.fromArray(track.sample.evaluate(debug.time)).normalize();
           if (track.lower) {
             // Moving feet retain the gait/IK result; only the stationary stance

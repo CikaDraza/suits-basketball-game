@@ -60,6 +60,7 @@ test('real defense clip blends from the visible pose, holds once, yields to gait
     }
     assert.equal(defense.debug.phase, 'hold');
     assert.equal(defense.debug.time, defense.debug.duration);
+    assert.equal(defense.debug.armOwner, 'imported-defense');
     assert.equal(defense.debug.applied, 65);
     assert.equal(defense.debug.appliedLower, 11);
     endPoses.push(arm.quaternion.toArray());
@@ -118,6 +119,43 @@ test('real defense clip blends from the visible pose, holds once, yields to gait
     defense.step(0, true, true, false, true);
     assert.equal(defense.debug.time, 0, 'reset never resumes a stale part of the sequence');
     assert.equal(defense.debug.armsOwned, false, 'new stance entry restores the full clip');
+
+    for (const command of ['LS', 'RS']) {
+      const entryTime = command === 'LS' ? 0.15 : defense.debug.duration;
+      defense.step(entryTime, true, true, false, true);
+      defense.resetPose();
+      defense.apply();
+      assert.equal(defense.debug.phase, command === 'LS' ? 'enter' : 'hold');
+      assert.equal(defense.debug.armsOwned, false, command);
+      const visibleArm = arm.quaternion.clone();
+      const time: number = defense.debug.time;
+      const moving = command === 'LS';
+      defense.step(0, true, true, moving, false, command === 'RS', moving, true);
+      defense.resetPose();
+      defense.apply();
+      assert.equal(defense.debug.phase, 'interrupted', command);
+      assert.ok(arm.quaternion.angleTo(visibleArm) < 1e-6, command);
+      // Neutral on the following frames leaves the stance with procedural legs and hands.
+      for (let frame = 0; frame < rate; frame++) {
+        defense.step(1 / rate, true, true, false, false);
+        defense.resetPose();
+        leg.quaternion.copy(previousWalk);
+        arm.quaternion.copy(previousWalk);
+        defense.apply();
+      }
+      assert.equal(defense.debug.requested, true, command);
+      assert.equal(defense.debug.time, time, command);
+      assert.equal(defense.debug.applied, 0, command);
+      assert.equal(defense.debug.armOwner, 'defensive-arm-ik', command);
+      assert.equal(defense.debug.feetOwned, true, command);
+      assert.ok(arm.quaternion.angleTo(previousWalk) < 1e-6, command);
+      assert.ok(leg.quaternion.angleTo(previousWalk) < 1e-6, command);
+      defense.step(1 / rate, false, true, false, false);
+      assert.equal(defense.debug.phase, 'inactive');
+      defense.step(0, true, true, false, false);
+      assert.equal(defense.debug.phase, 'enter');
+      assert.equal(defense.debug.time, 0);
+    }
   }
   for (const pose of endPoses.slice(1)) assert.deepEqual(pose, endPoses[0]);
 });

@@ -25,6 +25,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     vz: 0,
     hand: 1,
     defenseHands: 'none',
+    stanceContest: false,
     defenseReleased: false,
     defensePushAt: -10,
     defensePushApplied: false,
@@ -71,6 +72,8 @@ function createFighter(slot: number, legend: Legend): Fighter {
     moveVX: 0,
     moveVZ: 0,
     sprinting: false,
+    sliding: false,
+    slideCommandYaw: null,
     sprintExhausted: false,
     passRequestAt: -Infinity,
   };

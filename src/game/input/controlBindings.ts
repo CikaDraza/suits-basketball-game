@@ -15,6 +15,7 @@ export const CONTROL_ACTIONS = [
   'SKILL_UP',
   'SKILL_DOWN',
   'PAUSE',
+  'SPRINT',
 ] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 export type ControlContext = 'offense' | 'defense';
@@ -119,6 +120,7 @@ export function createDefaultProfile(): ControlProfile {
       SKILL_UP: [],
       SKILL_DOWN: [],
       PAUSE: ['Escape'],
+      SPRINT: [],
     },
     gamepad: {
       MOVE_LEFT: { kind: 'axis', index: 0, sign: -1 },
@@ -137,6 +139,7 @@ export function createDefaultProfile(): ControlProfile {
       SKILL_UP: { kind: 'axis', index: 3, sign: -1 },
       SKILL_DOWN: { kind: 'axis', index: 3, sign: 1 },
       PAUSE: { kind: 'button', index: 9 },
+      SPRINT: { kind: 'button', index: 5 },
     },
     mobile: {
       l1: 'ACTION_B',
@@ -162,13 +165,21 @@ export function isPadBinding(value: unknown): value is PadBinding {
     (b.kind === 'button' || (b.kind === 'axis' && (b.sign === 1 || b.sign === -1)))
   );
 }
-/** The right stick owns hand selection; each of its directions must remain an axis. */
 export function acceptsPadBinding(action: ControlAction, binding: PadBinding | null) {
   return (
     !action.startsWith('HAND_') &&
-    (!action.startsWith('SKILL_') || binding === null || binding.kind === 'axis')
+    (binding === null ||
+      ((!action.startsWith('SKILL_') || binding.kind === 'axis') &&
+        (action !== 'SPRINT' || binding.kind === 'button')))
   );
 }
+
+export function padBindingKey(binding: PadBinding) {
+  return binding.kind === 'button'
+    ? `button:${binding.index}`
+    : `axis:${binding.index}:${binding.sign}`;
+}
+
 export function restoreProfile(value: unknown): ControlProfile {
   const out = createDefaultProfile();
   if (!value || typeof value !== 'object') return out;
@@ -196,6 +207,7 @@ export function restoreProfile(value: unknown): ControlProfile {
     for (const action of CONTROL_ACTIONS) {
       const keys = data.keyboard?.[action];
       if (
+        action !== 'SPRINT' &&
         Array.isArray(keys) &&
         keys.length > 0 &&
         keys.length <= 8 &&
@@ -267,13 +279,13 @@ export function restoreProfile(value: unknown): ControlProfile {
           out[context].keyboard[action] = out[context].keyboard[action].filter(
             (key) => key !== 'KeyF',
           );
-    // Older versions could swap a face button into a skill action. Restoring
-    // that unsupported binding to its axis default must not duplicate another action.
+    // Defaults must not duplicate another action. Sprint comes last so a legacy
+    // assignment already using R1 wins over the newly added default.
     const claimed = new Set<string>();
     for (const action of CONTROL_ACTIONS) {
       const binding = out[context].gamepad[action];
       if (!binding) continue;
-      const signature = JSON.stringify(binding);
+      const signature = padBindingKey(binding);
       if (claimed.has(signature)) out[context].gamepad[action] = null;
       else claimed.add(signature);
     }

@@ -74,6 +74,7 @@ export function readGamepadInput(
     q: value('ACTION_B') > 0.5,
     chargeStance: value('CHARGE_STANCE') > 0.5,
     jump: value('JUMP') > 0.5,
+    sprint: value('SPRINT') > 0.5,
     r: value('ACTION_A') > 0.5,
     inbound: value('INBOUND') > 0.5,
     hand: 0,
@@ -87,10 +88,11 @@ export function readGamepadInput(
 export function pressedPadBinding(
   pad: PadState,
   neutralAxes?: readonly number[],
-  axisOnly = false,
+  kind?: PadBinding['kind'],
 ): PadBinding | null {
   const button = pad.buttons.findIndex((b) => b.pressed || b.value > 0.65);
-  if (button >= 0 && !axisOnly) return { kind: 'button', index: button };
+  if (button >= 0 && kind !== 'axis') return { kind: 'button', index: button };
+  if (kind === 'button') return null;
   let binding: PadBinding | null = null,
     peak = 0.7;
   pad.axes.forEach((_, i) => {

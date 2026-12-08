@@ -70,7 +70,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     const asset = await loadCharacter(legend);
     context.after(asset.dispose);
     const hands = createHandContactPose(asset.model, legend),
-      defense = createDefensiveArmContact(hands.arms, legend);
+      defense = createDefensiveArmContact(hands.arms, legend, [
+        asset.bones.LeftUpLeg,
+        asset.bones.RightUpLeg,
+      ]);
     for (let f = 0; f < 100; f++) {
       asset.reset();
       defense.update('up', new Vector3(), 0, null, 1 / 60, true);
