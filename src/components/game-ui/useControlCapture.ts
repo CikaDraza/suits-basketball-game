@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getPadNeutral, isPadNeutral, pressedPadBinding } from '../../game/input/gamepadInput';
-import type {
-  ControlAction,
-  ControlContext,
-  InputDevice,
-  TouchSlot,
+import {
+  isTouchAction,
+  type ControlAction,
+  type ControlContext,
+  type InputDevice,
+  type TouchAction,
+  type TouchSlot,
 } from '../../game/input/controlBindings';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 
@@ -15,7 +17,7 @@ export function useControlCapture(
   padIndex: number | undefined,
   deadzone: number,
 ) {
-  const [action, setAction] = useState<ControlAction | null>(null);
+  const [action, setAction] = useState<ControlAction | TouchAction | null>(null);
   const [message, setMessage] = useState('Izaberi akciju da promeniš mapiranje.');
   const phase = useRef<'listen' | 'release'>('listen');
   const learnedKey = useRef('');
@@ -28,7 +30,7 @@ export function useControlCapture(
   }, []);
   const cancel = useCallback(() => finish('Podešavanje je otkazano.'), [finish]);
   const arm = useCallback(
-    (next: ControlAction) => {
+    (next: ControlAction | TouchAction) => {
       phase.current = 'listen';
       learnedKey.current = '';
       setAction(next);
@@ -39,7 +41,7 @@ export function useControlCapture(
             ? next.startsWith('SKILL_')
               ? 'Pusti komande, pa pomeri desnu palicu u izabrani smer (Axis). Esc odustaje.'
               : 'Pusti komande, pa pritisni dugme ili pomeri jednu palicu. Esc odustaje.'
-            : 'Dodirni dugme u prikazu ispod.',
+            : 'Dodirni željeno dugme u prikazu mobilnih kontrola.',
       );
       useControlSettingsStore.getState().setCapturing(true);
     },
@@ -55,13 +57,20 @@ export function useControlCapture(
   useEffect(() => {
     if (!action) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (device === 'mobile' && event.code !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.code === 'Escape') {
         cancel();
         return;
       }
-      if (device !== 'keyboard' || phase.current !== 'listen' || event.repeat || !event.code)
+      if (
+        device !== 'keyboard' ||
+        action === 'SPRINT' ||
+        phase.current !== 'listen' ||
+        event.repeat ||
+        !event.code
+      )
         return;
       useControlSettingsStore.getState().bindKey(context, action, event.code);
       useControlSettingsStore.getState().setCapturing(true);
@@ -70,6 +79,7 @@ export function useControlCapture(
       setMessage('Sačuvano. Pusti taster.');
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (device === 'mobile' && event.code !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (device === 'keyboard' && phase.current === 'release' && event.code === learnedKey.current)
@@ -84,7 +94,7 @@ export function useControlCapture(
   }, [action, context, device, cancel, finish]);
 
   useEffect(() => {
-    if (!action || device !== 'gamepad') return;
+    if (!action || action === 'SPRINT' || device !== 'gamepad') return;
     let armed = false;
     let neutralAxes: readonly number[] | undefined;
     const timer = window.setInterval(() => {
@@ -116,7 +126,7 @@ export function useControlCapture(
 
   const bindTouch = useCallback(
     (slot: TouchSlot) => {
-      if (!action || device !== 'mobile') return;
+      if (device !== 'mobile' || !isTouchAction(action)) return;
       useControlSettingsStore.getState().bindTouch(context, action, slot);
       finish();
     },

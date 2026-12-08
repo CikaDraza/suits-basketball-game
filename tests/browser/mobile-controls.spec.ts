@@ -18,6 +18,7 @@ const readInput = (page: Page) =>
     () =>
       window.__TEST__!.getState().input as {
         actionB: boolean;
+        chargeStance: boolean;
         sprint: boolean;
         moveX: number;
         skill: { x: number; z: number };
@@ -74,6 +75,7 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
       box(page.getByRole('button', { name: 'Pause', exact: true })),
       box(page.locator('.bottom-info')),
     ]);
+    expectSeparate(hud[0], await box(page.locator('.hud-header')));
     for (const [index, control] of bounds.entries()) {
       expect(control.x).toBeGreaterThanOrEqual(0);
       expect(control.y).toBeGreaterThanOrEqual(0);
@@ -100,6 +102,157 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
   await page.getByRole('button', { name: /^BACK TO BUSINESS/ }).tap();
   await expect(rs(page)).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('pause and control settings remain readable in short landscape and on desktop', async ({
+  page,
+}) => {
+  await bootGame(page);
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const resume = page.getByRole('button', { name: /^BACK TO BUSINESS/ });
+  const controls = page.getByRole('button', { name: 'CONTROLS / KONTROLE' });
+  const main = page.locator('.pause-panel');
+  const panel = page.locator('.controls-panel');
+  const action = (name: string) => page.locator(`[data-control-action="${name}"]`);
+  const touchMap = page.getByLabel('Mobilna dugmad');
+  for (const [width, height] of [
+    [480, 320],
+    [844, 390],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await pause.tap();
+    for (const item of [
+      main.getByRole('heading', { name: /BUSINESS BREAK/ }),
+      main.locator('.matchup'),
+      resume,
+      main.locator('.panel-actions'),
+      main.locator('.brand-footer'),
+    ])
+      await expect(item).toBeInViewport({ ratio: 1 });
+    await controls.tap();
+    await expect(panel.getByRole('heading', { name: 'KONTROLE.' })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('tab', { name: 'Mobile', exact: true }).tap();
+    await expect(action('ACTION_B')).toBeInViewport({ ratio: 1 });
+    const [list, map] = await Promise.all([
+      box(page.getByLabel('Mapiranje akcija')),
+      box(touchMap),
+    ]);
+    expect(list.x + list.width).toBeLessThan(map.x);
+    expect(map.x + map.width).toBeLessThanOrEqual(width);
+    await action('PAUSE').tap();
+    await expect(touchMap).toBeInViewport({ ratio: 1 });
+    await expect(touchMap.getByRole('button')).toHaveCount(6);
+    await expect(touchMap.getByRole('button', { name: 'Dodeli L1' })).toBeEnabled();
+    const reset = panel.getByRole('button', { name: 'VRATI PODRAZUMEVANO' });
+    await reset.scrollIntoViewIfNeeded();
+    await expect(reset).toBeInViewport({ ratio: 1 });
+    await panel.getByRole('button', { name: '← NAZAD' }).tap();
+    await resume.tap();
+  }
+});
+
+test('mobile stance and sprint remaps survive reload and use the new buttons in play', async ({
+  page,
+}) => {
+  await bootGame(page);
+  const action = (name: string) => page.locator(`[data-control-action="${name}"]`);
+  const binding = (name: string) => action(name).locator('strong');
+  const assign = (slot: string) =>
+    page.getByRole('button', { name: `Dodeli ${slot}`, exact: true });
+  await page.getByRole('button', { name: 'Pause', exact: true }).tap();
+  await page.getByRole('button', { name: 'CONTROLS / KONTROLE' }).tap();
+  await expect(action('SPRINT')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Mobile', exact: true }).tap();
+  await expect(binding('ACTION_B')).toHaveText('L1 / △');
+  await expect(binding('SPRINT')).toHaveText('R1');
+  await expect(page.locator('[data-control-action^="SKILL_"]')).toHaveCount(0);
+  await expect(assign('L1')).toHaveAccessibleDescription('Stav / zagrađivanje');
+  await expect(assign('R1')).toHaveAccessibleDescription('Trčanje');
+
+  await action('ACTION_B').tap();
+  await assign('square').tap();
+  await action('SPRINT').tap();
+  await page.getByRole('button', { name: 'OTKAŽI' }).tap();
+  await expect(binding('SPRINT')).toHaveText('R1');
+  await action('SPRINT').tap();
+  await assign('circle').tap();
+  await expect(binding('ACTION_B')).toHaveText('□');
+  await expect(binding('SPRINT')).toHaveText('○');
+  await expect(assign('R1')).toHaveAccessibleDescription(/Postavljanje za charge/);
+
+  await page.getByRole('tab', { name: 'Defense · odbrana' }).tap();
+  await expect(binding('ACTION_B')).toHaveText('L1 / △');
+  await expect(binding('SPRINT')).toHaveText('R1');
+  await action('SPRINT').tap();
+  await assign('L1').press('Enter');
+  await expect(binding('SPRINT')).toHaveText('L1');
+  await expect(binding('ACTION_B')).toHaveText('R1 / △');
+
+  // bootGame navigates back to the real game and loads the persisted profile.
+  await bootGame(page);
+  await expect(button(page, 'Square')).toHaveAccessibleName('Square: post stance');
+  await expect(button(page, 'Circle')).toHaveAccessibleName('Circle: sprint input (hold)');
+  await expect(l1(page)).toHaveAccessibleName('L1: shoot / contest');
+  await expect(r1(page)).toHaveAccessibleName(/^R1: Postavljanje za charge/);
+  await expect(button(page, 'Triangle')).toBeDisabled();
+  await expect(rs(page)).toBeVisible();
+  await button(page, 'Square').tap();
+  await expect.poll(async () => (await fighter(page)).mode).toBe('post');
+
+  await page.evaluate(() => {
+    window.__PAUSED__ = true;
+  });
+  const sprint = await center(button(page, 'Circle'), 1);
+  const oldSprint = await center(r1(page), 2);
+  const client = await page.context().newCDPSession(page);
+  try {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [oldSprint] });
+    await expect.poll(() => readInput(page)).toMatchObject({ sprint: false, chargeStance: true });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    for (const type of ['touchEnd', 'touchCancel'] as const) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [sprint] });
+      await expect.poll(() => readInput(page)).toMatchObject({ sprint: true, chargeStance: false });
+      await client.send('Input.dispatchTouchEvent', { type, touchPoints: [] });
+      await expect.poll(() => readInput(page)).toMatchObject({ sprint: false });
+    }
+  } finally {
+    await client.detach();
+  }
+
+  await page.evaluate(() => {
+    window.__PAUSED__ = false;
+  });
+  await page.getByRole('button', { name: 'Pause', exact: true }).tap();
+  await page.getByRole('button', { name: 'TRAINING', exact: true }).tap();
+  await page.getByRole('button', { name: /1v1 PRACTICE/ }).tap();
+  await page.getByRole('button', { name: 'DEFENSE', exact: true }).tap();
+  await page.getByRole('button', { name: /START TRAINING/ }).tap();
+  await expect
+    .poll(() => snapshot(page))
+    .toMatchObject({
+      screen: 'playing',
+      session: { kind: 'training', drill: 'one-on-one', role: 'defense' },
+      inbound: { owner: 1 },
+    });
+  await expect(l1(page)).toHaveAccessibleName('L1: sprint input (hold)');
+  await expect(r1(page)).toHaveAccessibleName('R1: low defensive stance');
+
+  const defenseSprint = await center(l1(page), 1);
+  const defenseClient = await page.context().newCDPSession(page);
+  try {
+    await defenseClient.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [defenseSprint],
+    });
+    await expect.poll(() => readInput(page)).toMatchObject({ sprint: true, actionB: false });
+    await defenseClient.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => readInput(page)).toMatchObject({ sprint: false });
+  } finally {
+    await defenseClient.detach();
+  }
+  await r1(page).tap();
+  await expect.poll(async () => (await fighter(page)).mode).toBe('post');
 });
 
 test('LS, RS and the shoulders track distinct touches, release, cancel and reset', async ({

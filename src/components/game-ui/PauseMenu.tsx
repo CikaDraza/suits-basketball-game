@@ -134,11 +134,10 @@ export function PauseMenu() {
       </div>
     );
   return (
-    <div className="full-panel">
+    <div className="full-panel pause-panel">
       <span className="eyebrow">TIMEOUT · NO REF REQUIRED</span>
       <h2>
-        BUSINESS
-        <br />
+        BUSINESS <br />
         BREAK<span>.</span>
       </h2>
       <p className="panel-intro">Pick your heavyweight. Settle it on the hardwood.</p>

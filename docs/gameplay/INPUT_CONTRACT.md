@@ -25,15 +25,18 @@ deterministički replay i sve buduće tehnike još nisu implementirani.
 Pause → Controls čuva odvojene offense/defense mape za keyboard, gamepad i mobile
 u `suits.controls.v1`. Učenje prvo zahteva neutralan kontroler, a posle čuva komandu
 tek uz puštanje gestа pre povratka u igru. Escape ostaje izlaz/pauza. Mobilne mape
-menjaju četiri face dugmeta. Sačuvana mapiranja za uklonjeni slot „jump“ se
-zanemaruju, a mali skok može da se dodeli nekom od četiri preostala dugmeta.
-Mobilno L1 dugme je fiksni alias za `ACTION_B` u oba konteksta i koristi postojeći
-toggle stava. L1 i face dugme mapirano na istu akciju nezavisno drže unos.
-RS koristi postojeće pragove i gestove desne palice uz nezavisno vlasništvo nad
-dodirom. Fizičko mapiranje Axis smerova ostaje u Gamepad podešavanjima.
-R1 šalje `SPRINT` dok je pritisnuto, a puštanje i prekid ga brišu. Simulacija
-prima `input.sprint` za P1. Brzina, ubrzanje i uslovi za aktiviranje trčanja još
-nisu definisani.
+menjaju L1, R1 i četiri face dugmeta u svakom kontekstu zasebno. Sačuvana
+mapiranja za uklonjeni slot „jump“ se zanemaruju, a mali skok može da se
+dodeli postojećem dugmetu. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
+komandu za post u napadu i niski stav u odbrani.
+Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
+biraju ruku, napred podiže ruke, nazad daje oslonac podlakticom, a dva brza
+poteza napred s neutralom između traže odgurivanje. Fizičko mapiranje Axis
+smerova ostaje u Gamepad podešavanjima.
+Dugme dodeljeno akciji `SPRINT` (podrazumevano R1) šalje unos dok je pritisnuto.
+Puštanje i prekid brišu unos. Simulacija prima `input.sprint` za P1, ali još
+ne menja brzinu kretanja. Brzi sitni koraci i potera za slobodnom loptom
+posle odbitka ostaju za naredni korak.
 
 Keyboard/touch aliasi i izvori već imaju testove oslobađanja i blur/pause cleanup-a.
 Aktuelna desna palica daje zaseban 2D vektor za izbor driblinga prema

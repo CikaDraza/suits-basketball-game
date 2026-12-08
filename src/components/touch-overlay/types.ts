@@ -2,8 +2,9 @@ import {
   createDefaultProfile,
   CONTROL_ACTIONS,
   type ControlAction,
+  type TouchAction,
 } from '../../game/input/controlBindings';
-export type ActionId = ControlAction | 'MOVE' | 'SKILL' | 'SPRINT';
+export type ActionId = ControlAction | TouchAction | 'MOVE' | 'SKILL';
 
 export const GAME_INPUT_EVENT = 'game:input';
 

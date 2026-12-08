@@ -10,7 +10,7 @@ interface ActionButtonOptions {
 
 /** Shared pointer, keyboard, cancellation and optional pulse lifecycle for action controls. */
 export function useActionButton(
-  action: ActionId,
+  action: ActionId | null,
   { pulseMs, highlight = true, control }: ActionButtonOptions = {},
 ) {
   const pressed = useRef(false);
@@ -21,13 +21,13 @@ export function useActionButton(
     pointerId.current = null;
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
-    if (!pressed.current) return;
+    if (!action || !pressed.current) return;
     pressed.current = false;
     if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.1)';
     dispatchGameInput(action, 'up', { source: 'touch', control });
   }, [action, highlight, control]);
   const press = useCallback(() => {
-    if (pressed.current) return;
+    if (!action || pressed.current) return;
     pressed.current = true;
     if (highlight && button.current) button.current.style.background = 'rgba(255,255,255,0.25)';
     dispatchGameInput(action, 'down', { source: 'touch', control });

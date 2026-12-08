@@ -21,12 +21,29 @@ export type ControlContext = 'offense' | 'defense';
 export type InputDevice = 'keyboard' | 'gamepad' | 'mobile';
 export type PadBinding =
   { kind: 'button'; index: number } | { kind: 'axis'; index: number; sign: 1 | -1 };
-export const TOUCH_SLOTS = ['square', 'triangle', 'circle', 'cross'] as const;
+export const TOUCH_FACE_SLOTS = ['square', 'triangle', 'circle', 'cross'] as const;
+export const TOUCH_SHOULDER_SLOTS = ['l1', 'r1'] as const;
+export const TOUCH_SLOTS = [...TOUCH_SHOULDER_SLOTS, ...TOUCH_FACE_SLOTS] as const;
 export type TouchSlot = (typeof TOUCH_SLOTS)[number];
+export const TOUCH_ACTIONS = [
+  'ACTION_B',
+  'SPRINT',
+  'ACTION_A',
+  'CHARGE_STANCE',
+  'JUMP',
+  'INBOUND',
+  'HAND_LEFT',
+  'HAND_RIGHT',
+  'PAUSE',
+] as const;
+export type TouchAction = (typeof TOUCH_ACTIONS)[number];
+export function isTouchAction(value: unknown): value is TouchAction {
+  return TOUCH_ACTIONS.some((action) => action === value);
+}
 export interface ContextBindings {
   keyboard: Record<ControlAction, string[]>;
   gamepad: Record<ControlAction, PadBinding | null>;
-  mobile: Record<TouchSlot, ControlAction | null>;
+  mobile: Record<TouchSlot, TouchAction | null>;
 }
 export interface ControlProfile {
   offense: ContextBindings;
@@ -35,7 +52,7 @@ export interface ControlProfile {
   /** Explicit neutral calibration per controller model, independent of action bindings. */
   padNeutral: Record<string, number[]>;
 }
-export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>> = {
+export const ACTION_LABELS: Record<ControlContext, Record<ControlAction | TouchAction, string>> = {
   offense: {
     MOVE_LEFT: 'Kretanje levo',
     MOVE_RIGHT: 'Kretanje desno',
@@ -43,6 +60,7 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
     MOVE_DOWN: 'Kretanje nazad',
     ACTION_A: 'Šut · drži i pusti',
     ACTION_B: 'Stav / zagrađivanje',
+    SPRINT: 'Trčanje · drži za komandu',
     CHARGE_STANCE: 'Postavljanje za charge / dupli pritisak za flop',
     JUMP: 'Mali skok / blok',
     INBOUND: 'Inbound · dodavanje sa strane',
@@ -61,6 +79,7 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
     MOVE_DOWN: 'Kretanje nazad',
     ACTION_A: 'Contest / pokušaj krađe',
     ACTION_B: 'Niski stav / kontakt',
+    SPRINT: 'Trčanje · drži za komandu',
     CHARGE_STANCE: 'Postavljanje za charge / dupli pritisak za flop',
     JUMP: 'Mali skok / blok',
     INBOUND: 'Inbound · dodavanje sa strane',
@@ -74,6 +93,8 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
   },
 };
 export const TOUCH_GLYPHS: Record<TouchSlot, string> = {
+  l1: 'L1',
+  r1: 'R1',
   square: '□',
   triangle: '△',
   circle: '○',
@@ -118,6 +139,8 @@ export function createDefaultProfile(): ControlProfile {
       PAUSE: { kind: 'button', index: 9 },
     },
     mobile: {
+      l1: 'ACTION_B',
+      r1: 'SPRINT',
       square: 'ACTION_A',
       triangle: 'ACTION_B',
       circle: 'CHARGE_STANCE',
@@ -262,8 +285,7 @@ export function restoreProfile(value: unknown): ControlProfile {
         (action == null || action === 'HAND_LEFT')
       )
         continue;
-      if (action === null || CONTROL_ACTIONS.includes(action as ControlAction))
-        out[context].mobile[slot] = action;
+      if (action === null || isTouchAction(action)) out[context].mobile[slot] = action;
     }
   }
   return out;

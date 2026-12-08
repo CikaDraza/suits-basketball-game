@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { styles } from './styles';
-import type { ActionId, TouchOverlayConfig } from './types';
+import type { TouchOverlayConfig } from './types';
 import { useActionButton } from './useActionButton';
 import { useJoystickInput } from './useJoystickInput';
 import { isFreeMovement, useGameStore } from '../../game/state/gameStore';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 import {
-  TOUCH_SLOTS,
+  TOUCH_FACE_SLOTS,
+  TOUCH_SHOULDER_SLOTS,
   TOUCH_GLYPHS,
   ACTION_LABELS,
-  type ControlAction,
+  type TouchAction,
   type TouchSlot,
   type ControlContext,
 } from '../../game/input/controlBindings';
@@ -19,12 +20,16 @@ function isMobileDevice() {
   );
 }
 const slotNames: Record<TouchSlot, string> = {
+  l1: 'L1',
+  r1: 'R1',
   square: 'Square',
   triangle: 'Triangle',
   circle: 'Circle',
   cross: 'Cross',
 };
 const positions = {
+  l1: { ...styles.shoulder, ...styles.leftShoulder },
+  r1: { ...styles.shoulder, ...styles.rightShoulder },
   square: styles.left,
   triangle: styles.top,
   circle: styles.right,
@@ -37,19 +42,23 @@ function MappedButton({
   enabled,
 }: {
   readonly slot: TouchSlot;
-  readonly action: ControlAction | null;
+  readonly action: TouchAction | null;
   readonly context: ControlContext;
   readonly enabled: boolean;
 }) {
-  const events = useActionButton(action ?? 'ACTION_A', { control: slot });
+  const events = useActionButton(enabled ? action : null, { control: slot });
   const description =
     action === 'ACTION_A'
       ? 'shoot / contest'
       : action === 'ACTION_B'
-        ? 'post / spin'
-        : action
-          ? ACTION_LABELS[context][action]
-          : 'not assigned';
+        ? context === 'offense'
+          ? 'post stance'
+          : 'low defensive stance'
+        : action === 'SPRINT'
+          ? 'sprint input (hold)'
+          : action
+            ? ACTION_LABELS[context][action]
+            : 'not assigned';
   return (
     <button
       type="button"
@@ -59,34 +68,6 @@ function MappedButton({
       {...events}
     >
       {TOUCH_GLYPHS[slot]}
-    </button>
-  );
-}
-
-function ShoulderButton({
-  label,
-  description,
-  action,
-}: {
-  readonly label: 'L1' | 'R1';
-  readonly description: string;
-  readonly action: ActionId;
-}) {
-  const isLeftShoulder = label === 'L1';
-  // The input bridge tracks held touches by their existing control IDs.
-  const events = useActionButton(action, { control: isLeftShoulder ? 'L2' : label });
-  return (
-    <button
-      type="button"
-      style={{
-        ...styles.btn,
-        ...styles.shoulder,
-        ...(isLeftShoulder ? styles.leftShoulder : styles.rightShoulder),
-      }}
-      aria-label={`${label}: ${description}`}
-      {...events}
-    >
-      {label}
     </button>
   );
 }
@@ -124,6 +105,21 @@ export function TouchOverlay({
     analogOnly: true,
   });
   if (!shouldShow) return null;
+  const renderButton = (slot: TouchSlot) => (
+    <MappedButton
+      key={slot}
+      slot={slot}
+      action={bindings[slot]}
+      context={context}
+      enabled={
+        bindings[slot] === 'ACTION_A'
+          ? showButtonA
+          : bindings[slot] === 'ACTION_B'
+            ? showButtonB
+            : true
+      }
+    />
+  );
   return (
     <div style={styles.overlay}>
       {showJoystick && (
@@ -144,37 +140,12 @@ export function TouchOverlay({
           >
             <div ref={skillKnob} style={styles.joyKnob} />
           </div>
-          <ShoulderButton
-            label="L1"
-            description={context === 'offense' ? 'post stance' : 'low defensive stance'}
-            action="ACTION_B"
-          />
         </>
       )}
       {(showButtonA || showButtonB) && (
         <>
-          <div style={styles.faceCluster}>
-            {TOUCH_SLOTS.map((slot) => (
-              <MappedButton
-                key={slot}
-                slot={slot}
-                action={bindings[slot]}
-                context={context}
-                enabled={
-                  bindings[slot] === 'ACTION_A'
-                    ? showButtonA
-                    : bindings[slot] === 'ACTION_B'
-                      ? showButtonB
-                      : true
-                }
-              />
-            ))}
-          </div>
-          <ShoulderButton
-            label="R1"
-            description="sprint input (gameplay pending)"
-            action="SPRINT"
-          />
+          <div style={styles.faceCluster}>{TOUCH_FACE_SLOTS.map(renderButton)}</div>
+          {TOUCH_SHOULDER_SLOTS.map(renderButton)}
         </>
       )}
     </div>
