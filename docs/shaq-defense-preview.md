@@ -5,7 +5,8 @@ Nove animacije za Shaqa i Chucka čuvaju se u `public/models/animations/`.
 sadržaja. SHA-256: `e5e1928fce643197e96fd8cfe8dadfb3939c6709cb0ad6fa676b2ccfba910d26`.
 
 `ANIMATION_PATHS` u `src/game/assets/manifest.ts` vodi dodatne animacije,
-odvojeno od `MODEL_PATHS`. Trenutno je registrovan samo `shaq.defense`;
+odvojeno od `MODEL_PATHS`. Za Shaqa su registrovani `defense`, `smallJump` i
+[guranja](defense-1.md) `pushForearm`, `pushBoth` i `pushBoth45`;
 `chuck` je prazan dok ne stignu njegovi izvozi. Budući dribble/shoot/post-up
 fajlovi nisu dodati kao prazni placeholder-i.
 

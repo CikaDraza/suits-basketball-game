@@ -257,7 +257,7 @@ test('keyboard/touch button audit reports actual actions and rejections; pause a
   await page.screenshot({ path: info.outputPath('chuck-audit.png') });
   await page.setViewportSize({ width: 812, height: 375 });
   await page.getByRole('button', { name: 'Square: shoot / contest' }).click();
-  await page.getByRole('button', { name: 'Triangle: post / spin' }).click();
+  await page.getByRole('button', { name: 'Triangle: low defensive stance' }).click();
   await page.screenshot({ path: info.outputPath('phone-audit.png') });
 });
 

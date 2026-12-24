@@ -10,7 +10,12 @@ import {
   stepBallHandling,
 } from '../simulation/ballHandling';
 import type { Camera } from 'three';
-import { resolveSkillFrame, type HandGesture } from '../input/skillGesture';
+import {
+  resolveSkillFrame,
+  SKILL_GESTURE_DEFAULTS,
+  type HandGesture,
+  type SkillVector,
+} from '../input/skillGesture';
 import { rightStickDebug } from '../input/rightStickDebug';
 import { createDefensiveHandInput, hasRaisedDefensiveHands } from '../input/defensiveHands';
 import {
@@ -18,6 +23,7 @@ import {
   forearmContacts,
   measuredForearmGap,
   pushEvidence,
+  type ForearmMode,
 } from '../simulation/defensivePush';
 import { defensiveStanceYaw } from './defensiveFacing';
 import { movementRequests } from './locomotionDebug';
@@ -38,6 +44,7 @@ import { isFreeMovement, isSoloPractice, practiceAttacker, useGameStore } from '
 import {
   getInputResetVersion,
   takeButtonEdges,
+  takeTouchSkillSamples,
   getHeldMovementDuration,
   takeReleasedMovements,
   useInputStore,
@@ -52,6 +59,7 @@ import { useHarnessStore } from '../state/harnessStore';
 import { useControlSettingsStore } from '../state/controlSettingsStore';
 import {
   readGamepadInput,
+  processSkillAxes,
   nthConnectedPad,
   createPadGate,
   getPadNeutral,
@@ -77,6 +85,7 @@ export type { Fighter, Mode, Handling, InboundStage } from '../simulation/types'
  *   Keep a direction pressed beyond the short tap window = start dribbling and moving.
  */
 export const duel = createDuelState(['shaq', 'chuck']);
+export const isHumanPlayer = (slot: number) => slot === 0 || duel.p2Human;
 const freeMovement = () => isFreeMovement(useGameStore.getState().session);
 const soloPractice = () => isSoloPractice(useGameStore.getState().session);
 const fixedAttacker = () => practiceAttacker(useGameStore.getState().session);
@@ -109,6 +118,9 @@ const defensiveInputs = [0, 1].map((slot) =>
     import.meta.env?.DEV ? (event) => motionAudit.gesture(slot, 'defense', event) : undefined,
   ),
 );
+export const lastDefensiveHandGesture = (slot: number) => defensiveInputs[slot].debug.last;
+let lastTouchStickVersion = -1;
+let padStickWasNeutral = false;
 
 /** Observe skill edges before Rapier; a release in a render frame cannot erase a pending command. */
 export function sampleDuelSkillInput(frame?: { camera: Camera }) {
@@ -117,19 +129,44 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
   const settings = useControlSettingsStore.getState();
   const pads = navigator.getGamepads?.() ?? [];
   const version = getInputResetVersion();
+  const touchSamples = takeTouchSkillSamples();
+  const { skill: touchVector, skillTouchActive } = useInputStore.getState();
+  if (touchSamples.length) lastTouchStickVersion = version;
   for (let slot = 0; slot < 2; slot++) {
     const pad = nthConnectedPad(pads, slot);
     const neutral = getPadNeutral(settings.profile, pad);
     const allowed = padGate(pad, slot, version, settings.profile.deadzone, neutral);
+    const context = inputContext(slot);
     const mapped = readGamepadInput(
       allowed ? pad : null,
-      settings.profile[inputContext(slot)],
+      settings.profile[context],
       settings.profile.deadzone,
       neutral,
     );
+    const padStickNeutral =
+      Math.hypot(mapped.skill.x, mapped.skill.z) <= SKILL_GESTURE_DEFAULTS.release;
+    const touchWasSelected = slot === 0 && lastTouchStickVersion === version;
+    // Keep the touch source during neutral so separate touch flicks can form a combo.
+    const touch =
+      touchWasSelected && (touchSamples.length > 0 || skillTouchActive || padStickNeutral);
+    const resumePadStick = touchWasSelected && !touch && padStickWasNeutral;
+    if (slot === 0) {
+      padStickWasNeutral = allowed && padStickNeutral;
+      if (!touch) lastTouchStickVersion = -1;
+    }
+    const device = touch
+      ? `touch:${context}`
+      : pad
+        ? JSON.stringify([pad.id, pad.index, pad.axes.length])
+        : null;
+    const raw = touch ? touchVector : mapped.skillRaw;
+    const vector = touch ? processSkillAxes(raw, settings.profile.deadzone) : mapped.skill;
     const player = duel.players[slot];
     const enabled =
-      allowed && (!freeMovement() || slot === 0) && isSimulationRunning() && !settings.capturing;
+      (touch || allowed) &&
+      (!freeMovement() || slot === 0) &&
+      isSimulationRunning() &&
+      !settings.capturing;
     const cameraAngle = frame
       ? Math.atan2(frame.camera.matrixWorld.elements[8], frame.camera.matrixWorld.elements[10])
       : c.camera.inputAngle;
@@ -138,7 +175,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       : skillVerticalScale;
     const defenseEnabled =
       enabled &&
-      inputContext(slot) === 'defense' &&
+      context === 'defense' &&
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
@@ -186,17 +223,6 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         gate,
       );
     }
-    player.defenseHands = defensiveInputs[slot].sample({
-      device: pad ? JSON.stringify([pad.id, pad.index, pad.axes.length]) : null,
-      version,
-      enabled: defenseEnabled,
-      time: duel.time,
-      vector: mapped.skill,
-      facing: player.angle,
-      cameraAngle,
-      verticalScale,
-    });
-    if (!defenseEnabled) player.defensePushAt = -10;
     const eligible =
       duel.owner === slot &&
       duel.ballState === 'held' &&
@@ -204,15 +230,17 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
-    skillInputs[slot].sample({
-      device: pad ? JSON.stringify([pad.id, pad.index, pad.axes.length]) : null,
+    const sample = {
+      device,
       version,
-      vector: mapped.skill,
-      hand: mapped.hand,
       facing: player.angle,
       time: duel.time,
       cameraAngle,
       verticalScale,
+    };
+    const offenseSample = {
+      ...sample,
+      hand: mapped.hand,
       enabled,
       eligible,
       ineligibleReason:
@@ -228,14 +256,39 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         duel.ballControl.mode === 'dribble' &&
         (duel.ballControl.crossing || duel.ballControl.skill !== null),
       crossingKind: duel.ballControl.owner === slot ? duel.ballControl.skill?.kind : null,
-    });
+    };
+    const sampleStick = (direction: SkillVector) => {
+      if (import.meta.env?.DEV && (!freeMovement() || slot === 0))
+        motionAudit.rightStick(slot, direction, { yaw: cameraAngle, verticalScale });
+      player.defenseHands = defensiveInputs[slot].sample({
+        ...sample,
+        enabled: defenseEnabled,
+        vector: direction,
+        opponentNear: forearmTargetAhead(slot),
+      });
+      skillInputs[slot].sample({ ...offenseSample, vector: direction });
+    };
+    if (touch && touchSamples.length) {
+      for (const { vector: next, cancelled } of touchSamples) {
+        if (cancelled) {
+          skillInputs[slot].reset('touch-cancelled');
+          defensiveInputs[slot].reset();
+          player.defensePushAt = -10;
+        }
+        sampleStick(processSkillAxes(next, settings.profile.deadzone));
+      }
+    } else {
+      // The pad was observed at neutral while touch owned RS, so its first flick can arm.
+      if (resumePadStick) sampleStick({ x: 0, z: 0 });
+      sampleStick(vector);
+    }
+    if (!defenseEnabled) player.defensePushAt = -10;
     if (import.meta.env?.DEV || useHarnessStore.getState().testMode) {
-      const resolved = resolveSkillFrame(mapped.skill, player.angle, cameraAngle, verticalScale);
+      const resolved = resolveSkillFrame(vector, player.angle, cameraAngle, verticalScale);
       const screenForward = resolved?.screenForward ??
         resolveSkillFrame({ x: 1, z: 0 }, player.angle, cameraAngle, verticalScale)
           ?.screenForward ?? { x: 0, z: 0 };
-      const context = inputContext(slot),
-        binding = settings.profile[context].gamepad;
+      const binding = settings.profile[context].gamepad;
       const defense = defensiveInputs[slot].debug,
         offense = skillInputs[slot];
       rightStickDebug[slot] = {
@@ -243,18 +296,20 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         legend: player.legend,
         context,
         time: duel.time,
-        device: pad?.id ?? null,
+        device: touch ? 'Touch RS' : (pad?.id ?? null),
         enabled,
         eligible: context === 'defense' ? defenseEnabled : eligible,
-        rawAxes: { axis2: pad?.axes[2] ?? 0, axis3: pad?.axes[3] ?? 0 },
+        rawAxes: touch
+          ? { axis2: raw.x, axis3: -raw.z }
+          : { axis2: pad?.axes[2] ?? 0, axis3: pad?.axes[3] ?? 0 },
         bindings: {
           left: binding.SKILL_LEFT,
           right: binding.SKILL_RIGHT,
           up: binding.SKILL_UP,
           down: binding.SKILL_DOWN,
         },
-        calibrated: mapped.skillRaw,
-        processed: mapped.skill,
+        calibrated: raw,
+        processed: vector,
         normalized: resolved?.normalized ?? { x: 0, z: 0 },
         screenForward,
         bodyRelative: resolved?.body ?? { left: 0, forward: 0 },
@@ -350,7 +405,7 @@ const rampTarget = { x: 0, z: 0 },
  * Defensive orientation (null = face the direction of travel):
  * - denial during an inbound: chest on the assigned receiver, opened toward the ball by
  *   `denyBallBias`, so the denying arm is in the lane (the back is not forced to the ball);
- * - on-ball: square up to the ball handler inside `guardRange`.
+ * - CPU on-ball: square up to the ball handler inside `guardRange`.
  */
 function defensiveFacing(i: number): number | null {
   if (!bodies.players[1 - i]) return null;
@@ -367,6 +422,7 @@ function defensiveFacing(i: number): number | null {
     return Math.atan2(toX / toL + (bX / bL) * bias, toZ / toL + (bZ / bL) * bias);
   }
   if (
+    !isHumanPlayer(i) &&
     !p.defenseReleased &&
     duel.ballState === 'held' &&
     duel.owner === 1 - i &&
@@ -380,7 +436,21 @@ function isLowDefender(slot: number) {
   return duel.players[slot].mode === 'post' && duel.ballState === 'held' && duel.owner === 1 - slot;
 }
 
-function currentForearmGap(slot: number, mode: 'brace' | 'push') {
+/** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
+function forearmTargetAhead(slot: number) {
+  if (freeMovement() || !bodies.players[1 - slot]) return false;
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  if (duel.time - p.defensePushAt < c.defense.hands.pushDuration) return false;
+  if (o.charge > 0 || o.mode === 'shoot' || o.mode === 'dunk' || o.mode === 'down') return false;
+  const distance = dist(p, o);
+  const ahead = (o.x - p.x) * Math.sin(p.angle) + (o.z - p.z) * Math.cos(p.angle);
+  return (
+    distance <= c.defense.hands.forearmRange && ahead >= distance * c.defense.hands.pushMinFacing
+  );
+}
+
+function currentForearmGap(slot: number, mode: ForearmMode) {
   const actor = bodies.players[slot]?.translation();
   const opponent = bodies.players[1 - slot]?.translation();
   if (!actor || !opponent) return null;
@@ -404,6 +474,11 @@ function receiverCatchTarget(slot: PlayerSlot): PassPoint {
   return protectedBallTarget(p.legend, body, p.angle, p.mode === 'post', { x: 0, y: 0, z: 0 });
 }
 // ---------------------------------------------------------------- possession
+function releaseOffensivePost(slot: number) {
+  if (slot < 0 || !isHumanPlayer(slot)) return;
+  const p = duel.players[slot];
+  if (p.mode === 'post') p.mode = 'idle';
+}
 /** Catch / recovery: the ball is locked to the chest with both hands — no dribble yet. */
 function gain(i: number, reason = 'catch-or-recovery') {
   const attacker = fixedAttacker();
@@ -413,6 +488,9 @@ function gain(i: number, reason = 'catch-or-recovery') {
   }
   if (import.meta.env?.DEV)
     motionRecorder.event('possession.gained', { previousOwner: duel.owner }, { slot: i, reason });
+  // An interception can end an offensive inbound seal without a loose-ball tick.
+  const previousAttacker = duel.ballState === 'pass' ? duel.inboundOwner : duel.owner;
+  if (previousAttacker !== i) releaseOffensivePost(previousAttacker);
   const p = duel.players[i];
   if (i === 0) takeReleasedMovements();
   duel.owner = i;
@@ -486,6 +564,7 @@ function inbound(owner: number, reason: InboundReason) {
       : c.inbound.aiPassMin + random() * (c.inbound.aiPassMax - c.inbound.aiPassMin);
   duel.players.forEach((p) => {
     p.charge = 0;
+    p.stanceContest = false;
     p.handling = 'hold';
     cancelHeldMovement(p);
     if (p.mode === 'contest' || p.mode === 'shoot' || p.mode === 'post') p.mode = 'idle';
@@ -537,11 +616,28 @@ const inboundPassController = createInboundPassController({
 /** Runs after each actual Rapier substep, before another step can overwrite the contact. */
 export function afterDuelPhysicsStep(world: World): void {
   if (!isSimulationRunning()) return;
+  // Charge open sprint for travel that the solver allowed, including the acceleration ramp.
+  // Clipping the sample to the playable bounds ignores the overshoot that gets snapped back.
+  const { minX, maxX, minZ, maxZ } = level.bounds;
+  duel.players.forEach((p, i) => {
+    const body = bodies.players[i];
+    if (!body || !p.sprinting) return;
+    const speed = Math.hypot(p.moveVX, p.moveVZ);
+    if (speed === 0) return;
+    const { x, z } = body.translation();
+    const dx = clamp(x, minX, maxX) - clamp(p.x, minX, maxX);
+    const dz = clamp(z, minZ, maxZ) - clamp(p.z, minZ, maxZ);
+    const travel = clamp((dx * p.moveVX + dz * p.moveVZ) / speed, 0, speed * world.timestep);
+    p.energy = Math.max(0, p.energy - travel * (c.player.energyMax / c.movement.sprintDistance));
+    if (p.energy === 0) p.sprintExhausted = true;
+  });
   if (freeMovement()) {
     if (import.meta.env?.DEV) motionAudit.physics(world, duel, bodies);
     return;
   }
+  const passReceiver = duel.ballState === 'pass' ? duel.inboundOwner : -1;
   inboundPassController.afterPhysicsStep(world);
+  if (duel.ballState === 'loose') releaseOffensivePost(passReceiver);
   const point = bodies.ball?.translation();
   if (point) {
     if (
@@ -642,7 +738,9 @@ function shoot(i: number) {
     perfect = Math.abs(p.charge - c.shots.perfectTime) <= c.shots.perfectWindow;
   const dunk = distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
   const contest =
-    (o.mode === 'contest' || hasRaisedDefensiveHands(o.defenseHands)) &&
+    (o.mode === 'contest' ||
+      (o.mode === 'post' && o.stanceContest) ||
+      hasRaisedDefensiveHands(o.defenseHands)) &&
     dist(p, o) < c.ai.contestRange;
   const stat = c.player[p.legend];
   let accuracy =
@@ -794,6 +892,7 @@ type Input = {
   chargePresses?: number;
   jump?: boolean;
   jumpPressed?: boolean;
+  sprint?: boolean;
   inbound?: boolean;
   inboundPressed?: boolean;
   skill?: HandGesture | null;
@@ -819,7 +918,7 @@ function controls(i: number, dt: number): Input {
     settings.profile.deadzone,
     neutral,
   );
-  const padSkill = skillInputs[i].take();
+  const stickSkill = skillInputs[i].take();
   const defensePush = defensiveInputs[i].takePush(duel.time);
   if (i === 0) {
     let x = input.moveX + mapped.x,
@@ -844,10 +943,11 @@ function controls(i: number, dt: number): Input {
       chargePresses: edges.filter((e) => e.action === 'chargeStance' && e.active).length,
       jump: input.jump || mapped.jump,
       jumpPressed: edges.some((e) => e.action === 'jump' && e.active),
+      sprint: input.sprint || mapped.sprint,
       inbound: input.inbound || mapped.inbound,
       inboundPressed: edges.some((e) => e.action === 'inbound' && e.active),
       hand,
-      skill: edgeHand ? null : padSkill,
+      skill: edgeHand ? null : stickSkill,
       defensePush,
       qPressed: edges.some((e) => e.action === 'actionB' && e.active),
       rPressed: edges.some((e) => e.action === 'actionA' && e.active),
@@ -864,9 +964,10 @@ function controls(i: number, dt: number): Input {
       mapped.r ||
       mapped.chargeStance ||
       mapped.jump ||
+      mapped.sprint ||
       mapped.inbound ||
       mapped.hand ||
-      padSkill ||
+      stickSkill ||
       defensePush ||
       Math.hypot(mapped.skill.x, mapped.skill.z) > 0)
   )
@@ -874,7 +975,7 @@ function controls(i: number, dt: number): Input {
   if (!pad && duel.p2Human) {
     duel.p2Human = false;
   }
-  if (duel.p2Human) return { ...mapped, hand: 0, skill: padSkill, defensePush };
+  if (duel.p2Human) return { ...mapped, hand: 0, skill: stickSkill, defensePush };
   if (useHarnessStore.getState().testMode) return { x: 0, z: 0, q: false, r: false };
   return cpu(i, dt);
 }
@@ -1036,6 +1137,10 @@ export function tickDuel(delta: number) {
       p.z = v.z;
     }
   });
+  // Use the same pre-step pressure for both slots. Movement is resolved in slot order below.
+  const attacker = duel.ballState === 'held' && duel.owner >= 0 ? duel.players[duel.owner] : null;
+  const attackerMoveX = attacker?.moveVX ?? 0;
+  const attackerMoveZ = attacker?.moveVZ ?? 0;
   duel.players.forEach((p, i) => {
     const b = bodies.players[i];
     if (!b) return;
@@ -1059,6 +1164,7 @@ export function tickDuel(delta: number) {
       p.prevChargeStance = false;
       p.interceptUntil = 0;
       p.defensePushAt = -10;
+      p.slideCommandYaw = null;
       if (p.mode === 'contest') p.mode = 'idle';
       p.inputResetVersion = resetVersion;
     }
@@ -1075,6 +1181,9 @@ export function tickDuel(delta: number) {
     p.bite = Math.max(0, p.bite - dt);
     p.steal += dt;
     p.clumsy += dt;
+    const looseInPlay = duel.ballState === 'loose' && isOnCourt(duel.ball, PASS_COURT);
+    // A live scramble has no post-up matchup. Leave the old stance without resetting inputs.
+    if (looseInPlay && p.mode === 'post') p.mode = 'idle';
     if (p.mode === 'down') {
       if (
         qDown ||
@@ -1145,16 +1254,28 @@ export function tickDuel(delta: number) {
         });
     }
     const owner = duel.owner === i && duel.ballState === 'held';
-    if (import.meta.env?.DEV && disabled) {
-      for (const [pressed, action] of [
-        [qDown, 'stance'],
-        [rDown, 'primary'],
-        [inboundDown, 'inbound'],
-        [!!input.hand, 'hand_change'],
+    const human = isHumanPlayer(i);
+    const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
+    const wasStanceContesting = p.stanceContest;
+    p.stanceContest = false;
+    if (import.meta.env?.DEV) {
+      // A press that gameplay ignores still belongs in the recording, with its reason.
+      const blocked = disabled
+        ? `mode-${p.mode}`
+        : staggering
+          ? 'staggering'
+          : p.chargeStance
+            ? 'charge-stance'
+            : null;
+      for (const [pressed, action, reason] of [
+        [qDown, 'stance', blocked ?? (looseInPlay ? 'loose-ball' : null)],
+        [rDown, 'primary', blocked],
+        [inboundDown, 'inbound', blocked],
+        [!!input.hand, 'hand_change', blocked],
       ] as const) {
-        if (!pressed) continue;
+        if (!pressed || !reason) continue;
         const id = motionAudit.request(i, action);
-        motionAudit.decision(i, id, action, 'rejected', `mode-${p.mode}`);
+        motionAudit.decision(i, id, action, 'rejected', reason);
       }
     }
     if (!disabled && !p.chargeStance && !staggering) {
@@ -1203,7 +1324,7 @@ export function tickDuel(delta: number) {
       if (inboundDown) {
         useGameStore.getState().requestInboundPass(i as PlayerSlot);
       }
-      if (qDown) {
+      if (qDown && !looseInPlay) {
         const auditId = import.meta.env?.DEV ? motionAudit.request(i, 'stance_or_special') : 0;
         const auditMode = p.mode;
         if (
@@ -1283,8 +1404,9 @@ export function tickDuel(delta: number) {
       }
       if (input.r && owner && p.taps < 3) p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
       else if (input.r && duel.owner !== i) {
-        if (p.mode !== 'contest') sound('contest');
-        p.mode = 'contest';
+        if (p.mode !== 'contest' && !wasStanceContesting) sound('contest');
+        if (human && p.mode === 'post' && !inboundPlay) p.stanceContest = true;
+        else p.mode = 'contest';
       }
       if (rUp) {
         if (import.meta.env?.DEV) {
@@ -1417,36 +1539,142 @@ export function tickDuel(delta: number) {
     } else cancelHeldMovement(p);
     const anchored = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
     const moving = disabled || anchored || p.chargeStance || staggering ? 0 : stick;
+    const direction = stickToWorld(input.x, input.z);
     p.moving = moving;
+    const guardAngle = defensiveFacing(i);
+    const { owner: ballController, crossing, skill } = duel.ballControl;
+    const dribbleSkillActive = ballController === i && (crossing || skill !== null);
+    const pushAge = duel.time - p.defensePushAt;
+    const forearmMode: ForearmMode | null =
+      pushAge < c.defense.hands.pushDuration
+        ? 'push'
+        : p.defenseHands === 'brace' || p.defenseHands === 'forearm'
+          ? p.defenseHands
+          : null;
+    // A stick still held after a two-hand shove starts its one-forearm push from the beginning.
+    if (forearmMode !== 'forearm') {
+      p.forearmSince = null;
+      p.forearmCycle = -1;
+    } else p.forearmSince ??= duel.time;
+    const forearmGap = forearmMode ? currentForearmGap(i, forearmMode) : null;
+    const forearmContact =
+      forearmGap !== null && forearmGap <= c.defense.hands.forearmContactTolerance;
+    const lowStance = p.mode === 'post' && human && !owner && !inboundPlay;
+    const opponentYaw =
+      p.mode === 'post' && !freeMovement() && bodies.players[1 - i]
+        ? defensiveStanceYaw(p, o)
+        : null;
+    const stanceYaw = opponentYaw ?? p.angle;
+    const sideX = Math.cos(stanceYaw);
+    const sideZ = -Math.sin(stanceYaw);
+    const sideways = direction.x * sideX + direction.z * sideZ;
+    const lateralSprint = c.defense.lateralSprint;
+    let slideSide = 0;
+    if (input.sprint && lowStance && stick > c.player.minMove) {
+      const commandYaw = p.slideCommandYaw;
+      const heldSide =
+        commandYaw === null
+          ? 0
+          : direction.x * Math.sin(commandYaw) + direction.z * Math.cos(commandYaw);
+      // Compare to the selected stick direction before consulting the live matchup angle.
+      // The opposite stick direction is a reversal along the same lateral command.
+      if (Math.abs(heldSide) >= stick * lateralSprint.heldDirectionRatio) {
+        slideSide = Math.sign(heldSide);
+      } else if (
+        Math.abs(sideways) >=
+        stick * (commandYaw === null ? lateralSprint.enterSideRatio : lateralSprint.exitSideRatio)
+      ) {
+        slideSide = Math.sign(sideways);
+        p.slideCommandYaw = Math.atan2(direction.x * slideSide, direction.z * slideSide);
+      }
+    }
+    if (slideSide === 0) p.slideCommandYaw = null;
+    const distance = dist(p, o);
+    const towardOpponent = direction.x * (o.x - p.x) + direction.z * (o.z - p.z);
+    const onBallStance = lowStance && isLowDefender(i) && !!bodies.players[1 - i];
+    const pressingOpponent =
+      onBallStance &&
+      distance < 2 * c.physics.radius + c.physics.contactPadding &&
+      towardOpponent > 0;
+    const opponentPressing =
+      onBallStance &&
+      attacker === o &&
+      o.jump.grounded &&
+      distance < 2 * c.physics.radius + c.defense.hands.bodyContactSkin &&
+      attackerMoveX * (p.x - o.x) + attackerMoveZ * (p.z - o.z) > c.player.minMove * distance;
+    // Sprint and slides share eligibility and energy. Contact still owns protected movement.
+    if (p.energy >= c.player.exhaustedThreshold) p.sprintExhausted = false;
+    const canBoost =
+      Boolean(input.sprint) &&
+      p.energy > 0 &&
+      !p.sprintExhausted &&
+      moving > 0 &&
+      p.charge === 0 &&
+      p.jab === 0 &&
+      p.bite === 0 &&
+      p.jump.grounded &&
+      p.jump.phase === 'grounded' &&
+      !inboundPlay &&
+      duel.ballState !== 'scored' &&
+      guardAngle === null &&
+      !forearmContact &&
+      !dribbleSkillActive;
+    const boostLowStance = canBoost && lowStance && moving > c.player.minMove && !opponentPressing;
+    p.sliding = boostLowStance && slideSide !== 0;
+    p.sprinting =
+      canBoost &&
+      (p.mode === 'idle' ||
+        (boostLowStance && !p.sliding && !pressingOpponent && !p.stanceContest));
+    if (p.sprinting && lowStance) p.mode = 'idle';
+    const boosted = p.sprinting || p.sliding;
     const stat = c.player[p.legend];
-    const speed =
+    const sprintSpeed = stat.speed * c.movement.sprintMultiplier;
+    const normalSpeed =
       stat.speed *
       (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
       (p.mode === 'post' ? c.player.postSpeed : 1) *
       (p.charge > 0 ? c.player.chargingSpeed : 1);
+    const slideSpeed = normalSpeed * lateralSprint.speedMultiplier;
+    const speed = p.sprinting ? sprintSpeed : p.sliding ? slideSpeed : normalSpeed;
     let x = 0,
       z = 0;
     if (!disabled) {
       if (!anchored && !p.chargeStance && !staggering) {
-        const w = stickToWorld(input.x, input.z);
-        x = w.x * speed;
-        z = w.z * speed;
+        x = (p.sliding ? sideX * slideSide * stick : direction.x) * speed;
+        z = (p.sliding ? sideZ * slideSide * stick : direction.z) * speed;
       }
       let targetAngle = p.angle;
-      if (moving > 0 && (p.mode !== 'post' || freeMovement())) targetAngle = Math.atan2(x, z);
-      const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
-      const guardAngle = defensiveFacing(i);
+      if (moving > 0 && (p.mode !== 'post' || (freeMovement() && !p.sliding)))
+        targetAngle = Math.atan2(x, z);
       if (p.mode === 'post' && !freeMovement())
         targetAngle =
           !owner &&
           !((duel.ballState === 'inbound' || duel.ballState === 'pass') && duel.inboundOwner === i)
-            ? (defensiveStanceYaw(p, bodies.players[1 - i] ? o : null) ?? p.angle)
+            ? stanceYaw
             : !owner && inboundPlay
               ? facing(p, duel.ball.x, duel.ball.z)
               : facing(p, rim.x, rim.z) + Math.PI;
       else if (anchored || p.charge > 0)
         targetAngle = facing(p, rim.x, rim.z); // triple threat faces the rim
-      else if (p.mode === 'contest' && !freeMovement()) targetAngle = facing(p, o.x, o.z);
+      else if (
+        looseInPlay &&
+        (p.mode === 'idle' || p.mode === 'contest') &&
+        p.jump.phase === 'grounded' &&
+        !p.chargeStance &&
+        p.bite === 0 &&
+        p.jab === 0
+      ) {
+        const ballAngle = defensiveStanceYaw(p, duel.ball);
+        if (ballAngle !== null) {
+          const offset = ballAngle - targetAngle;
+          // Face the ball at rest. While steering, bias the chest only toward a ball ahead.
+          targetAngle =
+            moving === 0
+              ? ballAngle
+              : targetAngle + Math.sin(offset) * Math.max(0, Math.cos(offset)) * 0.7;
+        }
+      } else if (p.mode === 'contest' && !freeMovement() && !looseInPlay)
+        targetAngle = facing(p, o.x, o.z);
       else if (guardAngle !== null) {
         targetAngle = guardAngle; // slide/backpedal, chest on the man
         // heavy defenders slide and backpedal slower than they run forward
@@ -1461,14 +1689,15 @@ export function tickDuel(delta: number) {
       if (
         (p.chargeStance ||
           p.defenseHands === 'brace' ||
-          (duel.time - p.defensePushAt < c.defense.hands.pushDuration && !p.defensePushApplied)) &&
+          p.defenseHands === 'forearm' ||
+          (pushAge < c.defense.hands.pushDuration && !p.defensePushApplied)) &&
+        ((!looseInPlay && !p.sprinting) || forearmContact || p.chargeStance) &&
         bodies.players[1 - i] &&
         dist(p, o) < c.defense.guardRange
       )
         targetAngle = facing(p, o.x, o.z);
       if (staggering) targetAngle = p.staggerYaw;
       if (isLowDefender(i) && p.jump.grounded && bodies.players[1 - i]) {
-        const distance = dist(p, o);
         const contactRange = 2 * c.physics.radius + c.physics.contactPadding;
         if (distance > 1e-5 && distance < contactRange) {
           const nx = (o.x - p.x) / distance,
@@ -1524,10 +1753,16 @@ export function tickDuel(delta: number) {
     } else {
       rampTarget.x = x;
       rampTarget.z = z;
+      // Keep the same braking time scale while shedding speed above the walk limit.
+      const rampSpeed = p.sliding
+        ? slideSpeed
+        : p.sprinting || Math.hypot(p.moveVX, p.moveVZ) > stat.speed + 1e-6
+          ? sprintSpeed
+          : stat.speed;
       approachVelocity(
         { x: p.moveVX, z: p.moveVZ },
         rampTarget,
-        stat.speed,
+        rampSpeed,
         c.movement.accelTime,
         c.movement.brakeTime,
         dt,
@@ -1556,18 +1791,23 @@ export function tickDuel(delta: number) {
       if (bx !== p.x) p.moveVX = 0;
       if (bz !== p.z) p.moveVZ = 0;
     }
-    p.energy = clamp(
-      p.energy +
-        dt *
-          (moving > c.player.drainThreshold && !disabled
-            ? -(c.player.moveDrain + (p.mode === 'post' ? c.player.postDrain : 0))
-            : moving > 0
-              ? c.player.slowRecovery
-              : c.player.recovery),
-      0,
-      c.player.energyMax,
-    );
+    if (!p.sprinting) {
+      const moveDrain = c.player.moveDrain + (p.mode === 'post' ? c.player.postDrain : 0);
+      p.energy = clamp(
+        p.energy +
+          dt *
+            (moving > c.player.drainThreshold && !disabled
+              ? -moveDrain * (p.sliding ? lateralSprint.drainMultiplier : 1)
+              : moving > 0
+                ? c.player.slowRecovery
+                : c.player.recovery),
+        0,
+        c.player.energyMax,
+      );
+      if (p.sliding && p.energy === 0) p.sprintExhausted = true;
+    }
     if (
+      !boosted &&
       p.energy < c.player.exhaustedThreshold &&
       p.clumsy > c.player.fumbleInterval &&
       moving > c.player.drainThreshold &&
@@ -1624,8 +1864,11 @@ export function tickDuel(delta: number) {
     if (import.meta.env?.DEV) {
       if (p.charge > 0)
         motionAudit.confirm(i, 'shoot_charge', { evidence: 'charge-increased', charge: p.charge });
-      if (p.mode === 'contest')
-        motionAudit.confirm(i, 'contest', { evidence: 'contest-mode', mode: p.mode });
+      if (p.mode === 'contest' || p.stanceContest)
+        motionAudit.confirm(i, 'contest', {
+          evidence: p.stanceContest ? 'low-stance-contest' : 'contest-mode',
+          mode: p.mode,
+        });
     }
   });
   const request = useGameStore.getState().inboundPassRequest;
@@ -1767,7 +2010,8 @@ export function tickDuel(delta: number) {
     o.vx += impulse.x;
     o.vz += impulse.z;
     o.staggerUntil = duel.time + c.defense.hands.pushRecovery;
-    o.staggerYaw = Math.atan2(-impulse.x, -impulse.z);
+    // Shoved in the back he stumbles the way he was facing; he does not spin around to look.
+    o.staggerYaw = o.angle;
     if (import.meta.env?.DEV && pushEvidence[i]) {
       pushEvidence[i]!.impulseApplied = true;
       pushEvidence[i]!.origin = { x: o.x, z: o.z };
@@ -1776,6 +2020,51 @@ export function tickDuel(delta: number) {
     sound('post');
     impact(p);
     say('Obe podlaktice — napravi prostor!', i);
+  });
+  // Holding the stick keeps pushing with one forearm: weaker, and only while it really touches.
+  duel.players.forEach((p, i) => {
+    if (p.forearmSince === null) return;
+    const { forearmCycle, forearmContactTime, forearmContactEnd, forearmContactTolerance } =
+      c.defense.hands;
+    const age = duel.time - p.forearmSince;
+    const cycle = Math.floor(age / forearmCycle),
+      phase = age - cycle * forearmCycle;
+    if (cycle <= p.forearmCycle || phase < forearmContactTime || phase > forearmContactEnd) return;
+    const o = duel.players[1 - i];
+    if (
+      freeMovement() ||
+      !bodies.players[1 - i] ||
+      p.mode === 'down' ||
+      p.mode === 'stun' ||
+      p.chargeStance ||
+      !p.jump.grounded ||
+      duel.time < p.staggerUntil ||
+      inputContext(i) !== 'defense' ||
+      !o.jump.grounded ||
+      o.mode === 'dunk' ||
+      o.mode === 'down'
+    )
+      return;
+    const impulse = defensivePushImpulse(
+      { x: p.x, z: p.z, angle: p.angle, mass: c.player[p.legend].mass },
+      { x: o.x, z: o.z, mass: c.player[o.legend].mass },
+      c.defense.hands.forearmSpeed,
+    );
+    const gap = currentForearmGap(i, 'forearm');
+    if (!impulse || gap === null || gap > forearmContactTolerance) return;
+    p.forearmCycle = cycle;
+    o.vx += impulse.x;
+    o.vz += impulse.z;
+    o.nudgedAt = duel.time;
+    o.nudgeYaw = Math.atan2(impulse.x, impulse.z);
+    duel.forearmPushes++;
+    sound('bump');
+    if (import.meta.env?.DEV)
+      motionRecorder.event(
+        'contact.forearm',
+        { impulse, target: 1 - i, measuredGap: gap, repeat: cycle, forearm: forearmContacts[i] },
+        { slot: i, reason: 'hit' },
+      );
   });
   // ---- body contact
   const [a, b] = duel.players,
@@ -1808,10 +2097,13 @@ export function tickDuel(delta: number) {
           (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
           (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
         const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
-        const braceGap = o.defenseHands === 'brace' ? currentForearmGap(1 - i, 'brace') : null;
+        const barGap =
+          o.defenseHands === 'brace' || o.defenseHands === 'forearm'
+            ? currentForearmGap(1 - i, o.defenseHands)
+            : null;
         const planted =
           o.chargeStance ||
-          (braceGap !== null && braceGap <= c.defense.hands.forearmContactTolerance) ||
+          (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
           (isLowDefender(1 - i) &&
             -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing);
         if (planted && d > c.physics.radius * 2 + c.defense.hands.bodyContactSkin) return;

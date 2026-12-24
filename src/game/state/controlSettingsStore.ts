@@ -5,10 +5,13 @@ import {
   createDefaultProfile,
   restoreProfile,
   acceptsPadBinding,
+  padBindingKey,
+  isTouchAction,
   type ControlAction,
   type ControlContext,
   type ControlProfile,
   type PadBinding,
+  type TouchAction,
   type TouchSlot,
 } from '../input/controlBindings';
 import { padCalibrationKey, type PadDevice } from '../input/gamepadInput';
@@ -33,7 +36,7 @@ interface Settings {
   setCapturing: (active: boolean) => void;
   bindKey: (context: ControlContext, action: ControlAction, code: string) => void;
   bindPad: (context: ControlContext, action: ControlAction, binding: PadBinding) => void;
-  bindTouch: (context: ControlContext, action: ControlAction, slot: TouchSlot) => void;
+  bindTouch: (context: ControlContext, action: TouchAction, slot: TouchSlot) => void;
   setDeadzone: (value: number) => void;
   calibratePad: (pad: PadDevice) => boolean;
   resetBindings: () => void;
@@ -49,7 +52,8 @@ export const useControlSettingsStore = create<Settings>((set, get) => {
     profile: readSaved(),
     capturing: false,
     setCapturing: (capturing) => set({ capturing }),
-    bindKey: (context, action, code) =>
+    bindKey: (context, action, code) => {
+      if (action === 'SPRINT') return;
       update((p) => {
         const keys = p[context].keyboard,
           old = keys[action][0];
@@ -59,26 +63,34 @@ export const useControlSettingsStore = create<Settings>((set, get) => {
             if (!keys[other].length) keys[other] = [old];
           }
         keys[action] = [code];
-      }),
+      });
+    },
     bindPad: (context, action, binding) => {
       if (!acceptsPadBinding(action, binding)) return;
       update((p) => {
         const map = p[context].gamepad,
           old = map[action];
-        for (const other of CONTROL_ACTIONS)
-          if (other !== action && JSON.stringify(map[other]) === JSON.stringify(binding))
+        const key = padBindingKey(binding);
+        for (const other of CONTROL_ACTIONS) {
+          const candidate = map[other];
+          if (other !== action && candidate && padBindingKey(candidate) === key)
             map[other] = acceptsPadBinding(other, old) ? old : null;
+        }
         map[action] = binding;
       });
     },
-    bindTouch: (context, action, slot) =>
+    bindTouch: (context, action, slot) => {
+      if (!isTouchAction(action) || !TOUCH_SLOTS.includes(slot)) return;
       update((p) => {
         const map = p[context].mobile,
-          old = map[slot];
-        for (const other of TOUCH_SLOTS)
-          if (other !== slot && map[other] === action) map[other] = old;
+          displaced = map[slot];
+        const sources = TOUCH_SLOTS.filter((other) => other !== slot && map[other] === action);
+        for (const source of sources) map[source] = null;
         map[slot] = action;
-      }),
+        // The default stance has two buttons. Swap the displaced action into only one slot.
+        if (sources.length && displaced !== action) map[sources[0]] = displaced;
+      });
+    },
     setDeadzone: (value) => {
       if (Number.isFinite(value))
         update((p) => {

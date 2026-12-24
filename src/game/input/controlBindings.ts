@@ -15,18 +15,36 @@ export const CONTROL_ACTIONS = [
   'SKILL_UP',
   'SKILL_DOWN',
   'PAUSE',
+  'SPRINT',
 ] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 export type ControlContext = 'offense' | 'defense';
 export type InputDevice = 'keyboard' | 'gamepad' | 'mobile';
 export type PadBinding =
   { kind: 'button'; index: number } | { kind: 'axis'; index: number; sign: 1 | -1 };
-export const TOUCH_SLOTS = ['square', 'triangle', 'circle', 'cross', 'jump'] as const;
+export const TOUCH_FACE_SLOTS = ['square', 'triangle', 'circle', 'cross'] as const;
+export const TOUCH_SHOULDER_SLOTS = ['l1', 'r1'] as const;
+export const TOUCH_SLOTS = [...TOUCH_SHOULDER_SLOTS, ...TOUCH_FACE_SLOTS] as const;
 export type TouchSlot = (typeof TOUCH_SLOTS)[number];
+export const TOUCH_ACTIONS = [
+  'ACTION_B',
+  'SPRINT',
+  'ACTION_A',
+  'CHARGE_STANCE',
+  'JUMP',
+  'INBOUND',
+  'HAND_LEFT',
+  'HAND_RIGHT',
+  'PAUSE',
+] as const;
+export type TouchAction = (typeof TOUCH_ACTIONS)[number];
+export function isTouchAction(value: unknown): value is TouchAction {
+  return TOUCH_ACTIONS.some((action) => action === value);
+}
 export interface ContextBindings {
   keyboard: Record<ControlAction, string[]>;
   gamepad: Record<ControlAction, PadBinding | null>;
-  mobile: Record<TouchSlot, ControlAction | null>;
+  mobile: Record<TouchSlot, TouchAction | null>;
 }
 export interface ControlProfile {
   offense: ContextBindings;
@@ -35,7 +53,7 @@ export interface ControlProfile {
   /** Explicit neutral calibration per controller model, independent of action bindings. */
   padNeutral: Record<string, number[]>;
 }
-export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>> = {
+export const ACTION_LABELS: Record<ControlContext, Record<ControlAction | TouchAction, string>> = {
   offense: {
     MOVE_LEFT: 'Kretanje levo',
     MOVE_RIGHT: 'Kretanje desno',
@@ -43,6 +61,7 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
     MOVE_DOWN: 'Kretanje nazad',
     ACTION_A: 'Šut · drži i pusti',
     ACTION_B: 'Stav / zagrađivanje',
+    SPRINT: 'Trčanje · drži ili dvaput brzo dodirni',
     CHARGE_STANCE: 'Postavljanje za charge / dupli pritisak za flop',
     JUMP: 'Mali skok / blok',
     INBOUND: 'Inbound · dodavanje sa strane',
@@ -61,6 +80,7 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
     MOVE_DOWN: 'Kretanje nazad',
     ACTION_A: 'Contest / pokušaj krađe',
     ACTION_B: 'Niski stav / kontakt',
+    SPRINT: 'Trčanje · drži ili dvaput brzo dodirni',
     CHARGE_STANCE: 'Postavljanje za charge / dupli pritisak za flop',
     JUMP: 'Mali skok / blok',
     INBOUND: 'Inbound · dodavanje sa strane',
@@ -74,11 +94,12 @@ export const ACTION_LABELS: Record<ControlContext, Record<ControlAction, string>
   },
 };
 export const TOUCH_GLYPHS: Record<TouchSlot, string> = {
+  l1: 'L1',
+  r1: 'R1',
   square: '□',
   triangle: '△',
   circle: '○',
   cross: '✕',
-  jump: '↑',
 };
 export function createDefaultProfile(): ControlProfile {
   const context = (): ContextBindings => ({
@@ -99,6 +120,7 @@ export function createDefaultProfile(): ControlProfile {
       SKILL_UP: [],
       SKILL_DOWN: [],
       PAUSE: ['Escape'],
+      SPRINT: [],
     },
     gamepad: {
       MOVE_LEFT: { kind: 'axis', index: 0, sign: -1 },
@@ -117,13 +139,15 @@ export function createDefaultProfile(): ControlProfile {
       SKILL_UP: { kind: 'axis', index: 3, sign: -1 },
       SKILL_DOWN: { kind: 'axis', index: 3, sign: 1 },
       PAUSE: { kind: 'button', index: 9 },
+      SPRINT: { kind: 'button', index: 5 },
     },
     mobile: {
+      l1: 'ACTION_B',
+      r1: 'SPRINT',
       square: 'ACTION_A',
       triangle: 'ACTION_B',
       circle: 'CHARGE_STANCE',
       cross: 'HAND_RIGHT',
-      jump: 'JUMP',
     },
   });
   const offense = context(),
@@ -141,13 +165,21 @@ export function isPadBinding(value: unknown): value is PadBinding {
     (b.kind === 'button' || (b.kind === 'axis' && (b.sign === 1 || b.sign === -1)))
   );
 }
-/** The right stick owns hand selection; each of its directions must remain an axis. */
 export function acceptsPadBinding(action: ControlAction, binding: PadBinding | null) {
   return (
     !action.startsWith('HAND_') &&
-    (!action.startsWith('SKILL_') || binding === null || binding.kind === 'axis')
+    (binding === null ||
+      ((!action.startsWith('SKILL_') || binding.kind === 'axis') &&
+        (action !== 'SPRINT' || binding.kind === 'button')))
   );
 }
+
+export function padBindingKey(binding: PadBinding) {
+  return binding.kind === 'button'
+    ? `button:${binding.index}`
+    : `axis:${binding.index}:${binding.sign}`;
+}
+
 export function restoreProfile(value: unknown): ControlProfile {
   const out = createDefaultProfile();
   if (!value || typeof value !== 'object') return out;
@@ -175,6 +207,7 @@ export function restoreProfile(value: unknown): ControlProfile {
     for (const action of CONTROL_ACTIONS) {
       const keys = data.keyboard?.[action];
       if (
+        action !== 'SPRINT' &&
         Array.isArray(keys) &&
         keys.length > 0 &&
         keys.length <= 8 &&
@@ -246,13 +279,13 @@ export function restoreProfile(value: unknown): ControlProfile {
           out[context].keyboard[action] = out[context].keyboard[action].filter(
             (key) => key !== 'KeyF',
           );
-    // Older versions could swap a face button into a skill action. Restoring
-    // that unsupported binding to its axis default must not duplicate another action.
+    // Defaults must not duplicate another action. Sprint comes last so a legacy
+    // assignment already using R1 wins over the newly added default.
     const claimed = new Set<string>();
     for (const action of CONTROL_ACTIONS) {
       const binding = out[context].gamepad[action];
       if (!binding) continue;
-      const signature = JSON.stringify(binding);
+      const signature = padBindingKey(binding);
       if (claimed.has(signature)) out[context].gamepad[action] = null;
       else claimed.add(signature);
     }
@@ -264,8 +297,7 @@ export function restoreProfile(value: unknown): ControlProfile {
         (action == null || action === 'HAND_LEFT')
       )
         continue;
-      if (action === null || CONTROL_ACTIONS.includes(action as ControlAction))
-        out[context].mobile[slot] = action;
+      if (action === null || isTouchAction(action)) out[context].mobile[slot] = action;
     }
   }
   return out;

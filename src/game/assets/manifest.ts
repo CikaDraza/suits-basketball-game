@@ -18,6 +18,10 @@ export const ANIMATION_PATHS = {
   shaq: {
     defense: 'models/animations/shaq_defense_sequence_clean.glb',
     smallJump: 'models/animations/shaq_small_block_jump_clean.glb',
+    pushForearm: 'models/animations/shaq_push_right_hand_clean.glb',
+    pushBoth: 'models/animations/shaq_push_both_hands_90_clean.glb',
+    /** The same shove filmed at 45°, loaded only in development to compare the two takes. */
+    pushBoth45: 'models/animations/shaq_push_both_hands_45_clean.glb',
   },
   chuck: {},
 } as const;

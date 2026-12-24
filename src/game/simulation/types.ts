@@ -25,17 +25,26 @@ export interface Fighter {
   vz: number;
   hand: number;
   defenseHands: DefensiveHands;
-  /** Explicit Q exit opts out of proximity guard until the next Q entry/reset. */
+  /** The primary button is contesting during a human defender's low stance. */
+  stanceContest: boolean;
+  /** Retains the last explicit stance exit if control returns from a gamepad to the CPU. */
   defenseReleased: boolean;
   defensePushAt: number;
   defensePushApplied: boolean;
   defensePushCooldown: number;
+  /** When the held one-forearm push began; its recorded push repeats from here. */
+  forearmSince: number | null;
+  /** Last repeat of that push that already moved the opponent. */
+  forearmCycle: number;
   lastChargePress: number;
   prevChargeStance: boolean;
   chargeStance: boolean;
   fallBackward: boolean;
   staggerUntil: number;
   staggerYaw: number;
+  /** Last one-forearm push taken: the upper body rocks along it while the feet keep playing. */
+  nudgedAt: number;
+  nudgeYaw: number;
   lastR: number;
   taps: number;
   prevQ: boolean;
@@ -76,6 +85,13 @@ export interface Fighter {
   /** Controlled horizontal velocity, ramped toward the stick intent (heavy acceleration). */
   moveVX: number;
   moveVZ: number;
+  /** The current directional movement request qualifies for the sprint profile. */
+  sprinting: boolean;
+  /** R1 is boosting lateral movement while the defender stays in low stance. */
+  sliding: boolean;
+  /** Held slide command's world-space direction, oriented to the positive side of the stance. */
+  slideCommandYaw: number | null;
+  sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;
 }

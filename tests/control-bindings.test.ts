@@ -111,8 +111,8 @@ test('inbound defaults to cross/A independently from stance and shooting and can
 });
 
 test('right-stick capture ignores buttons and accepts only the deliberate signed axis', () => {
-  assert.equal(pressedPadBinding(pad([], [0]), undefined, true), null);
-  assert.deepEqual(pressedPadBinding(pad([0, 0, 0, -1], [0]), undefined, true), {
+  assert.equal(pressedPadBinding(pad([], [0]), undefined, 'axis'), null);
+  assert.deepEqual(pressedPadBinding(pad([0, 0, 0, -1], [0]), undefined, 'axis'), {
     kind: 'axis',
     index: 3,
     sign: -1,
@@ -126,6 +126,85 @@ test('right-stick capture ignores buttons and accepts only the deliberate signed
   });
   settings.bindPad('offense', 'HAND_LEFT', { kind: 'button', index: 0 });
   assert.equal(useControlSettingsStore.getState().profile.offense.gamepad.HAND_LEFT, null);
+});
+
+test('gamepad Sprint is a held, button-only binding and migration preserves a claimed R1', () => {
+  const profile = restoreProfile({
+    offense: { gamepad: { JUMP: { index: 5, kind: 'button' } } },
+    defense: { gamepad: { ACTION_A: { kind: 'button', index: 8 } } },
+  });
+  assert.deepEqual(profile.offense.gamepad.JUMP, { index: 5, kind: 'button' });
+  assert.equal(profile.offense.gamepad.SPRINT, null);
+  assert.deepEqual(profile.defense.gamepad.SPRINT, { kind: 'button', index: 5 });
+  assert.deepEqual(profile.defense.gamepad.ACTION_A, { kind: 'button', index: 8 });
+  assert.equal(readGamepadInput(pad([], [5]), profile.defense, 0.18).sprint, true);
+  assert.equal(readGamepadInput(pad(), profile.defense, 0.18).sprint, false);
+  assert.equal(pressedPadBinding(pad([1]), undefined, 'button'), null);
+  assert.deepEqual(pressedPadBinding(pad([1], [7]), undefined, 'button'), {
+    kind: 'button',
+    index: 7,
+  });
+  assert.equal(
+    restoreProfile({ defense: { gamepad: { SPRINT: { kind: 'axis', index: 4, sign: 1 } } } })
+      .defense.gamepad.SPRINT?.kind,
+    'button',
+  );
+  assert.equal(restoreProfile(profile).offense.gamepad.SPRINT, null);
+});
+
+test('legacy mobile profiles keep the face bindings and discard the removed arrow slot', () => {
+  const defaults = createDefaultProfile();
+  const faces = { square: 'JUMP', triangle: null, circle: 'CHARGE_STANCE', cross: 'HAND_LEFT' };
+  const saved = {
+    ...defaults,
+    offense: {
+      ...defaults.offense,
+      mobile: { ...faces, jump: 'ACTION_A' },
+    },
+    defense: { ...defaults.defense, mobile: { jump: 'JUMP' } },
+  };
+  const restored = restoreProfile(saved);
+  assert.deepEqual(restored.offense.mobile, { ...faces, l1: 'ACTION_B', r1: 'SPRINT' });
+  assert.deepEqual(restored.defense.mobile, defaults.defense.mobile);
+  for (const context of ['offense', 'defense'] as const) {
+    assert.deepEqual(restored[context].gamepad, defaults[context].gamepad);
+    assert.deepEqual(restored[context].keyboard, defaults[context].keyboard);
+  }
+});
+
+test('mobile shoulder assignments swap with face buttons and roundtrip independently', () => {
+  const settings = useControlSettingsStore.getState();
+  const defaults = settings.profile;
+  settings.bindTouch('offense', 'ACTION_B', 'square');
+  settings.bindTouch('offense', 'SPRINT', 'circle');
+  const profile = useControlSettingsStore.getState().profile;
+  assert.deepEqual(profile.offense.mobile, {
+    l1: 'ACTION_A',
+    r1: 'CHARGE_STANCE',
+    square: 'ACTION_B',
+    triangle: null,
+    circle: 'SPRINT',
+    cross: 'HAND_RIGHT',
+  });
+  assert.deepEqual(profile.defense, defaults.defense);
+  assert.deepEqual(profile.offense.keyboard, defaults.offense.keyboard);
+  assert.deepEqual(profile.offense.gamepad, defaults.offense.gamepad);
+  assert.deepEqual(restoreProfile(JSON.parse(JSON.stringify(profile))), profile);
+
+  settings.bindTouch('defense', 'SPRINT', 'l1');
+  assert.equal(useControlSettingsStore.getState().profile.defense.mobile.l1, 'SPRINT');
+  assert.equal(useControlSettingsStore.getState().profile.defense.mobile.r1, 'ACTION_B');
+  assert.deepEqual(
+    useControlSettingsStore.getState().profile.offense.mobile,
+    profile.offense.mobile,
+  );
+});
+
+test('mobile profiles respect unassigned shoulders and reject stick directions as button actions', () => {
+  const profile = restoreProfile({
+    offense: { mobile: { l1: null, r1: 'SKILL_UP', rs: 'SPRINT', square: 'MOVE_UP' } },
+  });
+  assert.deepEqual(profile.offense.mobile, { ...createDefaultProfile().offense.mobile, l1: null });
 });
 
 test('saved profiles gain a separate inbound default and reject non-axis stick bindings', () => {

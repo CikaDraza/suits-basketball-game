@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
+import { config } from '../src/game/data/gameConfig';
 import {
   classifyLocomotion,
   createGaitState,
   stepGait,
+  takeOverFeet,
   type GaitState,
   type GaitTuning,
 } from '../src/game/entities/gait';
@@ -58,20 +60,98 @@ test('planted feet follow capsule settling vertically without horizontal sliding
   assert.equal(gait.steps, 0);
 });
 
+test('a stance clip hands the feet over where the shoes stand and the near foot leads sideways', () => {
+  const neutral: [Vector3, Vector3] = [
+    new Vector3(HALF_HIP, ANKLE, 0),
+    new Vector3(-HALF_HIP, ANKLE, 0),
+  ];
+  // the authored stance stands wider and staggered compared with the gait's own anchors
+  const shoes = [new Vector3(0.21, ANKLE, 0.03), new Vector3(-0.19, ANKLE, -0.02)];
+  const rest = { travelX: 0, travelZ: 0, velocityX: 0, velocityZ: 0, bodyX: 0, bodyZ: 0 };
+  for (const [direction, lead] of [
+    [1, 0],
+    [-1, 1],
+  ] as const) {
+    const gait = createGaitState();
+    const step = { stride: 0.4, lift: 0.1 };
+    stepGait(gait, { dt: 1 / 60, ...rest, angle: 0, neutral, step, reset: true }, tuning);
+    takeOverFeet(gait, shoes, lead, tuning);
+    assert.deepEqual(
+      gait.feet.map((f) => f.swinging),
+      [lead === 0, lead === 1],
+    );
+    let bodyX = 0;
+    let previous = gait.feet.map((f) => f.target.clone());
+    previous.forEach((point, i) => assert.ok(point.distanceTo(shoes[i]) < 1e-9));
+    for (let frame = 1; frame <= 30; frame++) {
+      const speed = Math.min(0.9, frame * 0.1);
+      const travelX = (direction * speed) / 60;
+      bodyX += travelX;
+      const wasPlanted = gait.feet.map((f) => !f.swinging);
+      stepGait(
+        gait,
+        {
+          dt: 1 / 60,
+          travelX,
+          travelZ: 0,
+          velocityX: direction * speed,
+          velocityZ: 0,
+          angle: 0,
+          neutral: [
+            new Vector3(bodyX + HALF_HIP, ANKLE, 0),
+            new Vector3(bodyX - HALF_HIP, ANKLE, 0),
+          ],
+          step,
+          reset: false,
+          bodyX,
+          bodyZ: 0,
+        },
+        tuning,
+      );
+      gait.feet.forEach((f, i) => {
+        if (wasPlanted[i] && !f.swinging)
+          assert.ok(f.target.distanceTo(previous[i]) < 1e-9, `foot ${i} slid at frame ${frame}`);
+      });
+      assert.ok(
+        gait.feet.some((f) => !f.swinging),
+        'one foot always carries the body',
+      );
+      previous = gait.feet.map((f) => f.target.clone());
+    }
+    assert.ok(gait.steps >= 2, 'the trailing foot follows');
+  }
+
+  // Without a sideways command nothing is lifted: the shoes simply stay where they are.
+  const still = createGaitState();
+  const step = { stride: 0.4, lift: 0.1 };
+  stepGait(still, { dt: 1 / 60, ...rest, angle: 0, neutral, step, reset: true }, tuning);
+  takeOverFeet(still, shoes, null, tuning);
+  still.feet.forEach((f, i) => {
+    assert.equal(f.swinging, false);
+    assert.ok(f.target.distanceTo(shoes[i]) < 1e-9);
+  });
+});
+
 interface Run {
   speed: number;
   /** travel direction relative to facing (rad): 0 forward, π backward, π/2 strafe left */
   heading: number;
   stride: number;
+  lift?: number;
+  sprint?: boolean;
   seconds: number;
   rate: number;
   turnRate?: number;
+  origin?: Vector3;
 }
 
 /** Drive the gait with a synthetic body and record per-frame foot data. */
-function run({ speed, heading, stride, seconds, rate, turnRate = 0 }: Run, state?: GaitState) {
+function run(
+  { speed, heading, stride, lift = 0.1, sprint, seconds, rate, turnRate = 0, origin }: Run,
+  state?: GaitState,
+) {
   const gait = state ?? createGaitState();
-  const body = new Vector3(0, 0, 0);
+  const body = origin?.clone() ?? new Vector3();
   let angle = 0;
   const neutral: [Vector3, Vector3] = [new Vector3(), new Vector3()];
   const frames: {
@@ -105,7 +185,7 @@ function run({ speed, heading, stride, seconds, rate, turnRate = 0 }: Run, state
         velocityZ: vz,
         angle,
         neutral,
-        step: { stride, lift: 0.1 },
+        step: { stride, lift, sprint },
         reset: i === 0 && !state,
         bodyX: body.x,
         bodyZ: body.z,
@@ -124,6 +204,107 @@ function run({ speed, heading, stride, seconds, rate, turnRate = 0 }: Run, state
   }
   return { gait, frames };
 }
+
+for (const rate of [15, 20, 30, 60]) {
+  test(`@${rate}Hz sprint: both ankles swing and land in short steps with a fixed support foot`, () => {
+    const gaitConfig = config.animation.gait;
+    const lift = gaitConfig.lift.forward * gaitConfig.sprint.liftScale;
+    for (const [legend, speed, stride] of [
+      ['shaq', 6.55, 0.682],
+      ['chuck', 7.68, 0.644],
+    ] as const) {
+      // Chuck exceeds Character's per-frame reset distance at full speed at 15 Hz.
+      if (speed / rate > gaitConfig.snapDistance) continue;
+      const params = { speed, heading: 0, stride, lift, sprint: true, seconds: 1, rate };
+      const warmup = run(params);
+      const start = warmup.frames.at(-1)!;
+      const startSteps = warmup.gait.steps;
+      const { gait, frames } = run({ ...params, origin: start.body }, warmup.gait);
+      const lifted = [0, 0];
+      const landed = [0, 0];
+      const peak = [0, 0];
+      let previous = start;
+      for (const frame of frames) {
+        assert.ok(frame.planted.some(Boolean), `${legend}: both feet are airborne`);
+        for (let i = 0; i < 2; i++) {
+          const target = frame.targets[i];
+          assert.ok(Math.abs(target.y - ANKLE - frame.lifts[i]) < 1e-9);
+          assert.ok(frame.lifts[i] >= 0 && frame.lifts[i] <= lift, `${legend}: lift out of bounds`);
+          if (frame.planted[i]) {
+            assert.equal(target.y, ANKLE);
+            assert.ok(Math.abs(target.z - frame.body.z) <= tuning.maxStanceOffset + 1e-9);
+            if (previous.planted[i]) assert.ok(target.equals(previous.targets[i]), 'support slid');
+            else {
+              landed[i]++;
+              assert.ok(Math.abs(target.z - frame.body.z - stride / 2) < 1e-9);
+            }
+          } else if (frame.lifts[i] > 0) {
+            lifted[i]++;
+            peak[i] = Math.max(peak[i], frame.lifts[i]);
+            if (previous.planted[i])
+              assert.ok(target.z > previous.targets[i].z, 'no forward swing');
+          }
+        }
+        previous = frame;
+      }
+      assert.ok(
+        landed.every((count) => count >= 3),
+        `${legend}: landings ${landed}`,
+      );
+      assert.ok(
+        lifted.every((count) => count >= 3),
+        `${legend}: lifted frames ${lifted}`,
+      );
+      assert.ok(
+        peak.every((height) => height >= 0.02),
+        `${legend}: lift peaks ${peak}`,
+      );
+
+      const walkStride = stride / gaitConfig.sprint.strideScale;
+      const walk = run({
+        ...params,
+        speed: config.player[legend].speed,
+        stride: walkStride,
+        sprint: false,
+      });
+      const steps = gait.steps - startSteps;
+      assert.ok(steps > walk.gait.steps, `${legend}: ${steps} sprint steps vs ${walk.gait.steps}`);
+      assert.ok(speed / steps < walkStride, `${legend}: sprint step distance ${speed / steps}`);
+    }
+  });
+}
+
+test('releasing sprint returns to walking swings', () => {
+  const params = { heading: 0, seconds: 1, rate: 20 };
+  const sprint = run({ ...params, speed: 7.68, stride: 0.644, lift: 0.0715, sprint: true });
+  const walk = run(
+    { ...params, speed: 3.1, stride: 0.715, origin: sprint.frames.at(-1)!.body },
+    sprint.gait,
+  );
+  const walking = walk.frames.slice(params.rate / 2);
+  for (const i of [0, 1]) {
+    assert.ok(
+      walking.some((f) => f.lifts[i] > 0.04),
+      `foot ${i} did not return to a walk swing`,
+    );
+  }
+});
+
+test('stopping during a sprint swing settles both feet', () => {
+  const params = { heading: 0, seconds: 1, rate: 20 };
+  const sprint = run({ ...params, speed: 7.68, stride: 0.644, lift: 0.0715, sprint: true });
+  const last = sprint.frames.at(-1)!;
+  assert.ok(last.lifts.some((height) => height > 0));
+  const stopped = run({ ...params, speed: 0, stride: 0.715, origin: last.body }, sprint.gait);
+  assert.equal(stopped.gait.moving, false);
+  const settled = stopped.frames.slice(params.rate / 2);
+  for (const frame of settled) {
+    assert.ok(frame.planted.every(Boolean));
+    assert.ok(frame.lifts.every((height) => height === 0));
+    assert.ok(frame.targets.every((target) => Math.abs(target.z - last.body.z) < 0.07));
+    assert.ok(frame.targets.every((target, i) => target.equals(settled[0].targets[i])));
+  }
+});
 
 for (const rate of [20, 60, 120]) {
   test(`@${rate}Hz forward/backward/strafe: stance feet are world-fixed, feet alternate, never cross, swing goes the travel way`, () => {

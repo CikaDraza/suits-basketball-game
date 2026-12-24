@@ -6,7 +6,7 @@ import type { LocomotionSnapshot } from '../../src/game/entities/locomotionDebug
 
 test.use({ viewport: { width: 960, height: 540 } });
 
-test('production Free Movement: keyboard walk → Q defense sequence → pause/resume → held pose → walk', async ({
+test('production Free Movement: keyboard walk → Q defense sequence → pause/resume → overhead hold → walk', async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
@@ -32,15 +32,13 @@ test('production Free Movement: keyboard walk → Q defense sequence → pause/r
   await page.keyboard.down('d');
   try {
     await expect.poll(async () => (await locomotion()).importedWalk?.weight).toBeGreaterThan(0.95);
-    await page.keyboard.press('q');
-    await expect.poll(async () => (await locomotion()).importedDefense?.weight).toBe(1);
-    await expect.poll(async () => (await locomotion()).importedDefense?.appliedLower).toBe(0);
-    await page.screenshot({ path: info.outputPath('01-moving-defense.png') });
   } finally {
     await page.keyboard.up('d');
   }
-  await expect.poll(async () => (await locomotion()).importedDefense?.lowerWeight).toBe(0);
-  expect((await locomotion()).importedDefense?.feetOwned).toBe(true);
+  await expect.poll(async () => (await locomotion()).moving).toBe(false);
+  await page.keyboard.press('q');
+  await expect.poll(async () => (await locomotion()).importedDefense?.weight).toBe(1);
+  await page.screenshot({ path: info.outputPath('01-defense-entry.png') });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const paused = (await locomotion()).importedDefense!.time;
   await page.waitForTimeout(250);
@@ -63,8 +61,10 @@ test('production Free Movement: keyboard walk → Q defense sequence → pause/r
     .poll(async () => (await locomotion()).importedDefense?.phase, { timeout: 15000 })
     .toBe('hold');
   const held = await page.evaluate(() => window.__TEST__!.getCharacterPose!(0)!);
+  expect((await locomotion()).importedDefense!.armOwner).toBe('imported-defense');
   expect(held.joints.LeftHand.y).toBeGreaterThan(held.joints.Head.y);
   expect(held.joints.RightHand.y).toBeGreaterThan(held.joints.Head.y);
+  expect(held.defensiveArms.every((arm) => arm.weight === 0)).toBe(true);
   await page.screenshot({ path: info.outputPath('03-held-high.png') });
   for (const { pose } of samples) {
     expect(Math.min(pose.leftSoleY, pose.rightSoleY)).toBeGreaterThan(-0.01);
@@ -90,15 +90,26 @@ test('production Free Movement: keyboard walk → Q defense sequence → pause/r
   expect(errors).toEqual([]);
 });
 
-test('defense yields to explicit hands, possession/post-up and reset; Chuck keeps his existing pose', async ({
+test('defense yields to explicit hands, possession/post-up and reset; Chuck uses the same low ready hands', async ({
   page,
 }, info) => {
   await bootGame(page);
-  await page.evaluate(() => {
-    window.__TEST__!.teleport('player', [6, 0.95, 0]);
-    window.__TEST__!.teleport('opponent', [11, 0.95, -5]);
-    window.__TEST__!.teleport('ball', [1, 0.13, -6]);
-  });
+  const snapshot = () => page.evaluate(() => window.__TEST__!.getState());
+  const giveOpponentBall = async (legend: 'shaq' | 'chuck') => {
+    await page.evaluate(async (legend) => {
+      const seam = window.__TEST__!;
+      seam.setLegend!(0, legend);
+      await seam.reset(42, 'inbound-cpu');
+      seam.teleport('opponent', [5, 0.95, 1.5]);
+      seam.teleport('player', [2, 0.95, -2]);
+    }, legend);
+    await expect
+      .poll(async () => (await snapshot()).inbound, { timeout: 18_000 })
+      .toMatchObject({ stage: 'pass', owner: 1 });
+    await page.evaluate(() => window.__TEST__!.requestInboundPass!(1));
+    await expect.poll(snapshot).toMatchObject({ ball: { owner: 1, state: 'held' } });
+  };
+  await giveOpponentBall('shaq');
   await page.keyboard.press('q');
   const defense = () => page.evaluate(() => window.__TEST__!.getLocomotion!(0)?.importedDefense);
   await expect.poll(async () => (await defense())?.weight).toBe(1);
@@ -139,13 +150,23 @@ test('defense yields to explicit hands, possession/post-up and reset; Chuck keep
   await page.screenshot({ path: info.outputPath('possession-ik.png') });
   await page.evaluate(() => window.__TEST__!.reset(42, 'live'));
   await expect.poll(async () => (await defense())?.weight).toBe(0);
-  await page.evaluate(async () => {
-    window.__TEST__!.setLegend!(0, 'chuck');
-    await window.__TEST__!.reset(42, 'live');
-  });
+  await giveOpponentBall('chuck');
   await page.keyboard.press('q');
   await expect
     .poll(() => page.evaluate(() => (window.__TEST__!.getState().player as { mode: string }).mode))
     .toBe('post');
   expect(await defense()).toBeUndefined();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const arms = window.__TEST__!.getCharacterPose!(0)?.defensiveArms;
+        return (
+          arms?.length === 2 &&
+          arms.every(
+            (arm) => arm.mode === 'ready' && arm.weight > 0.95 && arm.wrist.y < arm.elbow.y - 0.15,
+          )
+        );
+      }),
+    )
+    .toBe(true);
 });

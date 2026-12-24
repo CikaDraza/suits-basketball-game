@@ -117,13 +117,15 @@ export function HUD() {
         </div>
         {!movement && !solo && <FighterChip slot={1} />}
       </header>
-      <div className="court-heading">
-        <span>THE LAST DANCE</span>
-        <h1>
-          SUITS<span>.</span>
-        </h1>
-        <p>ALL BUSINESS. NO FOULS.</p>
-        <TrashTalk />
+      <div className="court-heading-space">
+        <div className="court-heading">
+          <span>THE LAST DANCE</span>
+          <h1>
+            SUITS<span>.</span>
+          </h1>
+          <p>ALL BUSINESS. NO FOULS.</p>
+          <TrashTalk />
+        </div>
       </div>
       <button type="button" className="pause-btn" onClick={pauseGame} aria-label="Pause">
         Ⅱ

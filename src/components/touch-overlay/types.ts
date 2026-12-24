@@ -2,20 +2,22 @@ import {
   createDefaultProfile,
   CONTROL_ACTIONS,
   type ControlAction,
+  type TouchAction,
 } from '../../game/input/controlBindings';
-export type ActionId = ControlAction | 'MOVE';
+export type ActionId = ControlAction | TouchAction | 'MOVE' | 'SKILL';
 
 export const GAME_INPUT_EVENT = 'game:input';
 
-export type ActionPhase = 'down' | 'up' | 'change';
+export type ActionPhase = 'down' | 'up' | 'change' | 'cancel';
 
 export interface GameInputEvent {
   action: ActionId;
   phase: ActionPhase;
   axis?: { x: number; y: number };
   value?: number;
+  timeStamp?: number;
   source?: 'keyboard' | 'touch';
-  /** Physical on-screen control name for development input tracing. */
+  /** On-screen control identity for independent holds and development tracing. */
   control?: string;
 }
 

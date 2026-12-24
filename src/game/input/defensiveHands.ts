@@ -7,7 +7,8 @@ import {
   type HandGesture,
 } from './skillGesture';
 
-export type DefensiveHands = 'none' | 'left' | 'right' | 'wide' | 'up' | 'wave' | 'brace' | 'push';
+export type DefensiveHands =
+  'none' | 'left' | 'right' | 'wide' | 'up' | 'wave' | 'brace' | 'forearm' | 'push';
 export type DefensiveArmMode = DefensiveHands | 'ready' | 'charge';
 
 /** Neutral releases an accepted action; held input preserves its anatomical side. */
@@ -75,6 +76,8 @@ export function createDefensiveHandInput(doubleWindow: number, observe?: Gesture
       facing: number;
       cameraAngle: number;
       verticalScale: number;
+      /** A held forward stick pushes this opponent with one forearm instead of raising both hands. */
+      opponentNear?: boolean;
     }): DefensiveHands {
       const nextIdentity = JSON.stringify([sample.device, sample.version]);
       if (nextIdentity !== identity) {
@@ -103,12 +106,23 @@ export function createDefensiveHandInput(doubleWindow: number, observe?: Gesture
       if (Math.hypot(sample.vector.x, sample.vector.z) <= SKILL_GESTURE_DEFAULTS.release) {
         debug.locked = 'none';
         debug.facing = debug.cameraAngle = null;
+      } else if (debug.locked === 'up' && sample.opponentNear && debug.last && !pending) {
+        // Walking into the opponent with the stick still held turns raised hands into the push.
+        // Never the other way: a push that makes room must not throw the hands up. A two-hand
+        // shove still waiting for its tick goes first.
+        debug.locked = 'forearm';
+        const gesture = { ...debug.last };
+        observe?.({ stage: 'requested', gesture, action: 'defense_forearm', held: true });
+        observe?.({ stage: 'accepted', gesture, action: 'defense_forearm', held: true });
       }
       if (event) {
         const double = event.kind === lastKind && sample.time - lastAt <= doubleWindow;
         debug.locked =
           event.kind === 'front'
-            ? 'up'
+            ? // After a two-hand shove the held stick decides again, once he is where it left him.
+              sample.opponentNear && !double
+              ? 'forearm'
+              : 'up'
             : event.kind === 'behind'
               ? 'brace'
               : event.hand === 1

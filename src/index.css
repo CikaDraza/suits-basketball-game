@@ -49,6 +49,24 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   container-type: size;
+  --touch-bottom: max(4cqh, 34px, env(safe-area-inset-bottom, 0px));
+  --touch-left: max(4cqw, env(safe-area-inset-left, 0px));
+  --touch-right: max(4cqw, env(safe-area-inset-right, 0px));
+  /* Leave room for the meter and its side gaps on narrow landscape screens. */
+  --touch-stick-size: min(
+    27cqw,
+    132px,
+    30cqh,
+    calc((100cqw - var(--touch-left) - var(--touch-rs-right) - min(32cqw, 166px)) / 2)
+  );
+  --touch-face-size: min(10cqw, 54px, 14cqh);
+  --touch-face-cluster: calc(var(--touch-face-size) * 2.75);
+  --touch-gap: clamp(8px, 2cqw, 24px);
+  --touch-rs-right: calc(var(--touch-right) + var(--touch-face-cluster) + var(--touch-gap));
+  --touch-inbound-left: calc(var(--touch-left) + var(--touch-stick-size) + var(--touch-gap));
+  --touch-inbound-size: 52px;
+  --touch-shoulder-height: clamp(32px, 9cqh, 44px);
+  --touch-l1-bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
 }
 .hud {
   position: absolute;
@@ -138,6 +156,9 @@ button:focus-visible {
   color: var(--accent);
   font-size: 8px;
   letter-spacing: 2px;
+}
+.court-heading-space {
+  display: contents;
 }
 .court-heading {
   position: absolute;
@@ -249,10 +270,10 @@ h2 span {
 .inbound-prompt {
   pointer-events: auto;
   position: absolute;
-  bottom: calc(max(4cqh, 34px) + min(27cqw, 132px, 30cqh) + 12px);
-  left: 5%;
-  height: 52px;
-  width: 52px;
+  bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
+  left: var(--touch-inbound-left);
+  height: var(--touch-inbound-size);
+  width: var(--touch-inbound-size);
   border-radius: 50%;
   border: 2px solid #ee5948;
   color: #ff7564;
@@ -461,7 +482,7 @@ h2 span {
 @keyframes toast {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(var(--toast-offset, 5px));
   }
   to {
     opacity: 1;
@@ -625,6 +646,8 @@ h2 span {
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .hud-header {
     top: max(8px, env(safe-area-inset-top));
+    left: max(4%, env(safe-area-inset-left));
+    right: calc(max(4%, env(safe-area-inset-right)) + 52px);
     padding-bottom: 8px;
     max-width: 520px;
   }
@@ -640,6 +663,7 @@ h2 span {
   }
   .court-heading {
     top: 82px;
+    left: max(4%, env(safe-area-inset-left));
   }
   .court-heading > span {
     font-size: 8px;
@@ -659,10 +683,19 @@ h2 span {
   }
   .pause-btn {
     top: 12px;
+    right: max(4%, env(safe-area-inset-right));
   }
   .bottom-info {
+    --meter-left: calc(var(--touch-left) + var(--touch-stick-size) + 8px);
+    --meter-right: calc(100% - var(--touch-rs-right) - var(--touch-stick-size) - 8px);
+    --meter-width: min(150px, calc(var(--meter-right) - var(--meter-left)));
     bottom: 30px;
-    width: 150px;
+    left: clamp(
+      calc(var(--meter-left) + var(--meter-width) / 2),
+      50%,
+      calc(var(--meter-right) - var(--meter-width) / 2)
+    );
+    width: var(--meter-width);
     padding: 5px 12px 6px;
     background: #05080bd9;
     border: 1px solid var(--line);
@@ -679,6 +712,142 @@ h2 span {
   }
   .control-legend {
     bottom: 10px;
+  }
+  .brand-footer {
+    position: static;
+  }
+  .pause-panel {
+    justify-content: safe center;
+    padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+    padding-inline: max(6%, env(safe-area-inset-left)) max(6%, env(safe-area-inset-right));
+    gap: 8px;
+  }
+  .pause-panel > * {
+    flex-shrink: 0;
+  }
+  .pause-panel h2 br {
+    display: none;
+  }
+  .pause-panel .roster {
+    margin-top: 4px;
+  }
+  .pause-panel .roster-card {
+    height: clamp(68px, 22cqh, 112px);
+  }
+  .pause-panel .roster-card img {
+    height: clamp(40px, 15cqh, 84px);
+  }
+  .pause-panel .matchup section > p {
+    margin-top: 4px;
+  }
+  .pause-panel .game-btn {
+    padding-block: 8px;
+    min-height: 44px;
+  }
+  .pause-panel .panel-actions {
+    row-gap: 0;
+  }
+}
+
+@media (max-height: 400px) and (min-aspect-ratio: 1/1) {
+  .court-heading {
+    left: calc(var(--touch-inbound-left) + var(--touch-inbound-size) + 8px);
+  }
+  .pause-panel .panel-actions {
+    column-gap: 6px;
+  }
+  .pause-panel .panel-actions button {
+    padding-inline: 3px;
+  }
+}
+
+@media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  .pause-panel > .eyebrow,
+  .pause-panel > .panel-intro {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .hud {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-bottom: calc(var(--touch-l1-bottom) + var(--touch-shoulder-height) + 3px);
+  }
+  .hud-header {
+    position: relative;
+    inset: auto;
+    margin: max(20px, env(safe-area-inset-top)) 4% 0;
+  }
+  .court-heading-space {
+    display: block;
+    position: relative;
+    container: court-brand / size;
+    margin: 3px max(4%, env(safe-area-inset-right)) 0
+      max(
+        var(--touch-left),
+        calc(var(--touch-left) + var(--touch-stick-size) / 2 - var(--touch-face-size) * 0.775)
+      );
+  }
+  .court-heading {
+    inset: auto auto 0 0;
+    width: min(48cqw, 300px);
+    line-height: 1;
+  }
+  .court-heading > span {
+    display: block;
+    font-size: clamp(6px, 15cqh, 9px);
+    letter-spacing: 0.18em;
+  }
+  .court-heading h1 {
+    font-size: clamp(12px, 40cqh, 52px);
+    margin: 0;
+  }
+  .court-heading p {
+    font-size: clamp(6px, 14cqh, 9px);
+    letter-spacing: 0.16em;
+  }
+  .court-heading .trash-talk {
+    --toast-offset: 0px;
+    margin-top: min(5cqh, 6px);
+    font-size: clamp(6px, 15cqh, 11px);
+    line-height: 1.1;
+    max-width: none;
+  }
+  .pause-panel .roster-card img {
+    transform: translateY(8px);
+  }
+  .pause-panel .roster-card strong {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@container court-brand (max-height: 40px) {
+  .court-heading {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 5px;
+    align-items: center;
+  }
+  .court-heading h1 {
+    grid-area: 1 / 1 / 3;
+    font-size: clamp(12px, 50cqh, 24px);
+  }
+  .court-heading > span,
+  .court-heading p {
+    font-size: clamp(6px, 25cqh, 9px);
+  }
+  .court-heading .trash-talk {
+    grid-column: 1 / -1;
+    font-size: clamp(6px, 24cqh, 9px);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
+  .hud-header {
+    margin: max(8px, env(safe-area-inset-top)) calc(max(4%, env(safe-area-inset-right)) + 52px) 0
+      max(4%, env(safe-area-inset-left));
   }
 }
 
@@ -1031,6 +1200,17 @@ h2 span {
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
+.controls-touch--l1,
+.controls-touch--r1 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.controls-touch--l1 {
+  grid-area: 1 / 1;
+}
+.controls-touch--r1 {
+  grid-area: 1 / 3;
+}
 .controls-touch--triangle {
   grid-area: 1 / 2;
 }
@@ -1102,6 +1282,55 @@ h2 span {
   .controls-tabs button {
     padding-top: 8px;
     padding-bottom: 8px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .controls-panel {
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+  .controls-intro {
+    display: none;
+  }
+  .controls-device-tabs {
+    margin-top: 6px;
+  }
+  .controls-content {
+    padding-top: 6px;
+  }
+  .controls-feedback {
+    min-height: 40px;
+    margin-bottom: 6px;
+  }
+  .controls-feedback button {
+    min-height: 44px;
+  }
+  .controls-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .controls-device-info {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 12px;
+  }
+  .controls-columns--mobile .controls-device-info {
+    align-self: stretch;
+  }
+  .controls-touch-map {
+    position: sticky;
+    top: max(8px, env(safe-area-inset-top));
+    grid-template-rows: repeat(3, minmax(44px, auto));
+    margin: 0 auto;
+    background: #101820;
+  }
+  .controls-touch {
+    padding-block: 3px;
+    font-size: 20px;
+  }
+  .controls-footer {
+    flex-direction: row;
+    align-items: center;
   }
 }
 

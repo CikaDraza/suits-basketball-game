@@ -11,6 +11,9 @@ npm run dev
 
 Development URL: `http://localhost:5173/game/`.
 
+`npm run debug` pokreće istu igru sa otvorenim [Gameplay Debug panelom](docs/gameplay-debug.md):
+pravci LS i RS uživo i snimanje kontrola, radnji i animacija u JSON.
+
 ```bash
 npm run check         # TypeScript, ESLint, unit testovi i formatiranje
 npm run build         # produkcioni build u dist/
@@ -26,9 +29,9 @@ Kontrole: WASD/strelice za kretanje, Space/R za šut ili odbranu, Q/J za post/sp
 E za inbound, Escape za pauzu/nastavak. Na gamepadu je inbound zasebno ✕ / A,
 Square/X šut, a Triangle/Y stav. Z/C biraju anatomsku levu/desnu ruku na tastaturi.
 U odbrani desna palica prati telo i kameru: levo/desno otvara odgovarajuću ruku
-sa dlanom napred, napred podiže obe, a dva brza poteza napred uključuju mahanje.
-Držanje nazad postavlja obe podlaktice za kontakt; dva brza poteza nazad odguruju
-protivnika ispred i u dometu. Između poteza vrati palicu u neutralu.
+sa dlanom napred, a nazad naslanja jednu podlakticu. Držanje napred uz protivnika gura
+ga jednom podlakticom, a dalje od njega ili protiv šuta podiže obe ruke. Dva brza poteza
+napred odguruju protivnika obema rukama. Između poteza vrati palicu u neutralu.
 Neutralni položaj spušta ruke;
 obe podignute ruke računaju se kao contest. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
@@ -40,8 +43,25 @@ iza leđa i završavaju na suprotnoj ruci od početne. Vrati palicu u sredinu iz
 poteza. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
-Na telefonu se koriste džojstik i □/△/○/✕ u landscape
-prikazu. Mape za napad/odbranu i uređaje podešavaju se i pamte kroz Pause → Controls.
+Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
+ruke u odbrani, i □/△/○/✕. Posle gubitka poseda u otvorenoj igri igrač može odmah
+da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
+odbrani. Ulazna animacija završava sa obe ruke iznad glave. LS, RS ili □/X
+prekidaju ulaz u niski stav. U neutralnom položaju kontrole ruku šake se spuštaju
+pored kukova. R1 bez smera
+ostavlja animaciju i završnu pozu aktivnim. U niskom stavu drži R1 i
+usmeri LS bočno za brzo klizanje, dok grudi ostaju okrenute ka protivniku. Usmeri
+LS napred ili nazad uz R1 za izlazak u trk kada nema aktivnog guranja ili
+blokiranog prilaza. RS radi i pri klizanju. Kad ga pustiš, šake se spuštaju
+pored kukova, sa dlanovima ka protivniku. Dvaput brzo dodirni R1 da ostane
+uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
+Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. LS vodi poteru
+za slobodnom loptom. RS upravlja rukama, a lopta se preuzima po postojećim
+pravilima dometa, visine i vremena. Ciljna brzina trčanja je 2,25× osnovna brzina
+hoda pri istom unosu. Puna energija traje približno 13,5 m trčanja. Ubrzano klizanje
+ima ciljnu brzinu 2,5× normalnog kretanja u niskom stavu i troši 2× više energije
+u sekundi pri istom otklonu koji troši energiju. Fizički R1/RB radi dok ga držiš.
+Veza „Trčanje“ može zasebno da se podesi za napad i odbranu u Pause → Controls.
 
 Svaki početak i restart ide sa leve aut linije. Ko postigne koš zadržava posed;
 aut pripada protivniku poslednjeg igrača koji je dodirnuo loptu.

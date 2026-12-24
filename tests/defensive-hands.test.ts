@@ -133,6 +133,58 @@ test('two forward flicks buffer exactly one shove and two rear flicks only brace
   assert.equal(input.takePush(2.6), null, 'reset while held cannot produce a shove');
 });
 
+test('a held forward stick pushes an opponent within reach, raises both hands otherwise and stays one command', () => {
+  const events: string[] = [];
+  const input = createDefensiveHandInput(
+    config.defense.hands.doubleFlickWindow,
+    ({ stage, action, held }) => {
+      if (stage === 'accepted') events.push(`${action}${held ? ' held' : ''}`);
+    },
+  );
+  const sample = (x: number, z: number, time: number, opponentNear: boolean) =>
+    input.sample({
+      device: 'pad',
+      version: 0,
+      enabled: true,
+      time,
+      vector: { x, z },
+      facing: Math.PI,
+      cameraAngle: 0,
+      verticalScale: 1,
+      opponentNear,
+    });
+  sample(0, 0, 0, true);
+  assert.equal(sample(0, 1, 0.1, true), 'forearm');
+  assert.equal(sample(0, 1, 0.9, false), 'forearm', 'a push that makes room goes on');
+  assert.equal(sample(0, 0, 1, true), 'none');
+  assert.equal(sample(0, 1, 2, false), 'up');
+  assert.equal(sample(0, 1, 2.1, true), 'forearm', 'hands come down into the push on arrival');
+  assert.equal(sample(0, 1, 2.2, false), 'forearm');
+  sample(0, 0, 2.3, true);
+  // Only a forward stick depends on the distance.
+  assert.equal(sample(0, -1, 3, true), 'brace');
+  sample(0, 0, 3.1, true);
+  assert.notEqual(sample(1, 0, 4, true), 'forearm');
+  sample(0, 0, 4.1, true);
+  assert.deepEqual(events.splice(0), [
+    'defense_forearm',
+    'defense_up',
+    'defense_forearm held',
+    'defense_brace',
+    'defense_right',
+  ]);
+
+  // The stick can be read more than once before the game takes the shove.
+  sample(0, 1, 5, true);
+  sample(0, 0, 5.05, true);
+  assert.equal(sample(0, 1, 5.15, true), 'up');
+  assert.equal(sample(0, 1, 5.16, true), 'up');
+  assert.deepEqual(events.splice(0), ['defense_forearm', 'defense_push']);
+  assert.ok(input.takePush(5.17));
+  assert.equal(sample(0, 1, 5.9, true), 'forearm', 'still held after the shove');
+  assert.deepEqual(events, ['defense_forearm held']);
+});
+
 test('forearm shove reaches only a nearby opponent ahead and respects relative mass', () => {
   const from = { x: 0, z: 0, angle: 0, mass: 150 };
   const impulse = defensivePushImpulse(from, { x: 0, z: 1, mass: 138 })!;
@@ -141,6 +193,12 @@ test('forearm shove reaches only a nearby opponent ahead and respects relative m
   assert.equal(defensivePushImpulse(from, { x: 0, z: -1, mass: 138 }), null);
   assert.equal(defensivePushImpulse(from, { x: 1, z: 0, mass: 138 }), null);
   assert.equal(defensivePushImpulse(from, { x: 0, z: 3, mass: 138 }), null);
+  const single = defensivePushImpulse(
+    from,
+    { x: 0, z: 1, mass: 138 },
+    config.defense.hands.forearmSpeed,
+  )!;
+  assert.ok(single.z > 0 && single.z < impulse.z * 0.7, 'one forearm is weaker than two');
   const rotated = defensivePushImpulse({ ...from, angle: Math.PI / 2 }, { x: 1, z: 0, mass: 150 })!;
   assert.ok(
     Math.abs(rotated.x - config.defense.hands.pushSpeed) < 1e-8 && Math.abs(rotated.z) < 1e-8,
@@ -153,7 +211,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     const asset = await loadCharacter(legend);
     context.after(asset.dispose);
     const hands = createHandContactPose(asset.model, legend);
-    const defense = createDefensiveArmContact(hands.arms, legend);
+    const defense = createDefensiveArmContact(hands.arms, legend, [
+      asset.bones.LeftUpLeg,
+      asset.bones.RightUpLeg,
+    ]);
     const floor = new Vector3();
     for (const mode of ['left', 'right', 'brace'] as const) {
       for (let n = 0; n < 60; n++) {
@@ -208,10 +269,10 @@ test('lateral FK entry keeps the opposite arm guarding and waving moves both rai
   };
   applyDefensiveArmPose(pose, 'left', 0);
   assert.equal(pose.lDown, 0);
-  assert.ok(pose.rPitch > -0.5 && pose.rElbow > 1.2, 'opposite arm keeps the lower ready guard');
+  assert.ok(pose.rDown > 1.25 && pose.rElbow < 0.35, 'opposite arm hangs in the ready guard');
   applyDefensiveArmPose(pose, 'right', 0);
   assert.equal(pose.rDown, 0);
-  assert.ok(pose.lPitch > -0.5 && pose.lElbow > 1.2, 'opposite arm keeps the lower ready guard');
+  assert.ok(pose.lDown > 1.25 && pose.lElbow < 0.35, 'opposite arm hangs in the ready guard');
   applyDefensiveArmPose(pose, 'up', 0);
   assert.ok(pose.lPitch < -2.8 && pose.rPitch < -2.8);
   applyDefensiveArmPose(pose, 'wave', 0.1);

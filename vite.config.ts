@@ -55,8 +55,7 @@ function diagnosticBuild() {
         'src/game/data/level-1.json',
         'public/models/shaquille_oneal.glb',
         'public/models/charles_barkley.glb',
-        `public/${ANIMATION_PATHS.shaq.defense}`,
-        `public/${ANIMATION_PATHS.shaq.smallJump}`,
+        ...Object.values(ANIMATION_PATHS.shaq).map((path) => `public/${path}`),
       ].map((path) => [path, digest(path)]),
     ),
   };

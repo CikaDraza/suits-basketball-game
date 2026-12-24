@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import type { DefensiveHands } from '../../src/game/input/defensiveHands';
 import type { CharacterPoseSnapshot } from '../../src/game/harness/characterPose';
 
@@ -85,7 +85,9 @@ async function doubleFlick(page: Page, slot: 0 | 1, kind: 'up' | 'brace') {
       await frame();
       await frame();
       stick(true);
-      for (let n = 0; n < 30 && player().defenseHands !== kind; n++) await frame();
+      // Alone the first forward flick pushes a near opponent with one forearm.
+      const first = kind === 'up' ? ['up', 'forearm'] : [kind];
+      for (let n = 0; n < 30 && !first.includes(player().defenseHands); n++) await frame();
       stick(false);
       for (let n = 0; n < 30 && player().defenseHands !== 'none'; n++) await frame();
       stick(true);
@@ -133,15 +135,19 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await bootGame(page);
     await page.evaluate(() => window.__TEST__!.diagnostics!.start());
     await page.bringToFront();
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      window.__TEST__!.setLegend!(1, legend);
-      await window.__TEST__!.reset(42, 'live');
-      window.__TEST__!.teleport('player', [6, 0.95, 0]);
-      window.__TEST__!.teleport('opponent', [9, 0.95, 2]);
-      window.__TEST__!.teleport('ball', [11, 1, -5]);
-    }, legend);
-    for (const slot of [0, 1] as const) {
+    await page.evaluate((legend) => window.__TEST__!.setLegend!(1, legend), legend);
+    for (const slot of [1, 0] as const) {
+      // The other player holds the ball: a loose one would turn this defender toward it.
+      if (slot === 0) await giveOpponentBall(page, legend);
+      else
+        await page.evaluate(async (legend) => {
+          window.__TEST__!.setLegend!(0, legend);
+          await window.__TEST__!.reset(42, 'live');
+        }, legend);
+      await page.evaluate(() => {
+        window.__TEST__!.teleport('player', [6, 0.95, 0]);
+        window.__TEST__!.teleport('opponent', [9, 0.95, 2]);
+      });
       for (const [index, hands] of (['left', 'right', 'up', 'brace'] as const).entries()) {
         await direction(page, slot, 'none');
         await page.evaluate(({ slot, angle }) => window.__TEST__!.setFacing!(slot, angle), {
@@ -173,13 +179,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
           expect(pose.defensiveArms[active].elbowFlex).toBeLessThan(18);
           expect(pose.defensiveArms[active].elbowPlaneError).toBeLessThan(1);
           const guard = pose.defensiveArms[1 - active];
-          expect(guard.elbowFlex).toBeGreaterThan(85);
-          expect(guard.wrist.y).toBeGreaterThan(guard.elbow.y);
-          expect(guard.wrist.y).toBeLessThan(guard.shoulder.y - 0.1);
-          expect(
-            (guard.wrist.x - guard.shoulder.x) * Math.sin(before.angle) +
-              (guard.wrist.z - guard.shoulder.z) * Math.cos(before.angle),
-          ).toBeGreaterThan(0.25);
+          expect(guard.elbowFlex).toBeGreaterThan(10);
+          expect(guard.elbowFlex).toBeLessThan(24);
+          expect(guard.wrist.y).toBeLessThan(guard.elbow.y - guard.foreLength * 0.8);
           const contacts = await page.evaluate(
             (slot) => window.__TEST__!.getHandContacts!(slot),
             slot,

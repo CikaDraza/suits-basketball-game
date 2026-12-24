@@ -2,6 +2,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import {
   ACTION_LABELS,
   CONTROL_ACTIONS,
+  TOUCH_ACTIONS,
   TOUCH_GLYPHS,
   TOUCH_SLOTS,
   bindingLabel,
@@ -9,6 +10,7 @@ import {
   type ControlAction,
   type ControlContext,
   type InputDevice,
+  type TouchAction,
 } from '../../game/input/controlBindings';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 import { useControlCapture } from './useControlCapture';
@@ -53,21 +55,22 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
   const neutral = getPadNeutral(profile, selectedPad ?? null);
   const capture = useControlCapture(context, device, selectedPad?.index, profile.deadzone);
   const bindings = profile[context];
-  const actions = CONTROL_ACTIONS.filter(
+  const actions = (device === 'mobile' ? TOUCH_ACTIONS : CONTROL_ACTIONS).filter(
     (action) =>
       !(context === 'defense' && action.startsWith('HAND_')) &&
       !(device === 'gamepad' && action.startsWith('HAND_')) &&
-      !(action.startsWith('SKILL_') && device !== 'gamepad') &&
-      !(device === 'mobile' && action.startsWith('MOVE_')),
+      !(device === 'keyboard' && action === 'SPRINT') &&
+      !(action.startsWith('SKILL_') && device !== 'gamepad'),
   );
-  const currentBinding = (action: ControlAction) =>
-    device === 'keyboard'
-      ? bindings.keyboard[action].map(keyLabel).join(' / ')
-      : device === 'gamepad'
-        ? bindingLabel(bindings.gamepad[action])
-        : TOUCH_SLOTS.filter((slot) => bindings.mobile[slot] === action)
-            .map((slot) => TOUCH_GLYPHS[slot])
-            .join(' / ') || 'Nije dodeljeno';
+  const currentBinding = (action: ControlAction | TouchAction) => {
+    if (device === 'keyboard') return bindings.keyboard[action].map(keyLabel).join(' / ');
+    if (device === 'gamepad') return bindingLabel(bindings.gamepad[action]);
+    return (
+      TOUCH_SLOTS.filter((slot) => bindings.mobile[slot] === action)
+        .map((slot) => TOUCH_GLYPHS[slot])
+        .join(' / ') || 'Nije dodeljeno'
+    );
+  };
 
   return (
     <section className="full-panel controls-panel" aria-labelledby={`${id}-title`}>
@@ -152,13 +155,10 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                 </button>
               )}
             </div>
-            <div className="controls-columns">
+            <div
+              className={`controls-columns${device === 'mobile' ? ' controls-columns--mobile' : ''}`}
+            >
               <div className="controls-actions" aria-label="Mapiranje akcija">
-                {device === 'mobile' && (
-                  <p className="controls-note">
-                    Kretanje: leva virtuelna palica. Njena pozicija i smerovi ostaju isti.
-                  </p>
-                )}
                 {device === 'gamepad' && context === 'offense' && (
                   <p className="controls-note">
                     Desna palica prati položaj tela i pogled kamere: bočno dribling ili crossover,
@@ -168,8 +168,8 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                 {device === 'gamepad' && context === 'defense' && (
                   <p className="controls-note">
                     Desna palica prati telo i kameru: levo/desno otvara ruku dlanom napred, napred
-                    podiže obe, dupli napred maše. Nazad postavlja podlaktice na protivnika, dupli
-                    nazad odguruje. Između poteza vrati palicu u neutralu. Dodeli Axis.
+                    podiže obe, nazad postavlja podlakticu za oslonac. Dva brza poteza napred, s
+                    povratkom u neutralu, zadaju pokušaj odgurivanja. Dodeli Axis.
                   </p>
                 )}
                 {actions.map((action) => (
@@ -181,7 +181,11 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                     aria-pressed={capture.action === action}
                     onClick={() => capture.arm(action)}
                   >
-                    <span>{ACTION_LABELS[context][action]}</span>
+                    <span>
+                      {device === 'gamepad' && action === 'SPRINT'
+                        ? 'Trčanje'
+                        : ACTION_LABELS[context][action]}
+                    </span>
                     <strong>{capture.action === action ? '…' : currentBinding(action)}</strong>
                   </button>
                 ))}
@@ -302,29 +306,31 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                 )}
                 {device === 'mobile' && (
                   <>
-                    <h3>DODIRNI DUGME</h3>
-                    <p className="controls-note">
-                      Izaberi akciju na listi, pa dodirni fizičko dugme u ovom prikazu.
-                    </p>
                     <div className="controls-touch-map" aria-label="Mobilna dugmad">
-                      {TOUCH_SLOTS.map((slot) => (
-                        <button
-                          type="button"
-                          key={slot}
-                          className={`controls-touch controls-touch--${slot}`}
-                          disabled={!capture.action}
-                          aria-label={`Dodeli ${slot}`}
-                          onClick={() => capture.bindTouch(slot)}
-                        >
-                          {TOUCH_GLYPHS[slot]}
-                          <small>
-                            {bindings.mobile[slot]
-                              ? ACTION_LABELS[context][bindings.mobile[slot]].split(' · ')[0]
-                              : 'Slobodno'}
-                          </small>
-                        </button>
-                      ))}
+                      {TOUCH_SLOTS.map((slot) => {
+                        const action = bindings.mobile[slot];
+                        return (
+                          <button
+                            type="button"
+                            key={slot}
+                            className={`controls-touch controls-touch--${slot}`}
+                            disabled={!capture.action}
+                            aria-label={`Dodeli ${slot === 'l1' || slot === 'r1' ? TOUCH_GLYPHS[slot] : slot}`}
+                            aria-describedby={`${id}-slot-${slot}`}
+                            onClick={() => capture.bindTouch(slot)}
+                          >
+                            {TOUCH_GLYPHS[slot]}
+                            <small id={`${id}-slot-${slot}`}>
+                              {action ? ACTION_LABELS[context][action].split(' · ')[0] : 'Slobodno'}
+                            </small>
+                          </button>
+                        );
+                      })}
                     </div>
+                    <p className="controls-note">
+                      LS služi za kretanje. RS prati telo i kameru za dribling i ruke u odbrani. Za
+                      trčanje drži dodeljeno dugme i usmeri LS.
+                    </p>
                   </>
                 )}
               </aside>

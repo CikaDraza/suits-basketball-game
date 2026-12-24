@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { bootGame } from './helpers';
 import type { Fighter } from '../../src/game/simulation/types';
 import { config } from '../../src/game/data/gameConfig';
+import { createDefaultProfile } from '../../src/game/input/controlBindings';
 
 test.use({ viewport: { width: 800, height: 450 }, hasTouch: true });
 declare global {
@@ -11,7 +12,10 @@ declare global {
   }
 }
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
+  const controls = createDefaultProfile();
+  controls.defense.mobile.cross = 'JUMP';
+  await page.addInitScript((profile) => {
+    localStorage.setItem('suits.controls.v1', JSON.stringify(profile));
     window.__jumpButtons = [[], []];
     Object.defineProperty(navigator, 'getGamepads', {
       configurable: true,
@@ -30,7 +34,7 @@ test.beforeEach(async ({ page }) => {
           })),
         })),
     });
-  });
+  }, controls);
 });
 
 for (const legend of ['shaq', 'chuck'] as const) {
@@ -129,7 +133,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await page.evaluate(() => {
       window.__jumpButtons[0] = [];
     });
-    await page.getByRole('button', { name: /^Jump:/ }).tap();
+    await page.getByRole('button', { name: /^Cross: Mali skok/ }).tap();
     await expect.poll(async () => (await jump()).takeoffs).toBe(3);
     await expect.poll(async () => (await jump()).phase).toBe('grounded');
     await page.keyboard.down('d');

@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 
-/** Face-button size: small, PS5-pad-like, scaled to the short side of a landscape phone. */
-const FACE_BTN = 'min(10cqw, 54px, 14cqh)';
+const FACE_BTN = 'var(--touch-face-size)';
 
 export const styles: Record<string, CSSProperties> = {
   overlay: {
@@ -14,8 +13,9 @@ export const styles: Record<string, CSSProperties> = {
   },
   joyBase: {
     position: 'absolute',
-    width: 'min(27cqw, 132px, 30cqh)',
-    height: 'min(27cqw, 132px, 30cqh)',
+    width: 'var(--touch-stick-size)',
+    height: 'var(--touch-stick-size)',
+    bottom: 'var(--touch-bottom)',
     borderRadius: '50%',
     background: 'rgba(255, 255, 255, 0.08)',
     border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -38,10 +38,28 @@ export const styles: Record<string, CSSProperties> = {
   // diamond footprint: 3 button-widths square, small buttons like a PS5 pad
   faceCluster: {
     position: 'absolute',
-    right: '4cqw',
-    width: `calc(${FACE_BTN} * 2.75)`,
-    height: `calc(${FACE_BTN} * 2.75)`,
+    right: 'var(--touch-right)',
+    bottom: 'var(--touch-bottom)',
+    width: 'var(--touch-face-cluster)',
+    height: 'var(--touch-face-cluster)',
     pointerEvents: 'none',
+  },
+  shoulder: {
+    width: 'calc(var(--touch-face-size) * 1.55)',
+    height: 'var(--touch-shoulder-height)',
+    borderRadius: 8,
+    fontSize: 'clamp(13px, 3.5cqh, 17px)',
+    fontWeight: 700,
+  },
+  leftShoulder: {
+    left: 'calc(var(--touch-left) + var(--touch-stick-size) / 2)',
+    bottom: 'var(--touch-l1-bottom)',
+    transform: 'translateX(-50%)',
+  },
+  rightShoulder: {
+    right: 'calc(var(--touch-right) + var(--touch-face-cluster) / 2)',
+    bottom: 'calc(var(--touch-bottom) + var(--touch-face-cluster) + var(--touch-gap))',
+    transform: 'translateX(50%)',
   },
   btn: {
     position: 'absolute',
@@ -68,5 +86,7 @@ export const styles: Record<string, CSSProperties> = {
   bottom: { left: '50%', bottom: 0, transform: 'translateX(-50%)' },
   left: { left: 0, top: '50%', transform: 'translateY(-50%)' },
   right: { right: 0, top: '50%', transform: 'translateY(-50%)' },
+  sprintLatched: { background: '#a52731', borderColor: '#ff9f9e' },
+  sprintMark: { position: 'absolute', top: '13%', right: '12%', fontSize: '0.55em' },
   disabled: { opacity: 0.32, pointerEvents: 'none', boxShadow: 'none' },
 };

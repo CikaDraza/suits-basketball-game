@@ -147,7 +147,7 @@ export function createDefensiveArmIK(arm: ContactArm) {
       weight: number,
       limits: DefensiveArmLimits,
       dt = 1 / 60,
-      followContactPole = false,
+      followPole = false,
     ) {
       upperBase.copy(upper.quaternion);
       foreBase.copy(fore.quaternion);
@@ -188,7 +188,7 @@ export function createDefensiveArmIK(arm: ContactArm) {
       debug.poleProjection = projection;
       // Keep the same bend hemisphere on both sides of the singular cone.
       // Dropping this continuity rule at the cone boundary can flip the forearm.
-      if (((hasPrevious && !followContactPole) || projection < 0.15) && bend.dot(oldBend) < 0)
+      if (((hasPrevious && !followPole) || projection < 0.15) && bend.dot(oldBend) < 0)
         bend.negate();
       if (projection < 0.15) {
         debug.poleFallback = true;
@@ -198,7 +198,7 @@ export function createDefensiveArmIK(arm: ContactArm) {
         bend.lerpVectors(oldBend, bend, t * t * (3 - 2 * t)).normalize();
       } else {
         bend.normalize();
-        if (hasPrevious && followContactPole) {
+        if (hasPrevious && followPole) {
           // An intentional new pole (e.g. overhead → low forearm brace) must be
           // reachable. Keeping the old hemisphere forever locks the elbow above
           // the wrist. Rotate within the elbow plane at a bounded speed instead.
@@ -226,11 +226,11 @@ export function createDefensiveArmIK(arm: ContactArm) {
         foreDirection.dot(cross.crossVectors(neutralNormal, desiredNormal)),
         neutralNormal.dot(desiredNormal),
       );
-      if (hasPrevious && !followContactPole)
+      if (hasPrevious && !followPole)
         requestedTwist +=
           Math.round((previousTwist - requestedTwist) / (2 * Math.PI)) * 2 * Math.PI;
       let twist = clamp(requestedTwist, -limits.maxTwist * DEG, limits.maxTwist * DEG);
-      if (hasPrevious && followContactPole)
+      if (hasPrevious && followPole)
         twist = clamp(twist, debug.forearmTwist * DEG - 4 * dt, debug.forearmTwist * DEG + 4 * dt);
       roll.setFromAxisAngle(foreDirection, twist);
       foreWorld.premultiply(roll);
@@ -239,9 +239,9 @@ export function createDefensiveArmIK(arm: ContactArm) {
       handWorld
         .copy(neutralHand)
         .slerp(desiredHand, Math.min(1, (limits.maxWrist * DEG) / Math.max(1e-8, wristAngle)));
-      // At a 180° request a clamped wrist has two equally distant branches.
-      // Bound local travel for small goal changes instead of switching branches.
-      if (smallChange) {
+      // Keep the wrist continuous while following a new pose or moving along the
+      // constraint where a clamped wrist has two equally distant branches.
+      if (hasPrevious && (smallChange || followPole)) {
         candidateHandLocal.copy(foreWorld).invert().multiply(handWorld).normalize();
         const travel = previousHandLocal.angleTo(candidateHandLocal);
         if (travel > wristStep) {

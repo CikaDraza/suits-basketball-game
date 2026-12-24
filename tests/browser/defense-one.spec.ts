@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import { config } from '../../src/game/data/gameConfig';
 import type { PushEvidence } from '../../src/game/simulation/defensivePush';
 
@@ -30,7 +30,7 @@ async function pad(page: Page) {
     });
   });
 }
-async function rs(page: Page, action: 'left' | 'brace' | 'none') {
+async function rs(page: Page, action: 'left' | 'brace' | 'forearm' | 'up' | 'none') {
   if (action !== 'none') {
     await page.evaluate(() => {
       window.__d1axes = [0, 0, 0, 0];
@@ -57,8 +57,9 @@ async function rs(page: Page, action: 'left' | 'brace' | 'none') {
     const dx = tip.x - origin.x,
       dy = tip.y - origin.y,
       length = Math.hypot(dx, dy);
-    window.__d1axes[2] = (action === 'left' ? dy : -dx) / length;
-    window.__d1axes[3] = (action === 'left' ? -dx : -dy) / length;
+    const along = action === 'brace' ? -1 : 1;
+    window.__d1axes[2] = (action === 'left' ? dy : along * dx) / length;
+    window.__d1axes[3] = (action === 'left' ? -dx : along * dy) / length;
   }, action);
   await expect
     .poll(() =>
@@ -91,7 +92,9 @@ async function forwardPush(page: Page) {
     await frame();
     await frame();
     flick(true);
-    for (let n = 0; n < 30 && player().defenseHands !== 'up'; n++) await frame();
+    // Alone the first flick pushes a near opponent with one forearm, or raises both hands.
+    for (let n = 0; n < 30 && !['forearm', 'up'].includes(player().defenseHands); n++)
+      await frame();
     flick(false);
     for (let n = 0; n < 30 && player().defenseHands !== 'none'; n++) await frame();
     flick(true);
@@ -132,15 +135,13 @@ for (const legend of ['shaq', 'chuck'] as const) {
     test.setTimeout(60_000);
     await pad(page);
     await bootGame(page);
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
+    await giveOpponentBall(page, legend);
+    await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 1.25]);
-      window.__TEST__!.teleport('ball', [12, 0.14, -5]);
       window.__TEST__!.setFacing!(0, 0);
       window.__TEST__!.diagnostics!.start();
-    }, legend);
+    });
     await page.waitForFunction(() => window.__TEST__!.getLocomotion!(0));
     const push = () =>
       page.evaluate(() => {
@@ -203,6 +204,80 @@ for (const legend of ['shaq', 'chuck'] as const) {
       ),
     );
     await page.screenshot({ path: info.outputPath('after-controlled-shove.png') });
+  });
+  test(`${legend}: a held forward stick nudges a near opponent with one forearm, and from afar raises both hands`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    await pad(page);
+    await bootGame(page);
+    await giveOpponentBall(page, legend);
+    const place = (z: number) =>
+      page.evaluate((z) => {
+        window.__TEST__!.teleport('player', [6, 0.95, 0]);
+        window.__TEST__!.teleport('opponent', [6, 0.95, z]);
+        window.__TEST__!.setFacing!(0, 0);
+      }, z);
+    /** Every rendered frame of the next seconds of play. */
+    const watch = (seconds: number) =>
+      page.evaluate(async (seconds) => {
+        const seam = window.__TEST__!,
+          out = [];
+        const until = (seam.getState().time as number) + seconds;
+        while ((seam.getState().time as number) < until) {
+          const state = seam.getState(),
+            gait = seam.getLocomotion!(0)!;
+          out.push({
+            hands: (state.player as { defenseHands: string }).defenseHands,
+            opponent: (state.opponent as { z: number }).z,
+            nudges: state.forearmPushes as number,
+            clip: gait.importedPush ? { ...gait.importedPush } : null,
+            slide: Math.max(0, ...gait.feet.filter((f) => f.planted).map((f) => f.slidingSpeed)),
+          });
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        return out;
+      }, seconds);
+
+    await place(1.6);
+    await rs(page, 'up');
+    const afar = await watch(1);
+    expect(afar.every((f) => f.hands === 'up' && f.nudges === 0 && !f.clip?.weight)).toBe(true);
+    expect(Math.abs(afar.at(-1)!.opponent - afar[0].opponent)).toBeLessThan(0.02);
+    await rs(page, 'none');
+
+    await place(0.95);
+    await page.evaluate(() => window.__TEST__!.diagnostics!.start());
+    await rs(page, 'forearm');
+    const near = await watch(1.2);
+    await page.screenshot({ path: info.outputPath('forearm-push.png') });
+    await writeFile(info.outputPath('forearm-push.json'), JSON.stringify({ afar, near }, null, 2));
+    expect(near.every((f) => f.hands === 'forearm')).toBe(true);
+    expect(near.at(-1)!.nudges).toBe(1);
+    // Weaker than the two-hand shove, which moves the same opponent about 0.4 m.
+    const moved = near.at(-1)!.opponent - near[0].opponent;
+    expect(moved).toBeGreaterThan(0.08);
+    expect(moved).toBeLessThan(0.3);
+    expect(Math.max(...near.map((f) => f.slide))).toBeLessThan(0.2);
+
+    await rs(page, 'none');
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedPush?.weight ?? 0),
+      )
+      .toBe(0);
+    // Shaq plays the recording; Chuck has none yet and keeps the solved arms.
+    const actions = await page.evaluate(() => window.__TEST__!.diagnostics!.export().actions);
+    expect(actions.find((row) => row.action === 'defense_forearm')).toMatchObject({
+      result: 'accepted',
+      animation: {
+        defense: 'forearm',
+        arms: [
+          legend === 'shaq' ? 'imported-push:SHAQ_PUSH_FOREARM_RIGHT_V01' : 'defensive-arm-ik',
+        ],
+      },
+    });
+    expect((await page.evaluate(() => window.__TEST__!.getState())).defensePushes).toBe(0);
   });
   test(`${legend}: Free Movement shows asymmetric Brace and all Push phases without inventing contact`, async ({
     page,
@@ -273,13 +348,11 @@ for (const legend of ['shaq', 'chuck'] as const) {
   }, info) => {
     test.setTimeout(90_000);
     await bootGame(page);
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
+    await giveOpponentBall(page, legend);
+    await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 2]);
-      window.__TEST__!.teleport('ball', [12, 0.14, -5]);
-    }, legend);
+    });
     await page.waitForFunction(() => window.__TEST__!.getLocomotion!(0) != null);
     await page.keyboard.press('q');
     const samples = [];
@@ -488,6 +561,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
       .toMatchObject({ stage: 'pass', owner: 1 });
     await page.evaluate(() => window.__TEST__!.requestInboundPass!(1));
     await expect.poll(() => page.evaluate(() => window.__TEST__!.getState().owner)).toBe(1);
+    await expect
+      .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)))
+      .toMatchObject({ posture: 'upright', upper: 'relaxed' });
     await page.keyboard.press('q');
     await expect
       .poll(() =>
@@ -555,5 +631,59 @@ for (const legend of ['shaq', 'chuck'] as const) {
         2,
       ),
     );
+  });
+
+  test(`${legend}: Brace lays the forearm across the torso from every side`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    await pad(page);
+    await bootGame(page);
+    await giveOpponentBall(page, legend);
+    const contacts = [];
+    for (let side = 0; side < 8; side++) {
+      await rs(page, 'none');
+      await page.evaluate(
+        (angle) => {
+          const seam = window.__TEST__!;
+          seam.teleport('opponent', [6, 0.95, 1]);
+          seam.teleport('player', [6 + Math.sin(angle) * 0.87, 0.95, 1 + Math.cos(angle) * 0.87]);
+          seam.setFacing!(0, angle + Math.PI);
+        },
+        side * (Math.PI / 4),
+      );
+      await rs(page, 'brace');
+      await page.waitForFunction(
+        (from) => (window.__TEST__!.getState().time as number) > from + 0.6,
+        await page.evaluate(() => window.__TEST__!.getState().time as number),
+      );
+      contacts.push(
+        await page.evaluate(() => {
+          const contact = window.__TEST__!.getLocomotion!(0)!.contact!;
+          const player = window.__TEST__!.getState().player as { angle: number };
+          const arm =
+            window.__TEST__!.getCharacterPose!(0)!.defensiveArms[
+              contact.selectedArm === 'left' ? 0 : 1
+            ];
+          return {
+            distance: contact.opponentDistance,
+            gap: contact.targetDistance,
+            valid: contact.contactValid,
+            across: Math.abs(
+              arm.foreDirection.x * Math.cos(player.angle) -
+                arm.foreDirection.z * Math.sin(player.angle),
+            ),
+            level: Math.abs(arm.foreDirection.y),
+          };
+        }),
+      );
+    }
+    await writeFile(info.outputPath('brace-sides.json'), JSON.stringify(contacts, null, 2));
+    expect(contacts.map((c) => c.valid)).toEqual(Array(8).fill(true));
+    // A forearm bar, not a hand pointed into the opponent.
+    for (const { across, level } of contacts) {
+      expect(across).toBeGreaterThan(0.4);
+      expect(level).toBeLessThan(0.35);
+    }
   });
 }

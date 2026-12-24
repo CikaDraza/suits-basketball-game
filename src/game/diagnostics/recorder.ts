@@ -1,4 +1,4 @@
-import { gameplayCommands } from './gameplayCommands';
+import { gameplayCommands, summarizeCommands } from './gameplayCommands';
 
 /** UI-independent, bounded, local-only diagnostic storage. Never drives gameplay. */
 export interface DiagnosticClock {
@@ -241,6 +241,8 @@ export function createMotionRecorder(
               supported: false,
               note: 'Diagnostic trace with checkpoints, not a deterministic cross-browser replay.',
             },
+            // Read this first: what was pressed, what the game did and which animation ran.
+            actions: summarizeCommands(selected.events),
             contexts: (recentOnly || !capture ? contexts : captureContexts).filter((c) =>
               revisions.has(c.revision),
             ),
@@ -253,6 +255,7 @@ export function createMotionRecorder(
         schema: string;
         schemaVersion: number;
         mode: string;
+        actions: ReturnType<typeof summarizeCommands>;
         contexts: DiagnosticContext[];
         events: DiagnosticEvent[];
         samples: DiagnosticSample[];

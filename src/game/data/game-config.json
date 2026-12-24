@@ -65,6 +65,20 @@
       "blendDuration": 0.3,
       "lowerBlendRate": 12
     },
+    "importedPush": {
+      "blendIn": 0.14,
+      "blendOut": 0.35,
+      "aimRate": 12,
+      "lean": 0.1,
+      "leanShare": 0.4,
+      "maxLean": 0.3,
+      "maxRaise": 0.35,
+      "maxLower": 0.7,
+      "maxShiftBack": 0.12,
+      "maxShiftForward": 0.16,
+      "shiftRate": 12,
+      "press": 0.035
+    },
     "gait": {
       "startSpeed": 0.18,
       "stopSpeed": 0.08,
@@ -91,6 +105,12 @@
         "defensive": 0.06
       },
       "slowStrideScale": 0.72,
+      "sprint": {
+        "strideScale": 0.9,
+        "liftScale": 0.65,
+        "armSwingScale": 0.7,
+        "leanScale": 0.5
+      },
       "bob": 0.014,
       "armSwing": 0.38,
       "velocitySmoothing": 14,
@@ -393,6 +413,8 @@
     }
   },
   "movement": {
+    "sprintMultiplier": 2.25,
+    "sprintDistance": 13.5,
     "accelTime": 0.4,
     "brakeTime": 0.28
   },
@@ -408,7 +430,7 @@
     "hands": {
       "waveRate": 2.5,
       "waveAmplitude": 0.3,
-      "doubleFlickWindow": 0.35,
+      "doubleFlickWindow": 0.3,
       "pushDuration": 0.72,
       "pushPreparation": 0.2,
       "pushExtension": 0.2,
@@ -420,6 +442,13 @@
       "pushMinFacing": 0.6,
       "pushSpeed": 1.8,
       "pushRecovery": 0.42,
+      "forearmRange": 1.2,
+      "forearmCycle": 1.5,
+      "forearmContactTime": 0.25,
+      "forearmContactEnd": 0.55,
+      "forearmSpeed": 1,
+      "nudgeDuration": 0.45,
+      "nudgeLean": 0.24,
       "plantedBumpScale": 0.32,
       "forearmContactTolerance": 0.065,
       "contactSampleAge": 0.16,
@@ -428,10 +457,19 @@
       "bodyContactSkin": 0.04,
       "braceTorsoHeight": 0.86,
       "braceLean": 0.5,
-      "braceContactLean": 0.15
+      "braceContactLean": 0.15,
+      "bracePress": 0.09,
+      "braceSink": 0.08
     },
     "guardRange": 3.2,
     "denyBallBias": 0.6,
-    "slideSpeed": 0.75
+    "slideSpeed": 0.75,
+    "lateralSprint": {
+      "speedMultiplier": 2.5,
+      "drainMultiplier": 2,
+      "enterSideRatio": 0.85,
+      "exitSideRatio": 0.72,
+      "heldDirectionRatio": 0.985
+    }
   }
 }

@@ -112,6 +112,7 @@ export function useDuelTestSeam(): void {
         violations: duel.violations,
         bumps: duel.bumps,
         defensePushes: duel.defensePushes,
+        forearmPushes: duel.forearmPushes,
         shots: duel.shots,
         dunks: duel.dunks,
         smashes: duel.smashes,

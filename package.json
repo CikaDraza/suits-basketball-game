@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "debug": "vite --open \"?gameplayDebug\"",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json && npm run build -w @suits/motion-contracts && npm run typecheck -w @suits/analysis-api && tsc --noEmit -p tsconfig.api.json",

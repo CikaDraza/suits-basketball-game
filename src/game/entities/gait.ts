@@ -44,6 +44,8 @@ export interface GaitStep {
   /** body-relative stride (m): body travel per single step */
   stride: number;
   lift: number;
+  /** Sample fast grounded travel swings within the takeoff frame. */
+  sprint?: boolean;
 }
 
 export interface FootState {
@@ -121,6 +123,37 @@ export function createGaitState(): GaitState {
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Continue from where the shoes really stand after an authored pose moved the legs.
+ * `lead` (0 left, 1 right) steps at once: a sideways start leads with the foot on that side.
+ */
+export function takeOverFeet(
+  state: GaitState,
+  ankles: readonly Vector3[],
+  lead: 0 | 1 | null,
+  tuning: Pick<GaitTuning, 'settleDuration'>,
+) {
+  state.feet.forEach((f, i) => {
+    const dx = ankles[i].x - f.target.x,
+      dz = ankles[i].z - f.target.z;
+    // a foot in the air keeps its landing spot, so only the start of its arc moves
+    const start = f.swinging ? f.from : f.planted;
+    const share = f.swinging ? Math.max(0.2, 1 - ease(f.swing)) : 1;
+    start.x += dx / share;
+    start.z += dz / share;
+    f.target.x += dx;
+    f.target.z += dz;
+  });
+  if (lead === null || state.feet.some((f) => f.swinging)) return;
+  const f = state.feet[lead];
+  f.swinging = f.timed = true;
+  f.swing = 0;
+  f.duration = tuning.settleDuration;
+  f.from.copy(f.planted);
+  f.fromYaw = f.plantedYaw;
+  state.steps++;
+}
 
 /** Classify velocity in the facing frame with sector hysteresis. */
 export function classifyLocomotion(
@@ -231,7 +264,8 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
   }
 
   // ---- distance-driven step clock (frozen at rest)
-  if (state.moving) state.phase += travel / (2 * Math.max(0.05, step.stride));
+  const phaseAdvance = state.moving ? travel / (2 * Math.max(0.05, step.stride)) : 0;
+  state.phase += phaseAdvance;
 
   const landing = (i: number, out: Vector3) => {
     out.copy(neutral[i]);
@@ -325,6 +359,17 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
     f.duration = state.moving
       ? Math.min(tuning.settleDuration, Math.max(0.1, (0.5 * step.stride) / Math.max(speed, 0.1)))
       : tuning.settleDuration;
+    if (step.sprint && state.moving) {
+      // Travel is sampled once per frame. Start the sprint swing within that interval
+      // so a phase wrap or reach handoff next frame cannot erase the entire swing arc.
+      if (f.timed) {
+        f.swing = Math.min(0.5, dt / (2 * f.duration));
+      } else {
+        const elapsed = Math.min(phaseAdvance / 2, 1 - lp);
+        f.swingStart -= elapsed;
+        f.swing = elapsed / Math.max(1e-3, 1 - f.swingStart);
+      }
+    }
     // a forced replant counts as this cycle's step so the clock does not double-step
     if (state.moving) f.cycle = cycle;
     f.from.copy(f.planted);

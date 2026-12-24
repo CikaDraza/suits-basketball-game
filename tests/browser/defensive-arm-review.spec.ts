@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import type { CharacterPoseSnapshot } from '../../src/game/harness/characterPose';
 import { config } from '../../src/game/data/gameConfig';
 import { createMovementTransform } from '../../src/game/simulation/coordinates';
@@ -38,10 +38,9 @@ function checkAnatomy(pose: CharacterPoseSnapshot, mode: string) {
         (pose.hands[i].palm.y - a.shoulder.y) / (a.maximumOverheadPalmY - a.shoulder.y),
       ).toBeGreaterThan(0.97);
     } else if (mode === 'ready' || mode === 'left' || mode === 'right') {
-      expect(a.elbowFlex).toBeGreaterThan(85);
-      expect(a.elbowFlex).toBeLessThan(105);
-      expect(a.wrist.y).toBeGreaterThan(a.elbow.y);
-      expect(a.wrist.y).toBeLessThan(a.shoulder.y - 0.1);
+      expect(a.elbowFlex).toBeGreaterThan(10);
+      expect(a.elbowFlex).toBeLessThan(24);
+      expect(a.wrist.y).toBeLessThan(a.elbow.y - a.foreLength * 0.8);
     }
   }
 }
@@ -57,13 +56,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await bootGame(page);
     await expect(page.locator('.rotate-device')).not.toBeVisible();
     await page.bringToFront();
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
-      window.__TEST__!.teleport('opponent', [6, 0.95, 1.1]);
-      window.__TEST__!.teleport('player', [6, 0.95, 0]);
-      window.__TEST__!.teleport('ball', [11, 1, -5]);
-    }, legend);
+    await giveOpponentBall(page, legend);
     await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 1.1]);
@@ -192,19 +185,28 @@ if (phase === 'after')
             const out = [];
             for (let i = 0; i < (mode === 'push' ? 6 : 12); i++) {
               await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-              out.push(window.__TEST__!.getCharacterPose!(0)!);
+              out.push({
+                character: window.__TEST__!.getCharacterPose!(0)!,
+                push: window.__TEST__!.getLocomotion!(0)!.importedPush,
+              });
             }
             return out;
           }, mode);
           expect(
-            frames.every((f) =>
-              f.defensiveArms.every(
+            frames.every(({ character, push }) =>
+              character.defensiveArms.every(
                 (a) =>
                   Number.isFinite(a.elbowFlex) &&
                   Number.isFinite(a.elbowPlaneError) &&
-                  (mode === 'none' || (a.mode === mode && a.weight > 0.99)),
+                  (mode === 'none' ||
+                    (a.mode === mode &&
+                      // Shaq's shove is a recording: it owns the arms, then hands them back.
+                      (mode === 'push' && legend === 'shaq'
+                        ? push!.phase === 'push' && a.weight === 0
+                        : a.weight + (push?.weight ?? 0) > 0.99))),
               ),
             ),
+            `${view} ${mode}`,
           ).toBe(true);
           records.push({ view, segment: mode, frames });
           await page.screenshot({ path: `${directory}/${legend}-transition-${mode}-${view}.png` });
