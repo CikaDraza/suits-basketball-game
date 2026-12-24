@@ -163,6 +163,10 @@ export function summarizeCommands(events: readonly DiagnosticEvent[]) {
     }));
 }
 
+/** Defensive arms come from the live solver or, in Shaq's pushes, from the filmed clip. */
+export const posesDefensiveArms = (owner: string) =>
+  owner === 'defensive-arm-ik' || owner.startsWith('imported-push:');
+
 /** Correlate a gameplay effect with final pose evidence; acceptance alone never matches. */
 export function matchesGameplayPose(
   command: GameplayCommand,
@@ -182,7 +186,7 @@ export function matchesGameplayPose(
     );
   if (command.action === 'stance_or_special') return pose.mode === command.execution.data.mode;
   if (command.action.startsWith('defense_'))
-    return pose.layers.arms === 'defensive-arm-ik' && command.action === `defense_${pose.defense}`;
+    return posesDefensiveArms(pose.layers.arms) && command.action === `defense_${pose.defense}`;
   if (command.action.startsWith('crossover_'))
     return (
       ownsBall &&

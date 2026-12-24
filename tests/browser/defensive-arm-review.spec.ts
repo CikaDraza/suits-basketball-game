@@ -185,19 +185,28 @@ if (phase === 'after')
             const out = [];
             for (let i = 0; i < (mode === 'push' ? 6 : 12); i++) {
               await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-              out.push(window.__TEST__!.getCharacterPose!(0)!);
+              out.push({
+                character: window.__TEST__!.getCharacterPose!(0)!,
+                push: window.__TEST__!.getLocomotion!(0)!.importedPush,
+              });
             }
             return out;
           }, mode);
           expect(
-            frames.every((f) =>
-              f.defensiveArms.every(
+            frames.every(({ character, push }) =>
+              character.defensiveArms.every(
                 (a) =>
                   Number.isFinite(a.elbowFlex) &&
                   Number.isFinite(a.elbowPlaneError) &&
-                  (mode === 'none' || (a.mode === mode && a.weight > 0.99)),
+                  (mode === 'none' ||
+                    (a.mode === mode &&
+                      // Shaq's shove is a recording: it owns the arms, then hands them back.
+                      (mode === 'push' && legend === 'shaq'
+                        ? push!.phase === 'push' && a.weight === 0
+                        : a.weight + (push?.weight ?? 0) > 0.99))),
               ),
             ),
+            `${view} ${mode}`,
           ).toBe(true);
           records.push({ view, segment: mode, frames });
           await page.screenshot({ path: `${directory}/${legend}-transition-${mode}-${view}.png` });

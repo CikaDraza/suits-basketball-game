@@ -31,11 +31,14 @@
   border-radius: 6px;
   background: rgb(10 18 26 / 94%);
 }
-.right-stick-debug-panel label {
+.right-stick-debug-panel :is(label, .debug-options, .push-take) {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   align-items: center;
-  margin-bottom: 6px;
+}
+.right-stick-debug-panel .debug-options {
+  gap: 6px 18px;
 }
 .right-stick-debug-panel strong {
   display: block;
@@ -79,7 +82,7 @@
   gap: 5px;
   margin: 8px 0;
 }
-.motion-tabs button[aria-pressed='true'] {
+:is(.motion-tabs, .push-take) button[aria-pressed='true'] {
   border-color: #ffbd69;
   color: #ffbd69;
 }
@@ -264,7 +267,7 @@
   width: auto;
   max-height: none;
 }
-.motion-tabs button {
+:is(.motion-tabs, .push-take) button {
   min-height: 32px;
 }
 @media (max-height: 520px) {

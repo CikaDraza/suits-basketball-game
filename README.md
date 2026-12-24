@@ -29,9 +29,9 @@ Kontrole: WASD/strelice za kretanje, Space/R za šut ili odbranu, Q/J za post/sp
 E za inbound, Escape za pauzu/nastavak. Na gamepadu je inbound zasebno ✕ / A,
 Square/X šut, a Triangle/Y stav. Z/C biraju anatomsku levu/desnu ruku na tastaturi.
 U odbrani desna palica prati telo i kameru: levo/desno otvara odgovarajuću ruku
-sa dlanom napred, a napred podiže obe.
-Držanje nazad postavlja obe podlaktice za kontakt. Dva brza poteza napred odguruju
-protivnika ispred i u dometu. Između poteza vrati palicu u neutralu.
+sa dlanom napred, a nazad naslanja jednu podlakticu. Držanje napred uz protivnika gura
+ga jednom podlakticom, a dalje od njega ili protiv šuta podiže obe ruke. Dva brza poteza
+napred odguruju protivnika obema rukama. Između poteza vrati palicu u neutralu.
 Neutralni položaj spušta ruke;
 obe podignute ruke računaju se kao contest. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.

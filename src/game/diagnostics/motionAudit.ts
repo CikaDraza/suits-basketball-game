@@ -17,7 +17,7 @@ import {
   type MotionWarning,
 } from './rules';
 import { motionRecorder as recorder } from './recorder';
-import { gameplayCommands, matchesGameplayPose } from './gameplayCommands';
+import { gameplayCommands, matchesGameplayPose, posesDefensiveArms } from './gameplayCommands';
 import { pushEvidence } from '../simulation/defensivePush';
 import { defensiveStanceYaw } from '../entities/defensiveFacing';
 import {
@@ -401,11 +401,18 @@ export const motionAudit = {
     let id = commandIds.get(event.gesture);
     if (event.stage === 'requested' || !id) {
       const at = runtime?.time ?? 0;
-      const since = at - (live.flicks[slot]?.at ?? -Infinity);
-      const interval = since <= 1 ? since : null;
-      const { x, z } = live.sticks[slot].right ?? { x: 0, z: 0 };
-      live.flicks[slot] = { action, at, interval, vector: { x, z } };
-      id = request(slot, action, { gesture: event.gesture, sinceLastFlick: interval });
+      const last = live.flicks[slot];
+      if (event.held) {
+        // The same flick is still held and now does something else; its timing stays.
+        if (last) live.flicks[slot] = { ...last, action };
+        id = request(slot, action, { gesture: event.gesture, held: true });
+      } else {
+        const since = at - (last?.at ?? -Infinity);
+        const interval = since <= 1 ? since : null;
+        const { x, z } = live.sticks[slot].right ?? { x: 0, z: 0 };
+        live.flicks[slot] = { action, at, interval, vector: { x, z } };
+        id = request(slot, action, { gesture: event.gesture, sinceLastFlick: interval });
+      }
       commandIds.set(event.gesture, id);
     }
     if (event.stage !== 'requested') decision(slot, id, action, event.stage, event.reason);
@@ -535,12 +542,14 @@ export const motionAudit = {
       // Push execution is confirmed by Duel after its cooldown decision. An
       // earlier push can still own this pose before the next physics tick.
       command.action !== 'defense_push' &&
-      arms.active &&
-      observation.layers.arms === 'defensive-arm-ik' &&
+      posesDefensiveArms(observation.layers.arms) &&
       `defense_${observation.defense}` === command.action
     )
       executed(slot, command.commandId, command.action, {
-        evidence: 'final-defensive-arm-ik',
+        evidence:
+          observation.layers.arms === 'defensive-arm-ik'
+            ? 'final-defensive-arm-ik'
+            : 'final-imported-push',
         layer: observation.layers.arms,
       });
     if (runtime)

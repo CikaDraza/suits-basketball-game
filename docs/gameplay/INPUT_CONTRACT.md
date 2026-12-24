@@ -30,8 +30,9 @@ mapiranja za uklonjeni slot „jump“ se zanemaruju, a mali skok može da se
 dodeli postojećem dugmetu. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
 komandu za post u napadu i niski stav u odbrani.
 Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
-biraju ruku, napred podiže ruke, nazad daje oslonac podlakticom, a dva brza
-poteza napred s neutralom između traže odgurivanje. Fizičko mapiranje Axis
+biraju ruku, nazad daje oslonac podlakticom, a dva brza poteza napred s neutralom
+između traže odgurivanje obema rukama. Držanje napred uz protivnika gura jednom
+podlakticom, a dalje od njega podiže obe ruke. Fizičko mapiranje Axis
 smerova ostaje u Gamepad podešavanjima. Igrači P1 i P2 koriste isti sačuvani profil
 prema svom trenutnom kontekstu i postojećem redosledu povezanih kontrolera.
 „Trčanje“ u Gamepad podešavanjima prihvata dugme za svaki kontekst i podrazumevano
@@ -79,10 +80,13 @@ tela. Referenca je yaw/nagib stvarne renderovane kamere; nagib projektuje telo,
 ne razvlači ulazni stick. Leva palica zadržava postojeću referencu i obradu.
 Detalji i izmerene vrednosti su u [RIGHT-STICK-RELATIVE-1](../right-stick-relative-1.md).
 U odbrani se komanda i anatomska strana zaključavaju pri aktiviranju do neutrale:
-levo/desno otvara odgovarajuću ruku dlanom napred, a napred podiže obe.
-Nazad postavlja obe podlaktice za kontakt. Dva brza poteza napred izvršavaju
-jedno fizičko odgurivanje protivnika ispred u dometu.
-Dupli potezi traže neutralu između aktivacija, imaju vremenski prozor iz config-a
+levo/desno otvara odgovarajuću ruku dlanom napred, a nazad naslanja jednu podlakticu.
+Držanje napred zavisi od protivnika: kada je ispred i do 1,2 m daleko, gura ga jednom
+podlakticom na svakih 1,5 s, a inače, ili ako protivnik šutira, podiže obe ruke. Podignute
+ruke prelaze u guranje čim protivnik dođe u domet; obrnuto ne, pa guranje koje napravi
+prostor ne podiže ruke. Dva brza poteza napred izvršavaju jedno jače odgurivanje obema
+rukama. Snaga, domet i snimci su u [DEFENSE-1](../defense-1.md).
+Dupli potezi traže neutralu između aktivacija, imaju vremenski prozor iz config-a (0,3 s)
 i ne ponavljaju se držanjem. Odgurivanje ima pripremu i cooldown; zamah u prazno
 ne deluje naknadno kada protivnik priđe.
 Neutralni položaj spušta ruke. Obe podignute ruke računaju se kao contest u dometu.
@@ -93,7 +97,7 @@ daje leva → desna → leva → desna, a početna desna obrnuto.
 Pun otklon leve palice tokom RS driblinga sam po sebi ne izaziva gubitak poseda.
 Q / L1-LB / △ menja stav. V / Circle-B / ○ drži pozu za charge; dva brza
 pritiska pokreću flop unazad. Dva RS poteza napred, s neutralom između,
-pokreću Push. Držanje RS nazad daje Brace.
+pokreću Push. Držanje RS napred uz protivnika gura jednom podlakticom, a nazad daje Brace.
 Kretanje samo po sebi ne menja izabranu ruku. Detalji prvobitnih gestova,
 neutralnog stanja, migracije starih mapa i odloženih komandi su u
 [DRIBBLE-1 izveštaju](DRIBBLE_1_IMPLEMENTATION.md).

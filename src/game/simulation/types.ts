@@ -32,12 +32,19 @@ export interface Fighter {
   defensePushAt: number;
   defensePushApplied: boolean;
   defensePushCooldown: number;
+  /** When the held one-forearm push began; its recorded push repeats from here. */
+  forearmSince: number | null;
+  /** Last repeat of that push that already moved the opponent. */
+  forearmCycle: number;
   lastChargePress: number;
   prevChargeStance: boolean;
   chargeStance: boolean;
   fallBackward: boolean;
   staggerUntil: number;
   staggerYaw: number;
+  /** Last one-forearm push taken: the upper body rocks along it while the feet keep playing. */
+  nudgedAt: number;
+  nudgeYaw: number;
   lastR: number;
   taps: number;
   prevQ: boolean;

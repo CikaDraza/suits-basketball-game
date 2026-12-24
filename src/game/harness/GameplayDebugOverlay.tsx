@@ -13,6 +13,7 @@ const vector = (v: { x: number; z: number }) => `${v.x.toFixed(3)}, ${v.z.toFixe
 /** Development-only DOM observer; sampling never writes to the game or starts a 3D loop. */
 export function GameplayDebugOverlay() {
   const visible = useHarnessStore((s) => s.debugRightStick);
+  const pushTake = useHarnessStore((s) => s.pushTake);
   const movement = useGameStore((s) => isFreeMovement(s.session));
   const playing = useGameStore((s) => s.screen === 'playing');
   const [slot, setSlot] = useState<0 | 1>(0);
@@ -67,16 +68,31 @@ export function GameplayDebugOverlay() {
               RS DETAILS
             </button>
           </div>
-          <label>
-            Player{' '}
-            <select
-              value={movement ? 0 : slot}
-              onChange={(e) => setSlot(Number(e.target.value) as 0 | 1)}
-            >
-              <option value={0}>P1</option>
-              {!movement && <option value={1}>P2</option>}
-            </select>
-          </label>
+          <div className="debug-options">
+            <label>
+              Player{' '}
+              <select
+                value={movement ? 0 : slot}
+                onChange={(e) => setSlot(Number(e.target.value) as 0 | 1)}
+              >
+                <option value={0}>P1</option>
+                {!movement && <option value={1}>P2</option>}
+              </select>
+            </label>
+            <div className="push-take" role="group" aria-label="Shaq two-hand push recording">
+              Shaq RS ×2
+              {(['90', '45'] as const).map((take) => (
+                <button
+                  key={take}
+                  type="button"
+                  aria-pressed={pushTake === take}
+                  onClick={() => useHarnessStore.getState().setPushTake(take)}
+                >
+                  {take}°
+                </button>
+              ))}
+            </div>
+          </div>
           <MotionAuditPanel
             key={movement ? 0 : slot}
             slot={movement ? 0 : slot}

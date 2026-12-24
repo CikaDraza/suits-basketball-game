@@ -201,6 +201,65 @@ relaxed guard/Brace silhouette, shove weight and recovery, Chuck's procedural
 fallback, and the five-button mobile layout. The isolated preview still permits
 frame-by-frame review of the crop and takeoff/reach/landing blend.
 
+## Slice E — filmed pushes (2026-12-24)
+
+RS toward the opponent has two strengths, both filmed and put on Shaq's rig with KinemIQ and
+Blender:
+
+| RS                                                                          | Result                                          | Clip                                                        |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| held forward, opponent in front within `defense.hands.forearmRange` (1.2 m) | one forearm, again every 1.5 s while it is held | `SHAQ_PUSH_FOREARM_RIGHT_V01`, `SHAQ_PUSH_FOREARM_LEFT_V01` |
+| flicked forward twice within `doubleFlickWindow` (0.3 s, was 0.35 s)        | one rough shove with both arms                  | `SHAQ_PUSH_BOTH_HANDS_90_V01`                               |
+| held forward from farther away, or against a shot                           | both hands up, as before                        | —                                                           |
+
+A held stick stays one command. Raised hands turn into the push when the opponent comes
+within reach, never the other way, so a push that makes room does not throw the hands up. A
+stick still held after a shove starts a forearm push if the opponent is still in reach.
+The right forearm is the default; an opponent more than 0.16 m to the left gets the left one.
+
+**Clips.** `scripts/prepare-shaq-pushes.mjs` validates the supplied rig, leaves out six face
+tracks, resamples at 30 fps, keeps one push per clip and writes it on a bare skeleton:
+
+| Recording                               | Kept part   | Game file                                   |
+| --------------------------------------- | ----------- | ------------------------------------------- |
+| `shaq_push_right_hand.glb` (12.8 MB)    | 5.7–7.2 s   | `shaq_push_right_hand_clean.glb` (210 KB)   |
+| two hands, 90° (13 MB, not in the repo) | 7.5–8.5 s   | `shaq_push_both_hands_90_clean.glb` (99 KB) |
+| two hands, 45° (13 MB, not in the repo) | 8.67–9.67 s | `shaq_push_both_hands_45_clean.glb` (99 KB) |
+
+The forearm push fades back into its first frame, so it repeats without a seam. The left arm
+is the same push mirrored in body space (largest deviation 1.8 cm), so it needs no recording.
+
+**Playback.** `createImportedPush` is one more layer in the existing Character pose pass. It
+only rotates bones, starts from the last rendered pose and never moves the capsule. `aimPush`
+bends the recording to the actual opponent: it leans the trunk, lowers or raises the arms and
+moves the hips up to 0.16 m over planted shoes until the recorded contact meets `chestTarget`.
+A forearm goes in under a ball held in front of the chest instead of through it.
+
+**Contact.** A push meets the chest part of the torso envelope, which reaches higher than the
+lower torso a brace leans on and narrows by 20% toward the collar. The 0.065 m tolerance did
+not change, and nothing moves without a fresh measured contact. Shaq against Chuck:
+
+- forearm 0.16 m per push, shove 0.46 m;
+- all eight sides, at 0.86 and 1.0 m, upright and low opponent: 32 of 32 for each push;
+- the forearm reaches 1.19 m and the shove 1.18 m. Before the recording the shove landed only
+  at 0.86 m, with the bodies touching. A miss moves the opponent 0.000 m.
+
+**Reaction.** A forearm rocks the opponent's upper body for 0.45 s and leaves him his feet and
+controls. A shove still staggers him for 0.42 s, but he keeps his facing. Before, he spun
+toward the pusher, half a turn when shoved in the back.
+
+**Chuck** has no recordings. His forearm push is procedural, from the same arm solver as his
+brace, and his shove is unchanged (it lands up to 0.98 m).
+
+**45° take.** Only a development build loads it. Gameplay Debug switches between the takes
+with `Shaq RS ×2`; strength and reach are the same for both.
+
+Checks: `tests/imported-push.test.ts` (clips, aim, planted shoes, blending),
+`tests/forearm-push.test.ts` (the push in the real simulation), `tests/defense-contact.test.ts`
+and `tests/defensive-hands.test.ts`. In the browser, `defense-one.spec.ts` holds the stick next to
+the opponent and from afar, and `gameplay-debug.spec.ts` shoves with each take. The look of both
+takes awaits the user's choice.
+
 ## Final regression findings
 
 The full gameplay browser run exercised 87 tests: 79 passed, one production-only
@@ -209,7 +268,8 @@ Artifacts from that initial run remain in `playtest/defense-1-regression/`.
 
 - Shaq's scalar model preload and combined model/clip load used different cache
   keys. Preloading the same bundle as gameplay removes the duplicate GLB request;
-  matchup swaps still request exactly four unique assets.
+  matchup swaps still request every asset exactly once (four then; seven in development and
+  six in production since the filmed pushes of Slice E).
 - The new off-ball ready fallback also matched an inbound offense receiver's Q
   post. It now excludes `awaitingPass`, preserving the existing asymmetric contact
   and asking arms and all offense-facing rules.

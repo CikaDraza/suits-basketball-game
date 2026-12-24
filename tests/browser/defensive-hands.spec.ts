@@ -85,7 +85,9 @@ async function doubleFlick(page: Page, slot: 0 | 1, kind: 'up' | 'brace') {
       await frame();
       await frame();
       stick(true);
-      for (let n = 0; n < 30 && player().defenseHands !== kind; n++) await frame();
+      // Alone the first forward flick pushes a near opponent with one forearm.
+      const first = kind === 'up' ? ['up', 'forearm'] : [kind];
+      for (let n = 0; n < 30 && !first.includes(player().defenseHands); n++) await frame();
       stick(false);
       for (let n = 0; n < 30 && player().defenseHands !== 'none'; n++) await frame();
       stick(true);

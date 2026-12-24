@@ -98,6 +98,13 @@ protivnika. Prelaz iz snimljenog stava u kretanje više ne vuče stopalo, a boč
 počinje bližom nogom. [Gameplay Debug](../gameplay-debug.md) prikazuje pravce LS i RS i
 snima kontrolu, radnju i animaciju. Vizuelno prihvatanje ostaje za korisničku probu.
 
+Druga dopuna S04 od 2026-12-24: Shaq gura snimljenim pokretima. RS držan ka protivniku
+gura jednom podlakticom, a dva brza poteza obema rukama; dalje od protivnika i protiv
+šuta RS napred i dalje podiže ruke. Odgurivanje obema rukama je pre pogađalo samo na
+0,86 m, a sada do 1,18 m. Odgurnuti igrač više se ne okreće ka onome ko ga gura.
+Pojedinosti i merenja su u [DEFENSE-1, Slice E](../defense-1.md). Izbor između snimka od
+90° i 45° i vizuelno prihvatanje ostaju za korisničku probu. Chuck još nema snimke.
+
 ## Pregled pre početka S01
 
 1. Pregledati [audit](FOUNDATION_AUDIT.md) i [baseline](REGRESSION_BASELINE.md).

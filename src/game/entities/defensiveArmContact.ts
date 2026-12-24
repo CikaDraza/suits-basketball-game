@@ -153,13 +153,18 @@ export function createDefensiveArmContact(
       enabled: boolean,
       pushProgress = 0,
       time = 0,
+      /** What a recorded push leaves to this solver: 0 while the clip owns the arms. */
+      share = 1,
+      /** Arm that keeps a held push until the stick returns; 0 follows the opponent's side. */
+      pushSide: -1 | 0 | 1 = 0,
     ) {
       mode = enabled ? hands : 'none';
       yaw.setFromAxisAngle(up, angle);
       left.set(Math.cos(angle), 0, -Math.sin(angle));
       forward.set(Math.sin(angle), 0, Math.cos(angle));
       const push = defensivePushPose(pushProgress);
-      if (opponent)
+      if (pushSide) contactSide = pushSide;
+      else if (opponent)
         contactSide = contactArm(
           (opponent.x - floor.x) * left.x + (opponent.z - floor.z) * left.z,
           contactSide,
@@ -172,7 +177,7 @@ export function createDefensiveArmContact(
       debug.opponentDistance = opponent
         ? Math.hypot(opponent.x - floor.x, opponent.z - floor.z)
         : Infinity;
-      debug.phase = mode === 'push' ? push.phase : mode;
+      debug.phase = mode === 'push' || mode === 'forearm' ? push.phase : mode;
       contactArms.length = 0;
       if (opponent) contactPoint.set(opponent.x, torsoCenterY(opponent), opponent.z);
       else {
@@ -206,12 +211,11 @@ export function createDefensiveArmContact(
           continue;
         }
         const selected = (i === 0 ? 1 : -1) === contactSide;
+        const bar = mode === 'brace' || mode === 'forearm';
         const lateral =
-          mode === 'wide' ||
-          mode === (i === 0 ? 'left' : 'right') ||
-          (mode === 'brace' && !selected);
+          mode === 'wide' || mode === (i === 0 ? 'left' : 'right') || (bar && !selected);
         const overhead = mode === 'up' || mode === 'wave';
-        const contact = (mode === 'brace' && selected) || mode === 'push';
+        const contact = (bar && selected) || mode === 'push';
         const kind = contact ? 'contact' : !active || mode === 'charge' ? 'guard' : 'extension';
         let elevation = 0;
         if (active) {
@@ -252,7 +256,8 @@ export function createDefensiveArmContact(
             pole.set(sign * 0.85, -0.6, 0.45);
           } else if (contact) {
             const { upperLength: upperArm, foreLength: fore } = solver;
-            const bar = mode === 'brace';
+            // A brace leans on the ribs with the elbow low; a push carries the bar to the chest.
+            const barDrop = upperArm * (mode === 'forearm' ? 0.6 : 0.95);
             solver.arm.upper.getWorldPosition(shoulder);
             if (opponent) {
               // Each arm reaches the surface on its own side of the torso; a brace crosses
@@ -268,26 +273,27 @@ export function createDefensiveArmContact(
               contactPoint
                 .set(
                   opponent.x,
-                  bar ? clamp(shoulder.y - upperArm * 0.95, torsoY - half, torsoY + half) : torsoY,
+                  bar ? clamp(shoulder.y - barDrop, torsoY - half, torsoY + half) : torsoY,
                   opponent.z,
                 )
                 .addScaledVector(toward, torsoRadius(opponent, toward) - (bar ? BAR.depth : 0));
               if (selected) debug.target.copy(contactPoint);
             }
             const offset = target.copy(contactPoint).sub(shoulder);
-            const extension = mode === 'push' ? push.extension : 0;
+            const extension = mode === 'brace' ? 0 : push.extension;
             if (bar) {
               // Carry the forearm level across the chest and reach for the torso only as the
               // bodies close in. The hand lies along the opponent: an arm pointed straight
               // ahead pokes with its fingers and never brings the forearm to the body.
-              direction.set(-sign * fore * BAR.across, -upperArm * 0.95, fore * 0.8);
-              const reach = contactCloseness(debug.opponentDistance) ** 3;
+              direction.set(-sign * fore * BAR.across, -barDrop, fore * 0.8);
+              const reach = mode === 'forearm' ? 1 : contactCloseness(debug.opponentDistance) ** 3;
               offset.set(
                 sign * clamp(sign * offset.dot(left), -fore * 0.85, -fore * 0.35),
                 clamp(offset.y, -upperArm * 1.35, -upperArm * 0.6),
                 clamp(offset.dot(forward), fore * 0.6, fore * 1.6),
               );
               direction.lerp(offset, reach);
+              direction.z += extension * config.defense.hands.pushReach;
               normal.set(-sign * BAR.hand, 0, -1);
               fingers.set(-sign, 0, BAR.hand);
             } else {
@@ -344,7 +350,7 @@ export function createDefensiveArmContact(
           .addScaledVector(m.up, m.elevation)
           .normalize();
         shoulderRotation.setFromUnitVectors(m.restDirection, desiredClavicle).multiply(m.rest);
-        m.shoulder.quaternion.copy(shoulderRotation);
+        m.shoulder.quaternion.slerp(shoulderRotation, share);
         m.shoulder.updateWorldMatrix(true, true);
         solver.arm.upper.getWorldPosition(shoulder);
         transform(m.direction, direction);
@@ -360,7 +366,7 @@ export function createDefensiveArmContact(
           worldNormal,
           worldFingers,
           worldPole,
-          m.weight,
+          m.weight * share,
           LIMITS[kind],
           dt,
           true,
@@ -368,7 +374,7 @@ export function createDefensiveArmContact(
         if (contact && opponent && m.weight > 0.8) {
           const arm = solver.debug;
           contactArms.push(arm);
-          const distance = forearmTorsoGap(arm, opponent, 0, 0, 0, forearm);
+          const distance = forearmTorsoGap(arm, opponent, 0, 0, 0, forearm, mode !== 'brace');
           if (debug.targetDistance === null || distance < debug.targetDistance) {
             debug.targetDistance = distance;
             debug.forearm.copy(forearm);

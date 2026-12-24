@@ -47,8 +47,8 @@ export function applyDefensiveArmPose(
     pose.rIn = 0.15;
   }
   if (hands === 'left' || hands === 'right' || hands === 'wide') return;
-  if (hands === 'brace' || hands === 'push') {
-    const extension = hands === 'push' ? defensivePushPose(pushProgress).extension : 0;
+  if (hands === 'brace' || hands === 'forearm' || hands === 'push') {
+    const extension = hands === 'brace' ? 0 : defensivePushPose(pushProgress).extension;
     pose.lDown = 0.85;
     pose.rDown = 0.95;
     pose.lPitch = pose.rPitch = -0.5 - extension * 0.25;

@@ -12,6 +12,9 @@ interface HarnessStore {
   defensivePose: [DefensiveArmMode | null, DefensiveArmMode | null];
   defensivePoseAt: [number, number];
   setDefensivePose: (slot: 0 | 1, pose: DefensiveArmMode | null, time?: number) => void;
+  /** Which filmed two-hand shove Shaq plays; a development comparison, always '90' in the build. */
+  pushTake: '90' | '45';
+  setPushTake: (take: '90' | '45') => void;
   debugLabels: boolean;
   seed: number;
   fps: number;
@@ -47,6 +50,8 @@ export const useHarnessStore = create<HarnessStore>((set) => ({
       defensivePoseAt[slot] = time;
       return { defensivePose, defensivePoseAt };
     }),
+  pushTake: '90',
+  setPushTake: (pushTake) => set({ pushTake }),
   debugLabels: false,
   seed: 42,
   fps: 0,

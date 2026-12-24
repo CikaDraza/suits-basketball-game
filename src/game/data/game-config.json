@@ -65,6 +65,20 @@
       "blendDuration": 0.3,
       "lowerBlendRate": 12
     },
+    "importedPush": {
+      "blendIn": 0.14,
+      "blendOut": 0.35,
+      "aimRate": 12,
+      "lean": 0.1,
+      "leanShare": 0.4,
+      "maxLean": 0.3,
+      "maxRaise": 0.35,
+      "maxLower": 0.7,
+      "maxShiftBack": 0.12,
+      "maxShiftForward": 0.16,
+      "shiftRate": 12,
+      "press": 0.035
+    },
     "gait": {
       "startSpeed": 0.18,
       "stopSpeed": 0.08,
@@ -416,7 +430,7 @@
     "hands": {
       "waveRate": 2.5,
       "waveAmplitude": 0.3,
-      "doubleFlickWindow": 0.35,
+      "doubleFlickWindow": 0.3,
       "pushDuration": 0.72,
       "pushPreparation": 0.2,
       "pushExtension": 0.2,
@@ -428,6 +442,13 @@
       "pushMinFacing": 0.6,
       "pushSpeed": 1.8,
       "pushRecovery": 0.42,
+      "forearmRange": 1.2,
+      "forearmCycle": 1.5,
+      "forearmContactTime": 0.25,
+      "forearmContactEnd": 0.55,
+      "forearmSpeed": 1,
+      "nudgeDuration": 0.45,
+      "nudgeLean": 0.24,
       "plantedBumpScale": 0.32,
       "forearmContactTolerance": 0.065,
       "contactSampleAge": 0.16,

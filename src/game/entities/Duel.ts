@@ -23,6 +23,7 @@ import {
   forearmContacts,
   measuredForearmGap,
   pushEvidence,
+  type ForearmMode,
 } from '../simulation/defensivePush';
 import { defensiveStanceYaw } from './defensiveFacing';
 import { movementRequests } from './locomotionDebug';
@@ -263,6 +264,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         ...sample,
         enabled: defenseEnabled,
         vector: direction,
+        opponentNear: forearmTargetAhead(slot),
       });
       skillInputs[slot].sample({ ...offenseSample, vector: direction });
     };
@@ -434,7 +436,21 @@ function isLowDefender(slot: number) {
   return duel.players[slot].mode === 'post' && duel.ballState === 'held' && duel.owner === 1 - slot;
 }
 
-function currentForearmGap(slot: number, mode: 'brace' | 'push') {
+/** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
+function forearmTargetAhead(slot: number) {
+  if (freeMovement() || !bodies.players[1 - slot]) return false;
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  if (duel.time - p.defensePushAt < c.defense.hands.pushDuration) return false;
+  if (o.charge > 0 || o.mode === 'shoot' || o.mode === 'dunk' || o.mode === 'down') return false;
+  const distance = dist(p, o);
+  const ahead = (o.x - p.x) * Math.sin(p.angle) + (o.z - p.z) * Math.cos(p.angle);
+  return (
+    distance <= c.defense.hands.forearmRange && ahead >= distance * c.defense.hands.pushMinFacing
+  );
+}
+
+function currentForearmGap(slot: number, mode: ForearmMode) {
   const actor = bodies.players[slot]?.translation();
   const opponent = bodies.players[1 - slot]?.translation();
   if (!actor || !opponent) return null;
@@ -1529,8 +1545,17 @@ export function tickDuel(delta: number) {
     const { owner: ballController, crossing, skill } = duel.ballControl;
     const dribbleSkillActive = ballController === i && (crossing || skill !== null);
     const pushAge = duel.time - p.defensePushAt;
-    const forearmMode =
-      pushAge < c.defense.hands.pushDuration ? 'push' : p.defenseHands === 'brace' ? 'brace' : null;
+    const forearmMode: ForearmMode | null =
+      pushAge < c.defense.hands.pushDuration
+        ? 'push'
+        : p.defenseHands === 'brace' || p.defenseHands === 'forearm'
+          ? p.defenseHands
+          : null;
+    // A stick still held after a two-hand shove starts its one-forearm push from the beginning.
+    if (forearmMode !== 'forearm') {
+      p.forearmSince = null;
+      p.forearmCycle = -1;
+    } else p.forearmSince ??= duel.time;
     const forearmGap = forearmMode ? currentForearmGap(i, forearmMode) : null;
     const forearmContact =
       forearmGap !== null && forearmGap <= c.defense.hands.forearmContactTolerance;
@@ -1664,6 +1689,7 @@ export function tickDuel(delta: number) {
       if (
         (p.chargeStance ||
           p.defenseHands === 'brace' ||
+          p.defenseHands === 'forearm' ||
           (pushAge < c.defense.hands.pushDuration && !p.defensePushApplied)) &&
         ((!looseInPlay && !p.sprinting) || forearmContact || p.chargeStance) &&
         bodies.players[1 - i] &&
@@ -1984,7 +2010,8 @@ export function tickDuel(delta: number) {
     o.vx += impulse.x;
     o.vz += impulse.z;
     o.staggerUntil = duel.time + c.defense.hands.pushRecovery;
-    o.staggerYaw = Math.atan2(-impulse.x, -impulse.z);
+    // Shoved in the back he stumbles the way he was facing; he does not spin around to look.
+    o.staggerYaw = o.angle;
     if (import.meta.env?.DEV && pushEvidence[i]) {
       pushEvidence[i]!.impulseApplied = true;
       pushEvidence[i]!.origin = { x: o.x, z: o.z };
@@ -1993,6 +2020,51 @@ export function tickDuel(delta: number) {
     sound('post');
     impact(p);
     say('Obe podlaktice — napravi prostor!', i);
+  });
+  // Holding the stick keeps pushing with one forearm: weaker, and only while it really touches.
+  duel.players.forEach((p, i) => {
+    if (p.forearmSince === null) return;
+    const { forearmCycle, forearmContactTime, forearmContactEnd, forearmContactTolerance } =
+      c.defense.hands;
+    const age = duel.time - p.forearmSince;
+    const cycle = Math.floor(age / forearmCycle),
+      phase = age - cycle * forearmCycle;
+    if (cycle <= p.forearmCycle || phase < forearmContactTime || phase > forearmContactEnd) return;
+    const o = duel.players[1 - i];
+    if (
+      freeMovement() ||
+      !bodies.players[1 - i] ||
+      p.mode === 'down' ||
+      p.mode === 'stun' ||
+      p.chargeStance ||
+      !p.jump.grounded ||
+      duel.time < p.staggerUntil ||
+      inputContext(i) !== 'defense' ||
+      !o.jump.grounded ||
+      o.mode === 'dunk' ||
+      o.mode === 'down'
+    )
+      return;
+    const impulse = defensivePushImpulse(
+      { x: p.x, z: p.z, angle: p.angle, mass: c.player[p.legend].mass },
+      { x: o.x, z: o.z, mass: c.player[o.legend].mass },
+      c.defense.hands.forearmSpeed,
+    );
+    const gap = currentForearmGap(i, 'forearm');
+    if (!impulse || gap === null || gap > forearmContactTolerance) return;
+    p.forearmCycle = cycle;
+    o.vx += impulse.x;
+    o.vz += impulse.z;
+    o.nudgedAt = duel.time;
+    o.nudgeYaw = Math.atan2(impulse.x, impulse.z);
+    duel.forearmPushes++;
+    sound('bump');
+    if (import.meta.env?.DEV)
+      motionRecorder.event(
+        'contact.forearm',
+        { impulse, target: 1 - i, measuredGap: gap, repeat: cycle, forearm: forearmContacts[i] },
+        { slot: i, reason: 'hit' },
+      );
   });
   // ---- body contact
   const [a, b] = duel.players,
@@ -2025,10 +2097,13 @@ export function tickDuel(delta: number) {
           (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
           (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
         const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
-        const braceGap = o.defenseHands === 'brace' ? currentForearmGap(1 - i, 'brace') : null;
+        const barGap =
+          o.defenseHands === 'brace' || o.defenseHands === 'forearm'
+            ? currentForearmGap(1 - i, o.defenseHands)
+            : null;
         const planted =
           o.chargeStance ||
-          (braceGap !== null && braceGap <= c.defense.hands.forearmContactTolerance) ||
+          (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
           (isLowDefender(1 - i) &&
             -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing);
         if (planted && d > c.physics.radius * 2 + c.defense.hands.bodyContactSkin) return;

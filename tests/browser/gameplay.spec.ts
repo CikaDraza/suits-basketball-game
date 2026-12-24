@@ -76,9 +76,10 @@ test('reuses model requests across matchup changes and resets inbound state', as
       .poll(() => page.evaluate(() => window.__TEST__!.getPerformance().drawCalls))
       .toBeGreaterThan(0);
   }
-  // Two cached character models plus Shaq's defense and clean jump clips.
-  expect(modelRequests).toHaveLength(4);
-  expect(new Set(modelRequests).size).toBe(4);
+  // Two cached character models plus Shaq's clips: defense, jump, forearm push and both
+  // two-hand takes. The production build leaves the 45 degree take out.
+  expect(modelRequests).toHaveLength(7);
+  expect(new Set(modelRequests).size).toBe(7);
 
   await page.evaluate(() => window.__TEST__!.reset(42, 'inbound'));
   await expect

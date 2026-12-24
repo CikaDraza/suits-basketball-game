@@ -16,6 +16,30 @@ const debug = (page: Page, slot: 0 | 1 = 0) =>
 const command = async (page: Page, action: string, slot: 0 | 1 = 0) =>
   (await debug(page, slot)).commands.find((row) => row.action === action);
 
+async function installPad(page: Page) {
+  await page.addInitScript(() => {
+    window.__gameplayPad = { axes: [0, 0, 0, 0], buttons: [] };
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [
+        {
+          id: 'Stick dial controller',
+          index: 0,
+          connected: true,
+          mapping: 'standard',
+          timestamp: performance.now(),
+          axes: [...window.__gameplayPad.axes],
+          buttons: Array.from({ length: 16 }, (_, i) => ({
+            pressed: window.__gameplayPad.buttons.includes(i),
+            value: Number(window.__gameplayPad.buttons.includes(i)),
+            touched: false,
+          })),
+        },
+      ],
+    });
+  });
+}
+
 test('keyboard walk and Q show independent request, decision, measured execution and live imported clips without an RS', async ({
   page,
 }, info) => {
@@ -220,27 +244,7 @@ test('keyboard inbound bypass path still correlates a queued request with a real
 test('LS and RS dials follow the body and the opponent, and a recording ties controls to actions and animations', async ({
   page,
 }, info) => {
-  await page.addInitScript(() => {
-    window.__gameplayPad = { axes: [0, 0, 0, 0], buttons: [] };
-    Object.defineProperty(navigator, 'getGamepads', {
-      configurable: true,
-      value: () => [
-        {
-          id: 'Stick dial controller',
-          index: 0,
-          connected: true,
-          mapping: 'standard',
-          timestamp: performance.now(),
-          axes: [...window.__gameplayPad.axes],
-          buttons: Array.from({ length: 16 }, (_, i) => ({
-            pressed: window.__gameplayPad.buttons.includes(i),
-            value: Number(window.__gameplayPad.buttons.includes(i)),
-            touched: false,
-          })),
-        },
-      ],
-    });
-  });
+  await installPad(page);
   await bootGame(page);
   await giveOpponentBall(page, 'shaq');
   const ls = page.getByTestId('stick-ls'),
@@ -347,4 +351,54 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
       .filter((event) => event.type === 'input.stick' && event.slot === 0)
       .map((event) => (event.data as { stick: string }).stick),
   ).toEqual(['LS', 'LS', ...Array.from({ length: 8 }, () => 'RS')]);
+});
+
+test('the RS ×2 switch plays the other recording of the two-hand shove', async ({ page }) => {
+  await installPad(page);
+  await bootGame(page);
+  await giveOpponentBall(page, 'shaq');
+  await page.getByRole('button', { name: /Gameplay Debug/ }).click();
+  const takes = page.getByRole('group', { name: 'Shaq two-hand push recording' });
+  const take = (degrees: string) => takes.getByRole('button', { name: `${degrees}°` });
+  await expect(take('90')).toHaveAttribute('aria-pressed', 'true');
+  for (const degrees of ['45', '90']) {
+    await take(degrees).click();
+    await expect(take(degrees)).toHaveAttribute('aria-pressed', 'true');
+    const { played, shown } = await page.evaluate(async () => {
+      const seam = window.__TEST__!;
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const hands = () => (seam.getState().player as { defenseHands: string }).defenseHands;
+      const time = () => seam.getState().time as number;
+      seam.teleport('player', [6, 0.95, 0]);
+      seam.teleport('opponent', [6, 0.95, 0.95]);
+      seam.setFacing!(0, 0);
+      await frame();
+      await frame();
+      const { x, z } = seam.getGameplayDebug!(0).sticks.right!.bodyForward;
+      const stick = (active: boolean) =>
+        window.__gameplayPad.axes.splice(2, 2, active ? x : 0, active ? -z : 0);
+      stick(true);
+      for (let n = 0; n < 30 && hands() === 'none'; n++) await frame();
+      stick(false);
+      for (let n = 0; n < 30 && hands() !== 'none'; n++) await frame();
+      stick(true);
+      await frame();
+      await frame();
+      stick(false);
+      const played = new Set<string>(),
+        shown = new Set<string>();
+      // Long enough for the whole shove and its cooldown.
+      for (const until = time() + 1.6; time() < until; await frame()) {
+        const push = seam.getLocomotion!(0)!.importedPush!;
+        if (push.phase === 'push' && push.weight === 1) played.add(push.clip);
+        const row = document.querySelector('[data-testid="gameplay-push-clip"]');
+        const name = /SHAQ_PUSH_BOTH\w+/.exec(row?.textContent ?? '');
+        if (name) shown.add(name[0]);
+      }
+      return { played: [...played], shown: [...shown] };
+    });
+    expect(played).toEqual([`SHAQ_PUSH_BOTH_HANDS_${degrees}_V01`]);
+    expect(shown).toEqual(played);
+  }
+  await expect.poll(() => page.evaluate(() => window.__TEST__!.getState().defensePushes)).toBe(2);
 });

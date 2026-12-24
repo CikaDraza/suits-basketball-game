@@ -189,13 +189,12 @@ for (const legend of ['shaq', 'chuck'] as const) {
     test.setTimeout(90_000);
     await installPad(page);
     await bootGame(page);
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
+    // The opponent holds the ball: a loose one would turn this defender toward it.
+    await giveOpponentBall(page, legend);
+    await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [12, 0.95, -5]);
-      window.__TEST__!.teleport('ball', [12, 1, -6]);
-    }, legend);
+    });
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)?.legend))
       .toBe(legend);

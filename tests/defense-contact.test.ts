@@ -6,6 +6,7 @@ import { createHandContactPose } from '../src/game/entities/handContactPose';
 import { createDefensiveArmContact } from '../src/game/entities/defensiveArmContact';
 import { defensivePushPose } from '../src/game/entities/defensivePushPose';
 import {
+  chestTarget,
   contactCloseness,
   forearmTorsoGap,
   measuredForearmGap,
@@ -78,6 +79,55 @@ test('the brace target lies on the same torso surface that contact is measured a
       assert.ok(Math.abs(forearmTorsoGap({ elbow: top, wrist: top }, body) - 0.04) < 1e-9);
     }
   }
+});
+
+test('a push lands on the chest above the ribs a brace leans on, from every side', () => {
+  const { radius } = config.physics;
+  const actor = { x: 0, y: 0, z: 0, angle: 0 };
+  for (const mode of ['idle', 'post'] as const)
+    for (let i = 0; i < 8; i++) {
+      const body = {
+        x: 0,
+        z: 0.9,
+        angle: (i * Math.PI) / 4,
+        legend: 'chuck',
+        mode,
+      } satisfies TorsoBody;
+      const chest = chestTarget(body, actor, 0, { x: 0, y: 0, z: 0 });
+      assert.ok(Math.abs(chest.x) < 1e-9 && chest.z < body.z && chest.z > body.z - radius);
+      assert.ok(chest.y > torsoCenterY(body) + torsoHalfHeight(), 'above the ribs');
+      const gap = (contact: ForearmContactSample['mode'], back = 0) => {
+        const point = { ...chest, z: chest.z - back };
+        return measuredForearmGap(
+          { time: 1, actor, mode: contact, arms: [{ elbow: point, wrist: point }] },
+          1,
+          actor,
+          body,
+          contact,
+        )!;
+      };
+      for (const push of ['forearm', 'push'] as const) {
+        assert.ok(gap(push) < 1e-9);
+        assert.ok(Math.abs(gap(push, 0.1) - 0.1) < 1e-9);
+      }
+      assert.ok(gap('brace') > 0.03, 'a brace still needs the lower torso');
+      const over = { ...chest, y: torsoCenterY(body) + radius };
+      assert.ok(forearmTorsoGap({ elbow: over, wrist: over }, body, 0, 0, 0, undefined, true) > 0);
+    }
+});
+
+test('a forearm goes in under a ball held between the players, not through it', () => {
+  const from = { x: 0, z: 0 };
+  const body = { x: 0, z: 0.9, angle: Math.PI, legend: 'chuck' } satisfies TorsoBody;
+  const aim = (ball: { x: number; y: number; z: number } | null) =>
+    chestTarget(body, from, 0, { x: 0, y: 0, z: 0 }, ball).y;
+  const free = aim(null);
+  const held = { x: 0, y: free, z: 0.5 };
+  assert.ok(aim(held) < held.y - config.ball.radius, 'the sleeve clears the ball');
+  assert.ok(aim(held) >= torsoCenterY(body) - torsoHalfHeight());
+  assert.equal(aim({ ...held, z: 1.3 }), free, 'a ball behind his back is not in the way');
+  assert.equal(aim({ ...held, x: 0.6 }), free, 'nor one held out to the side');
+  assert.equal(aim({ ...held, y: free + 0.8 }), free, 'nor one over his head');
 });
 
 test('contact closeness starts at contact range and is complete when the bodies touch', () => {

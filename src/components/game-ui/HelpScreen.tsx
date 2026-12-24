@@ -14,7 +14,7 @@ const helpSections = [
   {
     title: '03 / DIRTY DEFENSE',
     description:
-      'Hold □ / R to contest. The right stick (RS on touch) controls defensive arms. Forward raises both arms. Two quick forward flicks push when contact is within reach. Hold back to brace with one forearm. Return to neutral between flicks. Q or touch L1 toggles low stance. Hold ○ / B or V to set for a charge. Double-tap the same control to flop backward. Mash Q, R or flick the stick to get up faster.',
+      'Hold □ / R to contest. The right stick (RS on touch) controls defensive arms. Hold forward next to your rival to keep pushing with one forearm. Farther away, or against a shot, forward raises both arms. Two quick forward flicks shove with both arms. Hold back to brace with one forearm. Return to neutral between flicks. Q or touch L1 toggles low stance. Hold ○ / B or V to set for a charge. Double-tap the same control to flop backward. Mash Q, R or flick the stick to get up faster.',
   },
   {
     title: '04 / KNOW WHEN TO REST',

@@ -13,15 +13,21 @@ interface ForearmSegment {
   elbow: Point3;
   wrist: Point3;
 }
+/** One forearm resting on the opponent, one pushing while the stick is held, or both shoving. */
+export type ForearmMode = 'brace' | 'forearm' | 'push';
 export interface ForearmContactSample {
   time: number;
   actor: Point3 & { angle: number };
-  mode: 'brace' | 'push';
+  mode: ForearmMode;
   arms: ForearmSegment[];
 }
 
-/** Lower-torso envelope as fractions of the capsule radius: half width, depth and height. */
-const TORSO = { side: 0.95, depth: 0.8, height: 0.36 };
+/**
+ * Torso envelope as fractions of the capsule radius: half width, depth and half height of the
+ * lower torso a brace leans on, then how far above its center the chest reaches and how much
+ * slimmer it is up there. Pushes land on the chest, measured on both rigs' jackets.
+ */
+const TORSO = { side: 0.95, depth: 0.8, height: 0.36, chest: 0.8, taper: 0.2 };
 export const torsoHalfHeight = () => config.physics.radius * TORSO.height;
 
 /** Envelope radius from the torso center along a horizontal unit direction. */
@@ -57,7 +63,52 @@ export function torsoCenterY(body: TorsoBody) {
   );
 }
 
-/** Distance from a measured forearm segment to the opponent's oriented lower torso. */
+/** Envelope scale at a height above the torso center: 1 up to the ribs, slimmer at the collar. */
+export function chestScale(above: number) {
+  const { height, chest, taper } = TORSO;
+  return 1 - taper * clamp((above / config.physics.radius - height) / (chest - height), 0, 1);
+}
+
+/** How high above the torso center a push meets the chest, as a fraction of the radius. */
+const PUSH_HEIGHT = 0.45;
+/** Half thickness of a sleeved forearm (m). */
+const SLEEVE = 0.07;
+/**
+ * The point on this body's chest that a push coming from `from` should press into. A forearm
+ * passes `ball`: held in front of the chest, it is not pushed through but gone in under.
+ */
+export function chestTarget<T extends Point3>(
+  body: TorsoBody,
+  from: Point,
+  press: number,
+  out: T,
+  ball: Point3 | null = null,
+) {
+  const x = from.x - body.x,
+    z = from.z - body.z;
+  const distance = Math.hypot(x, z) || 1;
+  let above = config.physics.radius * PUSH_HEIGHT;
+  if (ball) {
+    const bx = ball.x - body.x,
+      bz = ball.z - body.z;
+    const between = (bx * x + bz * z) / distance > 0;
+    const aside = Math.abs(bx * z - bz * x) / distance;
+    if (between && aside < config.ball.radius * 2)
+      above = clamp(
+        ball.y - config.ball.radius - SLEEVE - torsoCenterY(body),
+        -torsoHalfHeight(),
+        above,
+      );
+  }
+  const surface =
+    torsoRadius(body, { x: x / distance, z: z / distance }) * chestScale(above) - press;
+  out.x = body.x + (x / distance) * surface;
+  out.y = torsoCenterY(body) + above;
+  out.z = body.z + (z / distance) * surface;
+  return out;
+}
+
+/** Distance from a measured forearm segment to the opponent's oriented torso. */
 export function forearmTorsoGap(
   { elbow, wrist }: ForearmSegment,
   body: TorsoBody,
@@ -65,6 +116,7 @@ export function forearmTorsoGap(
   dy = 0,
   dz = 0,
   closest?: Point3,
+  withChest = false,
 ) {
   const radius = config.physics.radius;
   const torsoY = torsoCenterY(body);
@@ -82,9 +134,12 @@ export function forearmTorsoGap(
       rz = z - body.z;
     const localX = (rx * c - rz * s) / (radius * TORSO.side);
     const localZ = (rx * s + rz * c) / (radius * TORSO.depth);
-    const horizontal = Math.hypot(localX, localZ);
+    const above = y - torsoY;
+    const scale = withChest ? chestScale(above) : 1;
+    const horizontal = Math.hypot(localX, localZ) / scale;
     const sideGap = horizontal > 1 ? Math.hypot(rx, rz) * (1 - 1 / horizontal) : 0;
-    const verticalGap = Math.max(0, Math.abs(y - torsoY) - radius * TORSO.height);
+    const top = withChest ? TORSO.chest : TORSO.height;
+    const verticalGap = Math.max(0, above - radius * top, -above - radius * TORSO.height);
     const distance = Math.hypot(sideGap, verticalGap);
     if (distance >= gap) continue;
     gap = distance;
@@ -120,7 +175,11 @@ export function measuredForearmGap(
     dz = actor.z - sample.actor.z;
   // Translate a fresh measured segment with the body. A reset/teleport needs a new sample.
   if (Math.hypot(dx, dy, dz) > config.defense.hands.contactSampleTravel) return null;
-  return Math.min(...sample.arms.map((arm) => forearmTorsoGap(arm, opponent, dx, dy, dz)));
+  return Math.min(
+    ...sample.arms.map((arm) =>
+      forearmTorsoGap(arm, opponent, dx, dy, dz, undefined, mode !== 'brace'),
+    ),
+  );
 }
 
 export interface PushEvidence {
@@ -151,6 +210,7 @@ export const pushEvidence: (PushEvidence | null)[] = [null, null];
 export function defensivePushImpulse(
   from: { x: number; z: number; angle: number; mass: number },
   target: { x: number; z: number; mass: number },
+  pushSpeed = config.defense.hands.pushSpeed,
 ) {
   const dx = target.x - from.x,
     dz = target.z - from.z;
@@ -164,6 +224,6 @@ export function defensivePushImpulse(
     (dx * fx + dz * fz) / distance < settings.pushMinFacing
   )
     return null;
-  const speed = (settings.pushSpeed * from.mass) / target.mass;
+  const speed = (pushSpeed * from.mass) / target.mass;
   return { x: (dx / distance) * speed, z: (dz / distance) * speed };
 }

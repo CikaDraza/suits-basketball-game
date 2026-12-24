@@ -27,7 +27,14 @@ dok se panel skroluje:
 LS se crta u ravni kretanja, a RS onako kako ga kamera prikazuje, uključujući
 nagib. To su isti proračuni kojima igra bira komandu. Ispod piše pravac prema telu
 i prema protivniku, npr. `0.92 left, left of opponent`, a `RS flick` pokazuje
-poslednji potez i vreme od prethodnog, za podešavanje dvostrukog poteza.
+poslednji potez i vreme od prethodnog. Dva poteza napred su odgurivanje obema rukama
+ako je drugi počeo najviše 0,3 s posle prvog.
+
+## Poređenje dva snimka guranja
+
+**Shaq RS ×2** bira koji snimak igra pri odgurivanju obema rukama: 90° (podrazumevano,
+jedini u produkciji) ili 45°. Izbor važi do osvežavanja stranice i ne menja snagu ni
+domet. Koji je klip igrao piše u redu `Push clip` i u izvezenom JSON-u.
 
 ## Četiri odvojene činjenice
 
@@ -78,8 +85,12 @@ Panel se osvežava na 10 Hz i skroluje unutar postojećih granica za touch kontr
 - Charge, contest, promena ruke, jab i prelaz na dribble potvrđuju se nakon
   stvarne promene odgovarajućeg stanja. Shoot release tek nakon lansiranja šuta.
 - RS gestovi zadržavaju postojeće accepted/rejected/queued/cancelled odluke.
-  Defensive izvršenje potvrđuje aktivni završni arm IK, a crossover posmatranje
-  zahteva da je odgovarajući ball skill stvarno počeo uz ball-hand IK.
+  Defensive izvršenje potvrđuje aktivni završni arm IK ili snimljeno guranje
+  (`imported-push:<klip>`), a crossover posmatranje zahteva da je odgovarajući ball
+  skill stvarno počeo uz ball-hand IK.
+- Držanje RS napred beleži `defense_forearm`. Kada se držane podignute ruke pretvore u
+  guranje, to je nova komanda sa `held: true`, a ne novi potez palicom. Svaki dodir koji
+  je pomerio protivnika je događaj `contact.forearm`, a za obe ruke `contact.push`.
 - Inbound zahtevi iz keyboard/touch bridge-a, gamepada i UI-a prolaze kroz
   isti audit: queued zahtev dobija accepted/executed tek pri stvarnom launch-u
   ili positioning promeni; neuspeh dobija razlog, zamenjeni zahtev cancelled.

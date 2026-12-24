@@ -36,6 +36,7 @@ export function MotionAuditPanel({
   const locomotion = view.animation?.locomotion;
   const walk = locomotion?.importedWalk;
   const defense = locomotion?.importedDefense;
+  const push = locomotion?.importedPush;
   const { input } = view;
   const pad = view.gamepad as {
     axes: number[];
@@ -236,6 +237,12 @@ export function MotionAuditPanel({
             <dd data-testid="gameplay-defense-clip">
               {defense && defense.applied > 0
                 ? `${defense.clip} · ${defense.phase} · ${(defense.weight * 100).toFixed(0)}% · ${defense.time.toFixed(2)} / ${defense.duration.toFixed(2)} s · ${defense.applied} bones (${defense.appliedLower} lower)`
+                : 'inactive'}
+            </dd>
+            <dt>Push clip</dt>
+            <dd data-testid="gameplay-push-clip">
+              {push && push.weight > 0
+                ? `${push.clip} · ${push.phase} · ${(push.weight * 100).toFixed(0)}% · ${push.time.toFixed(2)} / ${push.duration.toFixed(2)} s`
                 : 'inactive'}
             </dd>
             <dt>Measured body speed</dt>
