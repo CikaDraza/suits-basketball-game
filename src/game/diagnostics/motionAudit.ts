@@ -19,14 +19,38 @@ import {
 import { motionRecorder as recorder } from './recorder';
 import { gameplayCommands, matchesGameplayPose } from './gameplayCommands';
 import { pushEvidence } from '../simulation/defensivePush';
+import { defensiveStanceYaw } from '../entities/defensiveFacing';
+import {
+  describeStick,
+  opponentSide,
+  readMoveStick,
+  readSkillStick,
+  type StickReading,
+} from './stickDirections';
+import type { SkillVector } from '../input/skillGesture';
 
 type Bodies = { players: (RapierRigidBody | null)[]; ball: RapierRigidBody | null };
 type Decision = { commandId: number; action: string; stage: string; reason?: string };
+type ResolvedInput = {
+  x: number;
+  z: number;
+  q: boolean;
+  r: boolean;
+  hand?: number;
+  inbound?: boolean;
+  sprint?: boolean;
+  jump?: boolean;
+  chargeStance?: boolean;
+};
+type Sticks = { left: StickReading | null; right: StickReading | null };
+/** The last RS gesture the game recognized, with the time since the one before it. */
+type Flick = { action: string; at: number; interval: number | null; vector: SkillVector };
 const executedCommands = new Set<number>();
 const lastDecision: (Decision | null)[] = [null, null];
 const commandIds = new WeakMap<object, number>();
 let tick = 0;
 let runtime: DuelState | null = null;
+let playerBodies: Bodies['players'] = [];
 let lastRuntimeSample = -1;
 const lastPoseSample = [-1, -1];
 const poseKeys = ['', ''];
@@ -35,12 +59,21 @@ const inputKeys = ['', ''];
 const physicalKeys = ['', ''];
 const warningKeys = ['', ''];
 const latestInputIds = [0, 0];
+const stickKeys = [
+  { left: '', right: '' },
+  { left: '', right: '' },
+];
 const handCommands: (Decision | null)[] = [null, null];
 const movementCommands: ({ id: number; x: number; z: number } | null)[] = [null, null];
 const inboundCommands = new Map<number, { id: number; slot: number }>();
 let lastContactKey = '';
 const live = {
-  inputs: [null, null] as (unknown | null)[],
+  inputs: [null, null] as ((ResolvedInput & { source: string }) | null)[],
+  sticks: [
+    { left: null, right: null },
+    { left: null, right: null },
+  ] as Sticks[],
+  flicks: [null, null] as (Flick | null)[],
   gamepads: [null, null] as (unknown | null)[],
   animation: [null, null] as (AnimationObservation | null)[],
   physics: null as unknown,
@@ -54,10 +87,47 @@ export interface AnimationObservation {
   layers: Record<string, string>;
   locomotion: LocomotionSnapshot | null;
 }
+/** Physical state behind a command: both sticks and every held button, in plain words. */
+export function heldButtons(input: ResolvedInput | null) {
+  if (!input) return [];
+  const buttons: [unknown, string][] = [
+    [input.q, 'STANCE'],
+    [input.r, 'PRIMARY'],
+    [input.sprint, 'SPRINT'],
+    [input.jump, 'JUMP'],
+    [input.chargeStance, 'CHARGE'],
+    [input.inbound, 'INBOUND'],
+  ];
+  return buttons.filter(([held]) => held).map(([, name]) => name);
+}
+function observeStick(slot: number, stick: keyof Sticks, reading: StickReading) {
+  live.sticks[slot][stick] = reading;
+  // One event per direction change; the 10 Hz samples would miss a short flick.
+  const key = reading.active ? `${reading.sector}|${opponentSide(reading)}` : '';
+  if (key === stickKeys[slot][stick]) return;
+  stickKeys[slot][stick] = key;
+  recorder.event(
+    'input.stick',
+    { stick: stick === 'left' ? 'LS' : 'RS', direction: describeStick(reading), ...reading },
+    { slot },
+  );
+}
+const opponentYaw = (slot: number) =>
+  runtime && playerBodies[1 - slot]
+    ? defensiveStanceYaw(runtime.players[slot], runtime.players[1 - slot])
+    : null;
 function request(slot: number, action: string, data: unknown = {}) {
   const id = recorder.event(
     'command.requested',
-    { inputId: latestInputIds[slot], ...(data as object) },
+    {
+      inputId: latestInputIds[slot],
+      control: {
+        LS: describeStick(live.sticks[slot].left),
+        RS: describeStick(live.sticks[slot].right),
+        buttons: heldButtons(live.inputs[slot]),
+      },
+      ...(data as object),
+    },
     { slot, action },
   );
   lastDecision[slot] = { commandId: id, action, stage: 'requested' };
@@ -161,6 +231,7 @@ export const motionAudit = {
   },
   begin(state: DuelState, session: GameSession, profile: ControlProfile, bodies: Bodies) {
     runtime = state;
+    playerBodies = bodies.players;
     executedCommands.clear();
     tick = 0;
     lastRuntimeSample = -1;
@@ -175,6 +246,12 @@ export const motionAudit = {
     movementCommands.fill(null);
     inboundCommands.clear();
     live.inputs.fill(null);
+    live.sticks = [
+      { left: null, right: null },
+      { left: null, right: null },
+    ];
+    live.flicks.fill(null);
+    stickKeys.forEach((keys) => (keys.left = keys.right = ''));
     live.gamepads.fill(null);
     live.animation.fill(null);
     live.physics = null;
@@ -256,12 +333,22 @@ export const motionAudit = {
       this.input('gamepad', data, slot);
     }
   },
-  resolvedInput(
-    slot: number,
-    input: { x: number; z: number; q: boolean; r: boolean; hand?: number; inbound?: boolean },
-    source: string,
-  ) {
+  /** Every RS sample gameplay classifies, before the gesture it may start. */
+  rightStick(slot: number, vector: SkillVector, camera: { yaw: number; verticalScale: number }) {
+    if (runtime)
+      observeStick(
+        slot,
+        'right',
+        readSkillStick(vector, runtime.players[slot].angle, opponentYaw(slot), camera),
+      );
+  },
+  resolvedInput(slot: number, input: ResolvedInput, source: string) {
     live.inputs[slot] = { source, ...input };
+    observeStick(
+      slot,
+      'left',
+      readMoveStick(input, runtime!.players[slot].angle, opponentYaw(slot)),
+    );
     const key = JSON.stringify([
       input.x.toFixed(2),
       input.z.toFixed(2),
@@ -269,6 +356,9 @@ export const motionAudit = {
       input.r,
       input.hand,
       input.inbound,
+      input.sprint,
+      input.jump,
+      input.chargeStance,
     ]);
     if (key !== inputKeys[slot]) {
       inputKeys[slot] = key;
@@ -310,7 +400,12 @@ export const motionAudit = {
         : `crossover_${event.gesture.kind}`);
     let id = commandIds.get(event.gesture);
     if (event.stage === 'requested' || !id) {
-      id = request(slot, action, { gesture: event.gesture });
+      const at = runtime?.time ?? 0;
+      const since = at - (live.flicks[slot]?.at ?? -Infinity);
+      const interval = since <= 1 ? since : null;
+      const { x, z } = live.sticks[slot].right ?? { x: 0, z: 0 };
+      live.flicks[slot] = { action, at, interval, vector: { x, z } };
+      id = request(slot, action, { gesture: event.gesture, sinceLastFlick: interval });
       commandIds.set(event.gesture, id);
     }
     if (event.stage !== 'requested') decision(slot, id, action, event.stage, event.reason);
@@ -418,6 +513,15 @@ export const motionAudit = {
       observation.locomotion?.importedDefense?.phase,
     ]);
     live.animation[slot] = observation;
+    // Close finished commands first, so the pose that replaced them is never credited to them.
+    if (runtime)
+      for (const shown of gameplayCommands.shown(slot))
+        if (!matchesGameplayPose(shown, observation, runtime))
+          recorder.event(
+            'animation.ended',
+            { mode: observation.mode, defense: observation.defense, layers: observation.layers },
+            { slot, commandId: shown.id, action: shown.action },
+          );
     if (key !== poseKeys[slot]) {
       const previous = poseKeys[slot];
       poseKeys[slot] = key;
@@ -496,11 +600,16 @@ export const motionAudit = {
       slot,
     );
   },
+  /** Both sticks as gameplay reads them now, and the last RS flick. */
+  sticks(slot: number) {
+    return { ...live.sticks[slot], flick: live.flicks[slot], time: runtime?.time ?? 0 };
+  },
   view(slot: number) {
     return {
       ...live,
       decision: lastDecision[slot],
       input: live.inputs[slot],
+      sticks: this.sticks(slot),
       gamepad: live.gamepads[slot],
       animation: live.animation[slot],
       warnings: live.warnings[slot],

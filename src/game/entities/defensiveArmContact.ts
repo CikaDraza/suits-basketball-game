@@ -6,7 +6,14 @@ import { createDefensiveArmIK, type DefensiveArmLimits } from './defensiveArmIK'
 import { palmFrame } from './palmSockets';
 import { contactArm } from './locomotion';
 import { defensivePushPose } from './defensivePushPose';
-import { forearmTorsoGap, torsoCenterY, type TorsoBody } from '../simulation/defensivePush';
+import {
+  contactCloseness,
+  forearmTorsoGap,
+  torsoCenterY,
+  torsoHalfHeight,
+  torsoRadius,
+  type TorsoBody,
+} from '../simulation/defensivePush';
 import { clamp } from '../utils/math';
 
 const LIMITS: Record<'extension' | 'guard' | 'contact', DefensiveArmLimits> = {
@@ -14,6 +21,40 @@ const LIMITS: Record<'extension' | 'guard' | 'contact', DefensiveArmLimits> = {
   guard: { minFlex: 20, maxFlex: 145, maxTwist: 80, maxWrist: 45 },
   contact: { minFlex: 12, maxFlex: 145, maxTwist: 80, maxWrist: 60 },
 };
+
+// Forearm bar: how far the wrist crosses the chest and how much higher the elbow sits (in
+// forearm lengths), how deep the bone sits in the torso envelope so the sleeve meets the
+// jacket (m), and how much the hand still points at the opponent (0 = flat along the body).
+const BAR = { across: 0.62, slope: 0.12, depth: 0.025, hand: 0.4 };
+
+/** Elbow flex (degrees) that puts the wrist at this distance from the shoulder. */
+function flexAt(
+  { upperLength: a, foreLength: b }: { upperLength: number; foreLength: number },
+  distance: number,
+  min: number,
+  max: number,
+) {
+  const cos = clamp((distance ** 2 - a ** 2 - b ** 2) / (2 * a * b), -1, 1);
+  return clamp((Math.acos(cos) * 180) / Math.PI, min, max);
+}
+
+/** Pole that holds the elbow outside and level with the wrist (`lift` above it). */
+function levelElbow(
+  wrist: Vector3,
+  reach: number,
+  { upperLength: a, foreLength: b }: { upperLength: number; foreLength: number },
+  sign: number,
+  lift: number,
+  pole: Vector3,
+) {
+  const { x, y, z } = wrist; // unit direction from the shoulder
+  const flat = Math.hypot(x, z);
+  const along = (a ** 2 - b ** 2 + reach ** 2) / (2 * reach);
+  const off = Math.sqrt(Math.max(a ** 2 - along ** 2, 1e-6));
+  const down = clamp(((along - reach) * y - lift) / (off * flat), -1, 1);
+  const out = sign * Math.sqrt(1 - down ** 2);
+  return pole.set((z * out + x * y * down) / flat, -flat * down, (z * y * down - x * out) / flat);
+}
 
 /** Measured wrist-first targets, independent from basketball contact constraints. */
 export function createDefensiveArmContact(
@@ -203,89 +244,70 @@ export function createDefensiveArmContact(
               .addScaledVector(left, sign * 0.025);
             target.y = floor.y + config.player[legend].height * 0.55 + sign * 0.025;
             target.sub(shoulder);
-            const distance = target.length();
             direction.set(target.dot(left), target.y, target.dot(forward)).normalize();
-            flex =
-              (Math.acos(
-                clamp(
-                  (distance ** 2 - solver.upperLength ** 2 - solver.foreLength ** 2) /
-                    (2 * solver.upperLength * solver.foreLength),
-                  -1,
-                  1,
-                ),
-              ) *
-                180) /
-              Math.PI;
+            flex = flexAt(solver, target.length(), 0, 180);
             elevation = 0;
             normal.set(0, 0, 1);
             fingers.set(-sign * 0.55, -1, 0);
             pole.set(sign * 0.85, -0.6, 0.45);
           } else if (contact) {
+            const { upperLength: upperArm, foreLength: fore } = solver;
+            const bar = mode === 'brace';
             solver.arm.upper.getWorldPosition(shoulder);
             if (opponent) {
-              // Each arm reaches the surface on its own side of the torso.
-              toward.set(shoulder.x - opponent.x, 0, shoulder.z - opponent.z).normalize();
-              const yaw = opponent.angle ?? 0;
-              const side = toward.x * Math.cos(yaw) - toward.z * Math.sin(yaw);
-              const depth = toward.x * Math.sin(yaw) + toward.z * Math.cos(yaw);
-              const radius = config.physics.radius / (Math.hypot(side / 0.95, depth / 0.8) || 1);
+              // Each arm reaches the surface on its own side of the torso; a brace crosses
+              // the chest, at the height its forearm prefers within the torso.
+              toward
+                .copy(shoulder)
+                .addScaledVector(left, bar ? -sign * fore * BAR.across : 0)
+                .sub(target.set(opponent.x, 0, opponent.z))
+                .setY(0)
+                .normalize();
+              const torsoY = torsoCenterY(opponent),
+                half = torsoHalfHeight();
               contactPoint
-                .set(opponent.x, torsoCenterY(opponent), opponent.z)
-                .addScaledVector(toward, radius);
+                .set(
+                  opponent.x,
+                  bar ? clamp(shoulder.y - upperArm * 0.95, torsoY - half, torsoY + half) : torsoY,
+                  opponent.z,
+                )
+                .addScaledVector(toward, torsoRadius(opponent, toward) - (bar ? BAR.depth : 0));
               if (selected) debug.target.copy(contactPoint);
             }
+            const offset = target.copy(contactPoint).sub(shoulder);
             const extension = mode === 'push' ? push.extension : 0;
-            // Start from an approximately vertical upper arm and horizontal forearm.
-            // Aim at the measured lower torso, with bounded reach and elbow flexion.
-            const sideLimit = solver.foreLength * (mode === 'push' ? 0.65 : 0.35);
-            const side = clamp(
-              (contactPoint.x - shoulder.x) * left.x + (contactPoint.z - shoulder.z) * left.z,
-              -sideLimit,
-              sideLimit,
-            );
-            const nearBody =
-              mode === 'brace' &&
-              opponent &&
-              debug.opponentDistance <=
-                2 * config.physics.radius + config.defense.hands.bodyContactSkin;
-            const ahead = clamp(
-              (contactPoint.x - shoulder.x) * forward.x +
-                (contactPoint.z - shoulder.z) * forward.z +
-                solver.foreLength * 0.25,
-              solver.foreLength * 0.85,
-              solver.foreLength * (nearBody ? 1.13 : 1),
-            );
-            const down = clamp(
-              contactPoint.y - shoulder.y,
-              -solver.upperLength * 1.1,
-              -solver.upperLength * 0.8,
-            );
-            direction
-              .set(side, down, ahead + extension * config.defense.hands.pushReach)
-              .normalize();
-            const distance = Math.hypot(
-              side,
-              down,
-              ahead + extension * config.defense.hands.pushReach,
-            );
-            flex = clamp(
-              (Math.acos(
-                clamp(
-                  (distance ** 2 - solver.upperLength ** 2 - solver.foreLength ** 2) /
-                    (2 * solver.upperLength * solver.foreLength),
-                  -1,
-                  1,
-                ),
-              ) *
-                180) /
-                Math.PI,
-              45,
-              105,
-            );
+            if (bar) {
+              // Carry the forearm level across the chest and reach for the torso only as the
+              // bodies close in. The hand lies along the opponent: an arm pointed straight
+              // ahead pokes with its fingers and never brings the forearm to the body.
+              direction.set(-sign * fore * BAR.across, -upperArm * 0.95, fore * 0.8);
+              const reach = contactCloseness(debug.opponentDistance) ** 3;
+              offset.set(
+                sign * clamp(sign * offset.dot(left), -fore * 0.85, -fore * 0.35),
+                clamp(offset.y, -upperArm * 1.35, -upperArm * 0.6),
+                clamp(offset.dot(forward), fore * 0.6, fore * 1.6),
+              );
+              direction.lerp(offset, reach);
+              normal.set(-sign * BAR.hand, 0, -1);
+              fingers.set(-sign, 0, BAR.hand);
+            } else {
+              // Start from an approximately vertical upper arm and horizontal forearm.
+              // Aim at the measured lower torso, with bounded reach and elbow flexion.
+              direction.set(
+                clamp(offset.dot(left), -fore * 0.65, fore * 0.65),
+                clamp(offset.y, -upperArm * 1.1, -upperArm * 0.8),
+                clamp(offset.dot(forward) + fore * 0.25, fore * 0.85, fore) +
+                  extension * config.defense.hands.pushReach,
+              );
+              normal.set(-sign, 0, 0);
+              fingers.set(0, 0, 1);
+              pole.set(sign * 0.35, -1, -0.15);
+            }
+            flex = flexAt(solver, direction.length(), 45, 105);
+            direction.normalize();
+            if (bar)
+              levelElbow(direction, solver.reach(flex), solver, sign, fore * BAR.slope, pole);
             elevation = 0.02 + extension * 0.05;
-            normal.set(-sign, 0, 0);
-            fingers.set(0, 0, 1);
-            pole.set(sign * 0.35, -1, -0.15);
           } else {
             // Hang the arms just outside the hips, with the palms facing the defended player.
             flex = 16;

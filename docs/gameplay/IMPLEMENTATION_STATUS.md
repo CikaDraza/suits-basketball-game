@@ -92,6 +92,12 @@ pogotka sa korakom oporavka. Snimci i merenja su u
 `playtest/s04-contact-verified/`. Osećaj otpora i vizuelno prihvatanje ostaju
 za korisničku probu.
 
+Dopuna S04 od 2026-12-24: Brace je podlaktica položena preko trupa i dodiruje
+protivnika sa svih osam strana, za oba lika. Pre toga Shaq nije dosezao uspravnog
+protivnika. Prelaz iz snimljenog stava u kretanje više ne vuče stopalo, a bočni start
+počinje bližom nogom. [Gameplay Debug](../gameplay-debug.md) prikazuje pravce LS i RS i
+snima kontrolu, radnju i animaciju. Vizuelno prihvatanje ostaje za korisničku probu.
+
 ## Pregled pre početka S01
 
 1. Pregledati [audit](FOUNDATION_AUDIT.md) i [baseline](REGRESSION_BASELINE.md).

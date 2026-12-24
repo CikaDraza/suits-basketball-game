@@ -436,7 +436,9 @@
       "bodyContactSkin": 0.04,
       "braceTorsoHeight": 0.86,
       "braceLean": 0.5,
-      "braceContactLean": 0.15
+      "braceContactLean": 0.15,
+      "bracePress": 0.09,
+      "braceSink": 0.08
     },
     "guardRange": 3.2,
     "denyBallBias": 0.6,

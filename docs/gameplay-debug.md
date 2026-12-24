@@ -5,6 +5,30 @@ igri, u Duel i Training režimu, preko sklopljenog dugmeta desno. Parametar
 `?gameplayDebug` odmah otvara panel; raniji `?rightStickDebug` i test flag
 `rightStick` ostaju kompatibilni. Novi test flag je `gameplay`.
 
+```bash
+npm run debug            # igra sa otvorenim panelom
+npm run debug -- --host  # isto, dostupno i telefonu na istoj mreži
+```
+
+Panel postoji samo u development igri. Vercel i `npm run preview` ga nemaju.
+
+## Pravci LS i RS
+
+Dva brojčanika stoje iznad panela, a na telefonu pored njega, i ostaju vidljiva
+dok se panel skroluje:
+
+- **narandžasta strelica** — palica posle deadzone-a; bledo se još 1 s vidi
+  poslednji prepoznat RS potez;
+- **zelena zona** — 90° oko pravca tela koje igra računa kao „napred”; ostale
+  četvrtine su levo, desno i nazad;
+- **plava tačka** — pravac ka protivniku;
+- **isprekidani krug** — prag od kog igra reaguje (LS 0,15, RS 0,65).
+
+LS se crta u ravni kretanja, a RS onako kako ga kamera prikazuje, uključujući
+nagib. To su isti proračuni kojima igra bira komandu. Ispod piše pravac prema telu
+i prema protivniku, npr. `0.92 left, left of opponent`, a `RS flick` pokazuje
+poslednji potez i vreme od prethodnog, za podešavanje dvostrukog poteza.
+
 ## Četiri odvojene činjenice
 
 - **Requested:** komanda i njen ID, igrač, revision i vreme zahteva.
@@ -36,6 +60,8 @@ brzina, podrška stopala, stanje/vlasnik lopte, dribble skill i postojeće IK pr
 
 **COMMAND HISTORY** drži poslednje 32 komande po igraču, sa filterima za
 odbijene/otkazane, komande bez potvrđenog izvršenja, kretanje, stav i inbound.
+Drugi red svake komande povezuje kontrolu sa animacijom, npr.
+`RS 1.00 back, away from opponent → 0.62 s · arms defensive-arm-ik · legs procedural-gait`.
 Red se otvara za četiri faze i detaljne podatke. Pri resetu/promeni sesije istorija
 panela počinje novu revision; snimljeni JSON i dalje čuva prethodne epohe.
 P1/P2 imaju odvojene prikaze; Free Movement prikazuje samo aktivnog P1.
@@ -61,6 +87,20 @@ Panel se osvežava na 10 Hz i skroluje unutar postojećih granica za touch kontr
   događaji na postojećem timeline-u, sa svojim izvorom i revision granicama.
 
 ## Snimanje i ograničenja
+
+JSON na početku ima `actions`, jedan red po komandi:
+
+| Polje        | Sadržaj                                                                     |
+| ------------ | --------------------------------------------------------------------------- |
+| `control`    | LS i RS pravac i držana dugmad u trenutku zahteva                           |
+| `action`     | komanda koju je igra prepoznala                                             |
+| `result`     | accepted, rejected, queued, deferred ili cancelled, uz `reason`             |
+| `executedAt` | vreme potvrđenog efekta u igri                                              |
+| `animation`  | od kada do kada je poza bila vidljiva i ko je redom vodio noge, trup i ruke |
+
+Svaka promena pravca palice je zaseban `input.stick` događaj, pa se vidi i kratak
+potez između dva uzorka. Pritisak koji igra ne prihvati beleži se kao rejected sa
+razlogom, npr. `loose-ball` za stav dok je lopta slobodna, ili `staggering`.
 
 RECORD, STOP, EXPORT JSON i RECENT 30s JSON ostaju lokalni. Snimanje i rolling
 buffer rade i kada je panel zatvoren. Postojeći schema v1, ograničenja

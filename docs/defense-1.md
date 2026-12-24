@@ -34,6 +34,13 @@ Root causes:
   downward-pointing fingers and palms facing forward. RS controls the active gesture
   and returns the arms to the ready pose on release, including during lateral movement.
 
+When LS, RS or an exit interrupts the clip's legs, the gait continues from where the
+shoes stand (`takeOverFeet`) instead of its own stale targets. While the clip fades it may
+still bend the legs, but each shoe is re-solved onto the court point or step arc of the gait.
+A sideways start leads at once with the foot on that side. Before this change Shaq's planted
+shoe slid 9–16 cm during the 0.3 s fade (0.41–0.71 m/s); it now stays under 0.001 m/s and
+the first step starts after 0.02 s instead of 0.15 s.
+
 Entry/exit captures the actual last rendered bones before FK/IK resets. Q exit clears
 the accepted hand input and requires neutral before a new gesture. Existing hand/ball
 IK retains priority. No mixer or animation state machine was added.
@@ -82,6 +89,17 @@ the opponent's actual position, yaw, capsule support height and legend proportio
 The solver aims a near-90-degree elbow and approximately horizontal forearm at that
 target, with bounded anatomical reach. An unreachable target remains a miss. Free
 Movement uses a local virtual target and cannot establish physical contact.
+
+Brace is a forearm bar: the forearm lies level across the opponent's torso with the elbow
+outside, because an arm pointed straight ahead meets the body with its fingers and leaves
+the forearm short. The arm keeps its ready pose until contact range and reaches for the
+torso as the bodies close in (`contactCloseness`). Shaq is taller and his arms are short
+next to his shoulders, so the hips also move over the toes (`defense.hands.bracePress`,
+0.09 m) and sink with a low opponent (`braceSink`, 0.08 m, half for an upright one). A Push
+from the brace keeps that weight; a Push from neutral is unchanged. Eight sides around the
+opponent, at two distances, against an upright and a post opponent, all measure contact for
+both legends (64 of 64, largest gap 0.007 m). Earlier Shaq had 0 of 16 against an upright
+opponent and Chuck 4 of 16. The contact tolerance did not change.
 
 The defensive pose controller can gradually change its elbow bend side and unwind
 forearm twist between actions. This lets the wrists return to the low ready angle

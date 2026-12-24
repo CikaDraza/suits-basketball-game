@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import type { CharacterPoseSnapshot } from '../../src/game/harness/characterPose';
 import { config } from '../../src/game/data/gameConfig';
 import { createMovementTransform } from '../../src/game/simulation/coordinates';
@@ -56,13 +56,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await bootGame(page);
     await expect(page.locator('.rotate-device')).not.toBeVisible();
     await page.bringToFront();
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
-      window.__TEST__!.teleport('opponent', [6, 0.95, 1.1]);
-      window.__TEST__!.teleport('player', [6, 0.95, 0]);
-      window.__TEST__!.teleport('ball', [11, 1, -5]);
-    }, legend);
+    await giveOpponentBall(page, legend);
     await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 1.1]);

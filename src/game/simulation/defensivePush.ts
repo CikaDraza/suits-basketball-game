@@ -1,4 +1,5 @@
 import { config } from '../data/gameConfig';
+import { clamp } from '../utils/math';
 
 type Point = { x: number; z: number };
 type Point3 = Point & { y: number };
@@ -17,6 +18,31 @@ export interface ForearmContactSample {
   actor: Point3 & { angle: number };
   mode: 'brace' | 'push';
   arms: ForearmSegment[];
+}
+
+/** Lower-torso envelope as fractions of the capsule radius: half width, depth and height. */
+const TORSO = { side: 0.95, depth: 0.8, height: 0.36 };
+export const torsoHalfHeight = () => config.physics.radius * TORSO.height;
+
+/** Envelope radius from the torso center along a horizontal unit direction. */
+export function torsoRadius(body: TorsoBody, { x, z }: Point) {
+  const c = Math.cos(body.angle ?? 0),
+    s = Math.sin(body.angle ?? 0);
+  return (
+    config.physics.radius /
+    (Math.hypot((x * c - z * s) / TORSO.side, (x * s + z * c) / TORSO.depth) || 1)
+  );
+}
+
+/** 0 where contact range begins, 1 once the bodies touch: arm, lean and hips share it. */
+export function contactCloseness(distance: number) {
+  const { radius, contactPadding } = config.physics;
+  return clamp(
+    (2 * radius + contactPadding - distance) /
+      (contactPadding - config.defense.hands.bodyContactSkin),
+    0,
+    1,
+  );
 }
 
 /** Torso center above the actual capsule support plane. */
@@ -54,11 +80,11 @@ export function forearmTorsoGap(
     const z = elbow.z + (wrist.z - elbow.z) * f + dz;
     const rx = x - body.x,
       rz = z - body.z;
-    const localX = (rx * c - rz * s) / (radius * 0.95);
-    const localZ = (rx * s + rz * c) / (radius * 0.8);
+    const localX = (rx * c - rz * s) / (radius * TORSO.side);
+    const localZ = (rx * s + rz * c) / (radius * TORSO.depth);
     const horizontal = Math.hypot(localX, localZ);
     const sideGap = horizontal > 1 ? Math.hypot(rx, rz) * (1 - 1 / horizontal) : 0;
-    const verticalGap = Math.max(0, Math.abs(y - torsoY) - radius * 0.36);
+    const verticalGap = Math.max(0, Math.abs(y - torsoY) - radius * TORSO.height);
     const distance = Math.hypot(sideGap, verticalGap);
     if (distance >= gap) continue;
     gap = distance;

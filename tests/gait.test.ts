@@ -6,6 +6,7 @@ import {
   classifyLocomotion,
   createGaitState,
   stepGait,
+  takeOverFeet,
   type GaitState,
   type GaitTuning,
 } from '../src/game/entities/gait';
@@ -57,6 +58,78 @@ test('planted feet follow capsule settling vertically without horizontal sliding
     assert.equal(foot.swinging, false);
   });
   assert.equal(gait.steps, 0);
+});
+
+test('a stance clip hands the feet over where the shoes stand and the near foot leads sideways', () => {
+  const neutral: [Vector3, Vector3] = [
+    new Vector3(HALF_HIP, ANKLE, 0),
+    new Vector3(-HALF_HIP, ANKLE, 0),
+  ];
+  // the authored stance stands wider and staggered compared with the gait's own anchors
+  const shoes = [new Vector3(0.21, ANKLE, 0.03), new Vector3(-0.19, ANKLE, -0.02)];
+  const rest = { travelX: 0, travelZ: 0, velocityX: 0, velocityZ: 0, bodyX: 0, bodyZ: 0 };
+  for (const [direction, lead] of [
+    [1, 0],
+    [-1, 1],
+  ] as const) {
+    const gait = createGaitState();
+    const step = { stride: 0.4, lift: 0.1 };
+    stepGait(gait, { dt: 1 / 60, ...rest, angle: 0, neutral, step, reset: true }, tuning);
+    takeOverFeet(gait, shoes, lead, tuning);
+    assert.deepEqual(
+      gait.feet.map((f) => f.swinging),
+      [lead === 0, lead === 1],
+    );
+    let bodyX = 0;
+    let previous = gait.feet.map((f) => f.target.clone());
+    previous.forEach((point, i) => assert.ok(point.distanceTo(shoes[i]) < 1e-9));
+    for (let frame = 1; frame <= 30; frame++) {
+      const speed = Math.min(0.9, frame * 0.1);
+      const travelX = (direction * speed) / 60;
+      bodyX += travelX;
+      const wasPlanted = gait.feet.map((f) => !f.swinging);
+      stepGait(
+        gait,
+        {
+          dt: 1 / 60,
+          travelX,
+          travelZ: 0,
+          velocityX: direction * speed,
+          velocityZ: 0,
+          angle: 0,
+          neutral: [
+            new Vector3(bodyX + HALF_HIP, ANKLE, 0),
+            new Vector3(bodyX - HALF_HIP, ANKLE, 0),
+          ],
+          step,
+          reset: false,
+          bodyX,
+          bodyZ: 0,
+        },
+        tuning,
+      );
+      gait.feet.forEach((f, i) => {
+        if (wasPlanted[i] && !f.swinging)
+          assert.ok(f.target.distanceTo(previous[i]) < 1e-9, `foot ${i} slid at frame ${frame}`);
+      });
+      assert.ok(
+        gait.feet.some((f) => !f.swinging),
+        'one foot always carries the body',
+      );
+      previous = gait.feet.map((f) => f.target.clone());
+    }
+    assert.ok(gait.steps >= 2, 'the trailing foot follows');
+  }
+
+  // Without a sideways command nothing is lifted: the shoes simply stay where they are.
+  const still = createGaitState();
+  const step = { stride: 0.4, lift: 0.1 };
+  stepGait(still, { dt: 1 / 60, ...rest, angle: 0, neutral, step, reset: true }, tuning);
+  takeOverFeet(still, shoes, null, tuning);
+  still.feet.forEach((f, i) => {
+    assert.equal(f.swinging, false);
+    assert.ok(f.target.distanceTo(shoes[i]) < 1e-9);
+  });
 });
 
 interface Run {

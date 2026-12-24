@@ -257,6 +257,8 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       crossingKind: duel.ballControl.owner === slot ? duel.ballControl.skill?.kind : null,
     };
     const sampleStick = (direction: SkillVector) => {
+      if (import.meta.env?.DEV && (!freeMovement() || slot === 0))
+        motionAudit.rightStick(slot, direction, { yaw: cameraAngle, verticalScale });
       player.defenseHands = defensiveInputs[slot].sample({
         ...sample,
         enabled: defenseEnabled,
@@ -1240,16 +1242,24 @@ export function tickDuel(delta: number) {
     const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
     const wasStanceContesting = p.stanceContest;
     p.stanceContest = false;
-    if (import.meta.env?.DEV && disabled) {
-      for (const [pressed, action] of [
-        [qDown, 'stance'],
-        [rDown, 'primary'],
-        [inboundDown, 'inbound'],
-        [!!input.hand, 'hand_change'],
+    if (import.meta.env?.DEV) {
+      // A press that gameplay ignores still belongs in the recording, with its reason.
+      const blocked = disabled
+        ? `mode-${p.mode}`
+        : staggering
+          ? 'staggering'
+          : p.chargeStance
+            ? 'charge-stance'
+            : null;
+      for (const [pressed, action, reason] of [
+        [qDown, 'stance', blocked ?? (looseInPlay ? 'loose-ball' : null)],
+        [rDown, 'primary', blocked],
+        [inboundDown, 'inbound', blocked],
+        [!!input.hand, 'hand_change', blocked],
       ] as const) {
-        if (!pressed) continue;
+        if (!pressed || !reason) continue;
         const id = motionAudit.request(i, action);
-        motionAudit.decision(i, id, action, 'rejected', `mode-${p.mode}`);
+        motionAudit.decision(i, id, action, 'rejected', reason);
       }
     }
     if (!disabled && !p.chargeStance && !staggering) {

@@ -6,8 +6,12 @@ import { createHandContactPose } from '../src/game/entities/handContactPose';
 import { createDefensiveArmContact } from '../src/game/entities/defensiveArmContact';
 import { defensivePushPose } from '../src/game/entities/defensivePushPose';
 import {
+  contactCloseness,
+  forearmTorsoGap,
   measuredForearmGap,
   torsoCenterY,
+  torsoHalfHeight,
+  torsoRadius,
   defensivePushImpulse,
   type TorsoBody,
   type ForearmContactSample,
@@ -55,6 +59,34 @@ test('forearm contact follows a current, rotated torso rather than a stale pair 
   assert.equal(measuredForearmGap(sample, 1.1, { ...actor, angle: 1 }, opponent, 'push'), null);
   assert.equal(measuredForearmGap(sample, 1.25, actor, opponent, 'push'), null);
   assert.equal(measuredForearmGap(sample, 1.1, actor, opponent, 'brace'), null);
+});
+
+test('the brace target lies on the same torso surface that contact is measured against', () => {
+  for (const angle of [0, 0.6, Math.PI / 2, 2.5]) {
+    const body = { x: 2, z: -1, angle, legend: 'chuck', mode: 'post' } satisfies TorsoBody;
+    for (let i = 0; i < 8; i++) {
+      const out = { x: Math.sin((i * Math.PI) / 4), z: Math.cos((i * Math.PI) / 4) };
+      const point = (extra: number) => {
+        const r = torsoRadius(body, out) + extra;
+        return { x: body.x + out.x * r, y: torsoCenterY(body), z: body.z + out.z * r };
+      };
+      const gap = (extra: number) =>
+        forearmTorsoGap({ elbow: point(extra), wrist: point(extra) }, body);
+      assert.ok(gap(0) < 1e-9);
+      assert.ok(Math.abs(gap(0.1) - 0.1) < 1e-9);
+      const top = { ...point(-0.05), y: torsoCenterY(body) + torsoHalfHeight() + 0.04 };
+      assert.ok(Math.abs(forearmTorsoGap({ elbow: top, wrist: top }, body) - 0.04) < 1e-9);
+    }
+  }
+});
+
+test('contact closeness starts at contact range and is complete when the bodies touch', () => {
+  const { radius, contactPadding } = config.physics;
+  assert.equal(contactCloseness(Infinity), 0);
+  assert.equal(contactCloseness(2 * radius + contactPadding), 0);
+  assert.equal(contactCloseness(2 * radius), 1);
+  const middle = contactCloseness(2 * radius + contactPadding / 2);
+  assert.ok(middle > 0 && middle < 1);
 });
 
 test('an angled shove acts along the contact line and still rejects targets behind', () => {

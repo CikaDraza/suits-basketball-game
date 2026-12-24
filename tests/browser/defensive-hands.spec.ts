@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import type { DefensiveHands } from '../../src/game/input/defensiveHands';
 import type { CharacterPoseSnapshot } from '../../src/game/harness/characterPose';
 
@@ -133,15 +133,19 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await bootGame(page);
     await page.evaluate(() => window.__TEST__!.diagnostics!.start());
     await page.bringToFront();
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      window.__TEST__!.setLegend!(1, legend);
-      await window.__TEST__!.reset(42, 'live');
-      window.__TEST__!.teleport('player', [6, 0.95, 0]);
-      window.__TEST__!.teleport('opponent', [9, 0.95, 2]);
-      window.__TEST__!.teleport('ball', [11, 1, -5]);
-    }, legend);
-    for (const slot of [0, 1] as const) {
+    await page.evaluate((legend) => window.__TEST__!.setLegend!(1, legend), legend);
+    for (const slot of [1, 0] as const) {
+      // The other player holds the ball: a loose one would turn this defender toward it.
+      if (slot === 0) await giveOpponentBall(page, legend);
+      else
+        await page.evaluate(async (legend) => {
+          window.__TEST__!.setLegend!(0, legend);
+          await window.__TEST__!.reset(42, 'live');
+        }, legend);
+      await page.evaluate(() => {
+        window.__TEST__!.teleport('player', [6, 0.95, 0]);
+        window.__TEST__!.teleport('opponent', [9, 0.95, 2]);
+      });
       for (const [index, hands] of (['left', 'right', 'up', 'brace'] as const).entries()) {
         await direction(page, slot, 'none');
         await page.evaluate(({ slot, angle }) => window.__TEST__!.setFacing!(slot, angle), {

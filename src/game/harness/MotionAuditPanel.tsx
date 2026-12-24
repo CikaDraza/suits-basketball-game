@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motionRecorder } from '../diagnostics/recorder';
-import { motionAudit } from '../diagnostics/motionAudit';
+import { heldButtons, motionAudit } from '../diagnostics/motionAudit';
 import { useGameStore } from '../state/gameStore';
 import type { RightStickSnapshot } from '../input/rightStickDebug';
 import { GameplayCommandList } from './GameplayCommandList';
@@ -36,14 +36,7 @@ export function MotionAuditPanel({
   const locomotion = view.animation?.locomotion;
   const walk = locomotion?.importedWalk;
   const defense = locomotion?.importedDefense;
-  const input = view.input as {
-    x: number;
-    z: number;
-    q: boolean;
-    r: boolean;
-    inbound?: boolean;
-    source: string;
-  } | null;
+  const { input } = view;
   const pad = view.gamepad as {
     axes: number[];
     buttons: { index: number; pressed: boolean; value: number }[];
@@ -196,12 +189,8 @@ export function MotionAuditPanel({
                 .join(' ') || 'none'}
             </dd>
             <dt>Mapped buttons</dt>
-            <dd>
-              {input
-                ? [input.q && 'STANCE', input.r && 'PRIMARY', input.inbound && 'INBOUND']
-                    .filter(Boolean)
-                    .join(' ') || 'none'
-                : '—'}
+            <dd data-testid="motion-buttons">
+              {input ? heldButtons(input).join(' ') || 'none' : '—'}
             </dd>
             <dt>Facing / opponent</dt>
             <dd>

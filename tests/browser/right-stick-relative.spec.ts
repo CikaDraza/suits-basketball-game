@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import type { RightStickSnapshot } from '../../src/game/input/rightStickDebug';
 
 test.use({ viewport: { width: 900, height: 500 } });
@@ -49,6 +49,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)?.legend))
       .toBe(legend);
+    await giveOpponentBall(page, legend);
     const rows = await page.evaluate(async () => {
       const seam = window.__TEST__!;
       const out: {
@@ -91,11 +92,11 @@ for (const legend of ['shaq', 'chuck'] as const) {
           const facing = reference.cameraYaw + Math.atan2(sx, -sz / reference.cameraPitchScale);
           for (const degrees of angles) {
             window.__relativeAxes = [0, 0, 0, 0];
-            await seam.reset(42, 'live');
+            // Defense keeps the opponent's possession: a loose ball would turn the player to it.
+            if (context === 'offense') await seam.reset(42, 'live');
             seam.teleport('player', [origin[0], 0.95, origin[2]]);
             seam.teleport('opponent', [1, 0.95, 6]);
-            if (context === 'defense') seam.teleport('ball', [0.5, 1, -6]);
-            else seam.setHandling!(0, 'dribble', 1);
+            if (context === 'offense') seam.setHandling!(0, 'dribble', 1);
             seam.setFacing!(0, facing);
             await frames();
             const physicalAngle = (degrees * Math.PI) / 180;

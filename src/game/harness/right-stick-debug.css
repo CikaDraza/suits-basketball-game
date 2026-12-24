@@ -155,6 +155,10 @@
   color: #e9f0f5;
   overflow-wrap: anywhere;
 }
+.gameplay-commands .command-trace {
+  display: block;
+  color: #aebdca;
+}
 .gameplay-commands dl {
   margin: 8px 0;
 }
@@ -165,15 +169,136 @@
   font: inherit;
 }
 
+/* LS and RS directions stay in view above (or beside) the scrolling panel. */
+.stick-dials {
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border: 1px solid #607789;
+  border-radius: 6px;
+  background: rgb(10 18 26 / 94%);
+}
+.stick-dials > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.stick-dials figure {
+  margin: 0;
+  text-align: center;
+}
+.stick-dials svg {
+  display: block;
+  width: clamp(48px, 13cqh, 120px);
+  margin: 0 auto 2px;
+}
+.stick-dials figcaption {
+  min-height: 2.7em;
+}
+.stick-dials figcaption b {
+  color: #ffbd69;
+}
+.stick-dials .stick-rim,
+.stick-dials .stick-threshold {
+  fill: none;
+  stroke: #6d8090;
+}
+.stick-dials .stick-threshold {
+  stroke-dasharray: 3 3;
+}
+.stick-dials .stick-body {
+  color: #83e6ae;
+}
+.stick-dials .stick-opponent {
+  color: #7cc4ff;
+}
+.stick-dials .stick-input,
+.stick-dials .stick-flick {
+  color: #ffbd69;
+}
+.stick-dials svg :is(.stick-body, .stick-opponent, g path) {
+  fill: currentcolor;
+}
+.stick-dials svg .stick-body {
+  opacity: 0.3;
+}
+.stick-dials svg .stick-flick {
+  opacity: 0.4;
+}
+.stick-dials g line {
+  stroke: currentcolor;
+  stroke-width: 4;
+}
+.stick-dials p {
+  margin: 3px 0 0;
+  color: #aebdca;
+  text-align: center;
+}
+.stick-dials .stick-legend {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.stick-legend .stick-input::before {
+  content: '→ ';
+}
+.stick-legend .stick-body::before {
+  content: '◣ ';
+}
+.stick-legend .stick-opponent::before {
+  content: '● ';
+}
+
 /* Keep the existing touch controls reachable while auditing live play. */
+.right-stick-debug {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: min(370px, calc(100cqw - 24px));
+  max-height: calc(100cqh - 286px);
+  pointer-events: none;
+}
+.right-stick-debug > * {
+  pointer-events: auto;
+}
 .right-stick-debug-panel {
-  max-height: calc(100cqh - 330px);
+  width: auto;
+  max-height: none;
+}
+.motion-tabs button {
+  min-height: 32px;
 }
 @media (max-height: 520px) {
   .right-stick-debug {
     top: 52px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 0 4px;
+    max-height: calc(100cqh - 246px);
+  }
+  .right-stick-debug > button {
+    grid-column: 1 / -1;
+  }
+  .stick-dials {
+    align-self: start;
+    min-height: 100%;
+    margin: 0;
+    padding: 3px 6px;
+    line-height: 1.2;
+  }
+  .stick-dials svg {
+    width: 44px;
+  }
+  /* The picture already shows the opponent; the narrow caption keeps the command direction. */
+  .stick-dials .stick-legend,
+  .stick-dials > p,
+  .stick-dials figcaption span,
+  .right-stick-debug-panel h2 {
+    display: none;
   }
   .right-stick-debug-panel {
-    max-height: calc(100cqh - 290px);
+    padding: 0 6px;
+  }
+  .motion-audit-toolbar button {
+    padding: 5px;
   }
 }

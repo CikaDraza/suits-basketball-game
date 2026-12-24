@@ -32,13 +32,13 @@ import { createDefensiveArmContact } from './defensiveArmContact';
 import { protectedBallTarget, smoothUnit } from '../simulation/ballHandling';
 import { HandContactDebug } from './HandContactDebug';
 import { createLegRig } from './legRig';
-import { createGaitState, stepGait, type GaitTuning } from './gait';
+import { createGaitState, stepGait, takeOverFeet, type GaitTuning } from './gait';
 import { deriveStates, type CallForPassFallback } from './posture';
 import { locomotionDebug, movementRequests } from './locomotionDebug';
 import { createImportedWalk, isolateWalkingCharacter } from './importedWalk';
 import { createImportedDefense } from './importedDefense';
 import { defensivePushPose } from './defensivePushPose';
-import { forearmContacts, pushEvidence } from '../simulation/defensivePush';
+import { contactCloseness, forearmContacts, pushEvidence } from '../simulation/defensivePush';
 import { createImportedJump } from './importedJump';
 
 useGLTF.preload([MODEL_PATHS.shaq, ANIMATION_PATHS.shaq.defense, ANIMATION_PATHS.shaq.smallJump]);
@@ -319,6 +319,8 @@ export function Character({ index, legend }: CharacterProps) {
     wHold: 0,
     wExhausted: 0,
     brace: 0,
+    press: 0,
+    sink: 0,
     lastCut: -Infinity,
     lastDefenseGestureSequence: 0,
     lastPrimaryPress: -Infinity,
@@ -596,6 +598,7 @@ export function Character({ index, legend }: CharacterProps) {
     if (handGesture) st.lastDefenseGestureSequence = handGesture.sequence;
     const pressedContest = p.lastR >= 0 && p.lastR !== st.lastPrimaryPress;
     st.lastPrimaryPress = p.lastR;
+    const clipHeldLegs = defense?.debug.phase !== 'inactive' && !defense?.debug.legsReleased;
     defense?.step(
       frameDt,
       lowStance && !p.chargeStance,
@@ -613,6 +616,11 @@ export function Character({ index, legend }: CharacterProps) {
       jumpActive || gait.moving || turning,
       human && (p.moving > config.player.minMove || movingHands || flickedHands || pressedContest),
     );
+    if (clipHeldLegs && defense?.debug.legsReleased && !reset) {
+      const side = p.moveVX * lx + p.moveVZ * lz;
+      const sideways = Math.abs(side) > Math.abs(p.moveVX * fx + p.moveVZ * fz);
+      takeOverFeet(gait, st.previousFeet, sideways ? (side > 0 ? 0 : 1) : null, GAIT_TUNING);
+    }
     defense?.resetPose();
     walk?.step(
       frameDt,
@@ -913,13 +921,7 @@ export function Character({ index, legend }: CharacterProps) {
         const handsConfig = config.defense.hands;
         const contactLean =
           defensiveHands === 'brace'
-            ? handsConfig.braceContactLean *
-              clamp(
-                (2 * config.physics.radius + config.physics.contactPadding - opponentDistance) /
-                  config.physics.contactPadding,
-                0,
-                1,
-              )
+            ? handsConfig.braceContactLean * contactCloseness(opponentDistance)
             : defensivePushPose(pushAge / handsConfig.pushDuration).extension * 0.08;
         target.lean = Math.max(target.lean, handsConfig.braceLean + contactLean);
       }
@@ -1038,10 +1040,28 @@ export function Character({ index, legend }: CharacterProps) {
       const hips = legRig.hips;
       hips.getWorldPosition(sc.hip);
       const sway = PO.braceSway * st.brace * Math.sin(t * 2.4);
+      // A forearm brace leans body weight on the opponent in front: hips move over the toes
+      // and sink with a low opponent. A shove from the brace keeps the weight it already has.
+      const facing = opponent
+        ? ((opponent.x - p.x) * fx + (opponent.z - p.z) * fz) / Math.max(opponentDistance, 1e-3)
+        : 0;
+      const braced = contactPosture ? contactCloseness(opponentDistance) * Math.max(0, facing) : 0;
+      const press =
+        defensiveHands === 'brace'
+          ? braced
+          : defensiveHands === 'push'
+            ? Math.min(st.press, braced)
+            : 0;
+      st.press += (press - st.press) * blendK;
+      st.sink += (press * (opponent?.mode === 'post' ? 1 : 0.5) - st.sink) * blendK;
+      const shift = config.defense.hands.bracePress * st.press;
       legRig.shiftPelvis(
-        lx * sway,
-        groundPoint.y + rig.hipH * (1 - pelvisDrop) - sc.hip.y,
-        lz * sway,
+        lx * sway + fx * shift,
+        groundPoint.y +
+          rig.hipH * (1 - pelvisDrop) -
+          config.defense.hands.braceSink * st.sink -
+          sc.hip.y,
+        lz * sway + fz * shift,
       );
       // if a foot target is out of reach, lower the pelvis just enough (bone lengths kept)
       for (let i = 0; i < 2; i++) {
@@ -1106,6 +1126,22 @@ export function Character({ index, legend }: CharacterProps) {
       // Ground the blended FK pose without applying root motion to physics.
       // During movement the lower layer fades back to the existing foot IK.
       if (grounded && defense.debug.appliedLower > 0) groundFeet?.(groundPoint.y);
+      if (legRig && st.groundReady && defense.debug.legsReleased) {
+        // Fading leg rotations travel with the body. Keep the blended knees, foot angles and
+        // pelvis height, but hold each shoe on the court point or step arc the gait gave it.
+        const sc = scratch;
+        for (const [i, leg] of legRig.legs.entries()) {
+          const foot = gait.feet[i];
+          leg.thigh.getWorldPosition(sc.hip);
+          leg.foot.getWorldPosition(sc.ankle);
+          leg.shin.getWorldPosition(sc.pole).sub(sc.hip.add(sc.ankle).multiplyScalar(0.5));
+          sc.ankle.x = foot.target.x;
+          sc.ankle.z = foot.target.z;
+          sc.ankle.y += foot.lift * defense.debug.weight;
+          leg.solve(sc.ankle, sc.pole);
+        }
+        model.updateWorldMatrix(true, true);
+      }
     }
     if (jumpLayer && jumpLayer.debug.weight > 0) {
       jumpLayer.apply(controlled || receiving);
@@ -1346,7 +1382,7 @@ export function Character({ index, legend }: CharacterProps) {
                 ? `imported-jump:${jumpLayer.debug.clip}`
                 : jumpActive
                   ? 'procedural-small-jump'
-                  : defense && defense.debug.appliedLower > 0
+                  : defense && defense.debug.appliedLower > 0 && !defense.debug.legsReleased
                     ? `imported-defense:${defense.debug.clip}`
                     : walk && walk.debug.weight > 0
                       ? `imported-walk:${walk.debug.clip}`
@@ -1373,7 +1409,9 @@ export function Character({ index, legend }: CharacterProps) {
                         ? 'procedural-small-jump'
                         : importedDefenseActive
                           ? `imported-defense:${defense.debug.clip}`
-                          : 'procedural-fk',
+                          : walk && walk.debug.appliedArms > 0
+                            ? `imported-walk:${walk.debug.clip}`
+                            : 'procedural-fk',
             head:
               jumpLayer && jumpLayer.debug.appliedUpper > 0
                 ? 'imported-jump'

@@ -3,15 +3,26 @@ import type { AnimationObservation } from './motionAudit';
 import type { DuelState } from '../simulation/runtime';
 
 type Evidence = { simulationTime: number; data: Record<string, unknown> };
+export interface CommandControl {
+  LS: string;
+  RS: string;
+  buttons: string[];
+}
 export interface GameplayCommand {
   id: number;
   slot: number;
   revision: number;
   action: string;
+  /** Sticks and buttons at the moment of the request. */
+  control: CommandControl | null;
   requestedAt: number;
   decision: { stage: string; reason?: string } | null;
   execution: Evidence | null;
   observation: Evidence | null;
+  /** Owners of each body layer while the command was visible, in order of appearance. */
+  layers: Record<string, string[]>;
+  /** First final pose that no longer shows this command. */
+  finished: Evidence | null;
   ended: boolean;
 }
 
@@ -19,6 +30,15 @@ export interface GameplayCommand {
 export function createGameplayCommands(limit = 32) {
   const commands: GameplayCommand[][] = [[], []];
   const read = (slot: number) => commands[slot] ?? [];
+  /** Commands whose animation is on screen and has not been seen to finish. */
+  const shown = (slot: number) => read(slot).filter((row) => row.observation && !row.finished);
+  const addLayers = (row: GameplayCommand, event: DiagnosticEvent) => {
+    const { layers } = (event.data ?? {}) as Partial<AnimationObservation>;
+    for (const [layer, owner] of Object.entries(layers ?? {})) {
+      const owners = (row.layers[layer] ??= []);
+      if (!owners.includes(owner)) owners.push(owner);
+    }
+  };
   return {
     observe(event: DiagnosticEvent) {
       if (event.type === 'session.begin') {
@@ -33,13 +53,23 @@ export function createGameplayCommands(limit = 32) {
           slot: event.slot,
           revision: event.revision,
           action: event.action,
+          control: structuredClone(
+            (event.data as { control?: CommandControl } | null)?.control ?? null,
+          ),
           requestedAt: event.simulationTime,
           decision: null,
           execution: null,
           observation: null,
+          layers: {},
+          finished: null,
           ended: false,
         });
         if (rows.length > limit) rows.shift();
+        return;
+      }
+      if (event.type === 'animation.active' && event.commandId === undefined) {
+        // One command can pass through several owners, e.g. stance clip, then live steps.
+        for (const row of shown(event.slot)) addLayers(row, event);
         return;
       }
       const row = rows.find((row) => row.id === event.commandId && row.revision === event.revision);
@@ -49,7 +79,10 @@ export function createGameplayCommands(limit = 32) {
         data: structuredClone(event.data ?? {}) as Record<string, unknown>,
       });
       if (event.type === 'command.executed') row.execution ??= evidence();
-      else if (event.type === 'animation.active') row.observation = evidence();
+      else if (event.type === 'animation.active') {
+        row.observation = evidence();
+        addLayers(row, event);
+      } else if (event.type === 'animation.ended') row.finished ??= evidence();
       else if (event.type === 'command.ended') row.ended = true;
       else if (event.type.startsWith('command.'))
         row.decision = { stage: event.type.slice('command.'.length), reason: event.reason };
@@ -62,6 +95,7 @@ export function createGameplayCommands(limit = 32) {
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i].action === action) return rows[i];
       return undefined;
     },
+    shown,
     pending(slot: number) {
       const latest = new Set<string>();
       return read(slot)
@@ -83,6 +117,51 @@ export function createGameplayCommands(limit = 32) {
 }
 
 export const gameplayCommands = /* @__PURE__ */ createGameplayCommands();
+
+/** What the final pose showed for a command, who drove each body part, and for how long. */
+export function commandAnimation(command: GameplayCommand) {
+  if (!command.observation) return null;
+  const { mode, defense } = command.observation.data as Partial<AnimationObservation>;
+  const from = command.observation.simulationTime;
+  const to = command.finished?.simulationTime ?? null;
+  return {
+    from,
+    to,
+    seconds: to === null ? null : to - from,
+    mode,
+    defense,
+    legs: command.layers.legs ?? [],
+    torso: command.layers.torso ?? [],
+    arms: command.layers.arms ?? [],
+  };
+}
+
+/** Control → action → animation, one readable row per command in a recording. */
+export function summarizeCommands(events: readonly DiagnosticEvent[]) {
+  const projection = createGameplayCommands(Infinity);
+  const rows: GameplayCommand[] = [];
+  const collect = () => rows.push(...projection.view(0), ...projection.view(1));
+  for (const event of events) {
+    // A new session clears the live history, but an export spans all of them.
+    if (event.type === 'session.begin') collect();
+    projection.observe(event);
+  }
+  collect();
+  return rows
+    .sort((a, b) => a.id - b.id)
+    .map((row) => ({
+      id: row.id,
+      player: `P${row.slot + 1}`,
+      revision: row.revision,
+      at: row.requestedAt,
+      control: row.control,
+      action: row.action,
+      result: row.decision?.stage ?? 'requested',
+      reason: row.decision?.reason ?? null,
+      executedAt: row.execution?.simulationTime ?? null,
+      animation: commandAnimation(row),
+    }));
+}
 
 /** Correlate a gameplay effect with final pose evidence; acceptance alone never matches. */
 export function matchesGameplayPose(

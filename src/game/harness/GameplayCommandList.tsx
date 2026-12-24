@@ -1,5 +1,22 @@
 import { useState } from 'react';
-import type { GameplayCommand } from '../diagnostics/gameplayCommands';
+import { commandAnimation, type GameplayCommand } from '../diagnostics/gameplayCommands';
+
+/** The control side of a row: only what was actually held or moved. */
+function describeControl({ control }: GameplayCommand) {
+  if (!control) return 'not recorded';
+  const parts = [
+    control.LS !== 'neutral' && `LS ${control.LS}`,
+    control.RS !== 'neutral' && `RS ${control.RS}`,
+    ...control.buttons,
+  ].filter(Boolean);
+  return parts.join(' · ') || 'sticks neutral, no button held';
+}
+function describeAnimation(command: GameplayCommand) {
+  const animation = commandAnimation(command);
+  if (!animation) return 'no animation observed';
+  const span = animation.seconds === null ? 'on screen now' : `${animation.seconds.toFixed(2)} s`;
+  return `${span} · arms ${animation.arms.join(' → ')} · legs ${animation.legs.join(' → ')}`;
+}
 
 export function GameplayCommandList({ commands }: { commands: GameplayCommand[] }) {
   const [filter, setFilter] = useState('all');
@@ -40,6 +57,11 @@ export function GameplayCommandList({ commands }: { commands: GameplayCommand[] 
                 #{command.id} · {command.action} · {command.decision?.stage ?? 'requested'}
                 {command.execution ? ' · executed' : ''}
                 {command.ended ? ' · ended' : ''}
+                <span className="command-trace">
+                  <span data-testid="command-control">{describeControl(command)}</span>
+                  {' → '}
+                  <span data-testid="command-animation">{describeAnimation(command)}</span>
+                </span>
               </summary>
               <dl>
                 <dt>Requested</dt>
@@ -60,7 +82,7 @@ export function GameplayCommandList({ commands }: { commands: GameplayCommand[] 
                 <dd>
                   {command.observation
                     ? `${command.observation.simulationTime.toFixed(3)} s · ${command.observation.data.mode}`
-                    : 'No correlated pose observation'}
+                    : '—'}
                 </dd>
               </dl>
               <details>

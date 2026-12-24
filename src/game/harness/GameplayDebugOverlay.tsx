@@ -1,5 +1,6 @@
 import { motionRecorder } from '../diagnostics/recorder';
 import { MotionAuditPanel } from './MotionAuditPanel';
+import { StickDials } from './StickDials';
 import { useEffect, useState } from 'react';
 import { rightStickDebug, type RightStickSnapshot } from '../input/rightStickDebug';
 import { isFreeMovement, useGameStore } from '../state/gameStore';
@@ -54,6 +55,7 @@ export function GameplayDebugOverlay() {
         Gameplay Debug {recording ? '● REC ' : ''}
         {visible ? '−' : '+'}
       </button>
+      {visible && <StickDials slot={movement ? 0 : slot} />}
       {visible && (
         <div className="right-stick-debug-panel">
           <h2>SUITS GAMEPLAY DEBUG</h2>

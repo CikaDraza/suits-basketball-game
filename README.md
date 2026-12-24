@@ -11,6 +11,9 @@ npm run dev
 
 Development URL: `http://localhost:5173/game/`.
 
+`npm run debug` pokreće istu igru sa otvorenim [Gameplay Debug panelom](docs/gameplay-debug.md):
+pravci LS i RS uživo i snimanje kontrola, radnji i animacija u JSON.
+
 ```bash
 npm run check         # TypeScript, ESLint, unit testovi i formatiranje
 npm run build         # produkcioni build u dist/

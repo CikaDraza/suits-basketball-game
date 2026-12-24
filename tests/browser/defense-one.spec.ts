@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './helpers';
+import { bootGame, giveOpponentBall } from './helpers';
 import { config } from '../../src/game/data/gameConfig';
 import type { PushEvidence } from '../../src/game/simulation/defensivePush';
 
@@ -132,15 +132,13 @@ for (const legend of ['shaq', 'chuck'] as const) {
     test.setTimeout(60_000);
     await pad(page);
     await bootGame(page);
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
+    await giveOpponentBall(page, legend);
+    await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 1.25]);
-      window.__TEST__!.teleport('ball', [12, 0.14, -5]);
       window.__TEST__!.setFacing!(0, 0);
       window.__TEST__!.diagnostics!.start();
-    }, legend);
+    });
     await page.waitForFunction(() => window.__TEST__!.getLocomotion!(0));
     const push = () =>
       page.evaluate(() => {
@@ -273,13 +271,11 @@ for (const legend of ['shaq', 'chuck'] as const) {
   }, info) => {
     test.setTimeout(90_000);
     await bootGame(page);
-    await page.evaluate(async (legend) => {
-      window.__TEST__!.setLegend!(0, legend);
-      await window.__TEST__!.reset(42, 'live');
+    await giveOpponentBall(page, legend);
+    await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 2]);
-      window.__TEST__!.teleport('ball', [12, 0.14, -5]);
-    }, legend);
+    });
     await page.waitForFunction(() => window.__TEST__!.getLocomotion!(0) != null);
     await page.keyboard.press('q');
     const samples = [];
@@ -558,5 +554,59 @@ for (const legend of ['shaq', 'chuck'] as const) {
         2,
       ),
     );
+  });
+
+  test(`${legend}: Brace lays the forearm across the torso from every side`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    await pad(page);
+    await bootGame(page);
+    await giveOpponentBall(page, legend);
+    const contacts = [];
+    for (let side = 0; side < 8; side++) {
+      await rs(page, 'none');
+      await page.evaluate(
+        (angle) => {
+          const seam = window.__TEST__!;
+          seam.teleport('opponent', [6, 0.95, 1]);
+          seam.teleport('player', [6 + Math.sin(angle) * 0.87, 0.95, 1 + Math.cos(angle) * 0.87]);
+          seam.setFacing!(0, angle + Math.PI);
+        },
+        side * (Math.PI / 4),
+      );
+      await rs(page, 'brace');
+      await page.waitForFunction(
+        (from) => (window.__TEST__!.getState().time as number) > from + 0.6,
+        await page.evaluate(() => window.__TEST__!.getState().time as number),
+      );
+      contacts.push(
+        await page.evaluate(() => {
+          const contact = window.__TEST__!.getLocomotion!(0)!.contact!;
+          const player = window.__TEST__!.getState().player as { angle: number };
+          const arm =
+            window.__TEST__!.getCharacterPose!(0)!.defensiveArms[
+              contact.selectedArm === 'left' ? 0 : 1
+            ];
+          return {
+            distance: contact.opponentDistance,
+            gap: contact.targetDistance,
+            valid: contact.contactValid,
+            across: Math.abs(
+              arm.foreDirection.x * Math.cos(player.angle) -
+                arm.foreDirection.z * Math.sin(player.angle),
+            ),
+            level: Math.abs(arm.foreDirection.y),
+          };
+        }),
+      );
+    }
+    await writeFile(info.outputPath('brace-sides.json'), JSON.stringify(contacts, null, 2));
+    expect(contacts.map((c) => c.valid)).toEqual(Array(8).fill(true));
+    // A forearm bar, not a hand pointed into the opponent.
+    for (const { across, level } of contacts) {
+      expect(across).toBeGreaterThan(0.4);
+      expect(level).toBeLessThan(0.35);
+    }
   });
 }

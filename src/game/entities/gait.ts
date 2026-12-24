@@ -124,6 +124,37 @@ export function createGaitState(): GaitState {
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (t: number) => t * t * (3 - 2 * t);
 
+/**
+ * Continue from where the shoes really stand after an authored pose moved the legs.
+ * `lead` (0 left, 1 right) steps at once: a sideways start leads with the foot on that side.
+ */
+export function takeOverFeet(
+  state: GaitState,
+  ankles: readonly Vector3[],
+  lead: 0 | 1 | null,
+  tuning: Pick<GaitTuning, 'settleDuration'>,
+) {
+  state.feet.forEach((f, i) => {
+    const dx = ankles[i].x - f.target.x,
+      dz = ankles[i].z - f.target.z;
+    // a foot in the air keeps its landing spot, so only the start of its arc moves
+    const start = f.swinging ? f.from : f.planted;
+    const share = f.swinging ? Math.max(0.2, 1 - ease(f.swing)) : 1;
+    start.x += dx / share;
+    start.z += dz / share;
+    f.target.x += dx;
+    f.target.z += dz;
+  });
+  if (lead === null || state.feet.some((f) => f.swinging)) return;
+  const f = state.feet[lead];
+  f.swinging = f.timed = true;
+  f.swing = 0;
+  f.duration = tuning.settleDuration;
+  f.from.copy(f.planted);
+  f.fromYaw = f.plantedYaw;
+  state.steps++;
+}
+
 /** Classify velocity in the facing frame with sector hysteresis. */
 export function classifyLocomotion(
   forward: number,

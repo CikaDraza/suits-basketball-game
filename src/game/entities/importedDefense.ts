@@ -56,6 +56,8 @@ export function createImportedDefense(
     overheadInterrupted: false,
     armReleaseWeight: 0,
     feetOwned: false,
+    /** the gait has the feet back while the clip fades: it may bend the legs, not move the shoes */
+    legsReleased: false,
   };
   return {
     debug,
@@ -83,7 +85,7 @@ export function createImportedDefense(
         debug.armsOwned = debug.overheadInterrupted = false;
         debug.armOwner = 'none';
         debug.armReleaseWeight = 0;
-        debug.feetOwned = false;
+        debug.feetOwned = debug.legsReleased = false;
         if (!allowed) return;
       }
       if (wantStance !== requested) {
@@ -132,6 +134,7 @@ export function createImportedDefense(
         debug.phase = requested ? 'interrupted' : debug.weight > 0 ? 'exit' : 'inactive';
         if (debug.weight === 0) debug.lowerWeight = 0;
       }
+      debug.legsReleased = debug.phase !== 'inactive' && (debug.feetOwned || !requested);
       debug.armOwner =
         debug.phase === 'inactive'
           ? 'none'
