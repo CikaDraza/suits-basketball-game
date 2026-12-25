@@ -123,6 +123,33 @@ test('R intercepts an incoming CPU pass when the player crosses the actual path'
   await page.evaluate(() => window.__TEST__!.setInput({ actionA: false }));
 });
 
+test('a defender parked at the ball cannot take the big lob over him with R', async ({
+  page,
+}, info) => {
+  await prepare(page, [5, 0.95, 1.5], [5.2, 0.95, 7.35], 1);
+  await page.evaluate(() => {
+    window.__TEST__!.setInput({ actionA: true });
+    window.__TEST__!.requestInboundPass!(1);
+  });
+  try {
+    await expect.poll(() => flight(page)).not.toBeNull();
+    expect(await flight(page)).toMatchObject({ type: 'lob', overSpotGuard: true, risky: false });
+    expect((await flight(page))!.apex).toBeGreaterThan(4.3);
+    // Above 4 m for only about half a second: watch every frame, not a slow poll.
+    await page.waitForFunction(
+      () => (window.__TEST__!.getState().ball as { y: number }).y > 4,
+      undefined,
+      { polling: 'raf', timeout: 5_000 },
+    );
+    await page.screenshot({ path: info.outputPath('big-lob-over-the-spot.png') });
+    await expect.poll(async () => (await flight(page))?.outcome).toBe('caught');
+    expect((await snapshot(page)).interceptions).toBe(0);
+    await expect.poll(async () => (await snapshot(page)).owner).toBe(1);
+  } finally {
+    await page.evaluate(() => window.__TEST__!.setInput({ actionA: false }));
+  }
+});
+
 test('the scorer keeps the left-sideline inbound, but last-touch out awards the opponent', async ({
   page,
 }) => {

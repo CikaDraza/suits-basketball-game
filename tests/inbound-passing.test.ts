@@ -65,10 +65,46 @@ test('close fronting selects a high lob, while basket-side defense keeps an open
   assert.deepEqual(lob.aim, hands);
   assert.equal(plan(receiver, hands, { x: 2.8, y: 0.92, z: 0.7 })!.type, 'chest');
   assert.equal(
-    plan(receiver, hands, { x: 5.2, y: 0.92, z: 6.5 })!.type,
+    plan(receiver, hands, { x: 5.2, y: 0.92, z: 5.8 })!.type,
     'chest',
     'A distant lane defender is not close fronting.',
   );
+  assert.equal(lob.overSpotGuard, false);
+});
+
+/** A defender parked at the ball: on the line in front of it, beside it, a step inside. */
+const spotGuards = [
+  { x: source.x, y: 0.92, z: level.bounds.maxZ },
+  { x: 6.4, y: 0.92, z: 7.2 },
+  { x: 4.4, y: 0.92, z: 6.8 },
+];
+
+test('a defender parked at the ball gets a big lob over him, never a chest pass through him', () => {
+  const ordinaryLob = plan(receiver, hands, frontingDefender)!;
+  for (const guard of spotGuards) {
+    assert.ok(Math.hypot(guard.x - source.x, guard.z - source.z) <= settings.spotGuardRadius);
+    for (const palms of [hands, { x: 9.5, y: 1.4, z: 6.6 }, { x: 3.1, y: 1.3, z: 3.7 }]) {
+      const lob = plan({ ...palms, y: 0.92 }, palms, guard)!;
+      assert.equal(lob.type, 'lob');
+      assert.equal(lob.overSpotGuard, true);
+      assert.equal(lob.risky, false);
+      assert.deepEqual(lob.aim, palms, 'The big lob still goes to the hands.');
+      assert.ok(Math.abs(lob.apex - (Math.max(source.y, palms.y) + settings.spotLobRise)) < 1e-9);
+      assert.ok(lob.apex > ordinaryLob.apex + 0.5);
+    }
+    // Deep paint stays a risky lob off the glass, so the rule cannot hand out free dunks.
+    const deep = plan({ x: 1.6, y: 0.92, z: 0 }, { x: 1.6, y: 1.45, z: 0 }, guard)!;
+    assert.equal(deep.risky, true);
+    assert.equal(deep.overSpotGuard, true);
+    assert.ok(deep.aim.x < COURT.BOARD_X);
+  }
+  const outside = plan(receiver, hands, {
+    x: source.x,
+    y: 0.92,
+    z: source.z - settings.spotGuardRadius - 0.1,
+  })!;
+  assert.equal(outside.type, 'chest', 'One step off the spot the lane is open again.');
+  assert.equal(outside.overSpotGuard, false);
 });
 
 test('only a denied lob in deep paint loses precision toward the physical backboard', () => {
@@ -224,6 +260,53 @@ test('a normal lob clears a fronting defender and remains catchable', async () =
     assert.equal(game.runtime.inboundPass!.type, 'lob');
     assert.equal(game.runtime.inboundPass!.risky, false);
     assert.equal(game.caught, 0);
+  } finally {
+    game.world.free();
+  }
+});
+
+for (const overHead of [true, false]) {
+  test(`a defender parked at the ball ${overHead ? 'cannot take the big lob with R on its way up' : 'would reach it there without the rule'}`, async () => {
+    const game = await fixture(receiver, spotGuards[0]);
+    try {
+      const guard = game.runtime.players[1];
+      guard.prevR = true;
+      guard.interceptUntil = 10;
+      assert.equal(game.controller.launch(0), true);
+      assert.equal(game.runtime.inboundPass!.overSpotGuard, true);
+      // The control: the same flight without the rule, to show the ball starts in his reach.
+      game.runtime.inboundPass!.overSpotGuard = overHead;
+      let height = 0;
+      for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) {
+        game.step();
+        height = Math.max(height, game.ball.translation().y);
+      }
+      assert.equal(game.caught, overHead ? 0 : 1);
+      assert.equal(game.runtime.interceptions, overHead ? 0 : 1);
+      if (overHead) {
+        assert.equal(game.runtime.inboundPass!.outcome, 'caught');
+        assert.ok(height > 4.3, `The big lob peaked at ${height.toFixed(2)} m.`);
+      }
+    } finally {
+      game.world.free();
+    }
+  });
+}
+
+test('a defender who leaves the ball for the receiver can still take the big lob on its way down', async () => {
+  const game = await fixture(receiver, spotGuards[0]);
+  try {
+    const guard = game.runtime.players[1];
+    guard.prevR = true;
+    guard.interceptUntil = 10;
+    game.controller.launch(0);
+    game.step(10);
+    assert.ok(game.ball.linvel().y > 0, 'He gets there while the ball still climbs.');
+    game.players[1].setTranslation({ x: receiver.x + 0.3, y: 0.92, z: receiver.z + 0.7 }, true);
+    for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) game.step();
+    assert.equal(game.caught, 1);
+    assert.equal(game.runtime.inboundPass!.outcome, 'intercepted');
+    assert.ok(game.ball.linvel().y < 0);
   } finally {
     game.world.free();
   }

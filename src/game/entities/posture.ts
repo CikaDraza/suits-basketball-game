@@ -33,6 +33,8 @@ export interface PostureInput {
   guardRange: number;
   /** CPU proximity guard. Human defenders enter the low stance explicitly. */
   autoGuard: boolean;
+  /** CPU inbound denial. A human defender walks and runs upright until the stance button. */
+  autoDeny: boolean;
   contactReady?: boolean;
   /** seconds since this slot explicitly asked for the inbound pass (Infinity if never) */
   sinceRequest: number;
@@ -66,7 +68,8 @@ export function deriveStates(s: PostureInput): DerivedStates {
           (s.callForPass.fallback === 'movement' && s.sinceCut < s.callForPass.cutHold)));
     return { posture: post ? 'post' : 'upright', upper: call ? 'callForPass' : 'relaxed' };
   }
-  if (inbound) return { posture: post ? 'post' : 'defensive', upper: 'deny' };
+  if (inbound && (post || s.autoDeny))
+    return { posture: post ? 'post' : 'defensive', upper: 'deny' };
   // Contact requires the deeper, supported base already used for close post work,
   // including reaching a shorter opponent's lower torso without dropping the wrist.
   if (s.contactReady) return { posture: 'post', upper: 'guard' };

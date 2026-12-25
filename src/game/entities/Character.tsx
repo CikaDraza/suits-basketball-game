@@ -480,6 +480,7 @@ export function Character({ index, legend }: CharacterProps) {
           opponentDistance,
           guardRange: config.defense.guardRange,
           autoGuard: !human && !p.defenseReleased,
+          autoDeny: !human,
           contactReady: contactPosture,
           sinceRequest: t - p.passRequestAt,
           sinceCut: t - st.lastCut,
@@ -517,16 +518,20 @@ export function Character({ index, legend }: CharacterProps) {
       !jumpActive && !controlled && !receiving && grounded && p.mode !== 'stun';
     const travelX = groundPoint.x - st.lastGround.x,
       travelZ = groundPoint.z - st.lastGround.z;
-    const reset =
+    const travel = Math.hypot(travelX, travelZ);
+    // A new duel or a teleport: the stance sequence starts over.
+    const teleported =
       !st.groundReady ||
       st.revision !== duel.revision ||
-      Math.hypot(travelX, travelZ) > config.animation.teleportDistance ||
-      // more travel in one frame than a step can cover (a long frame hitch): re-plant the
-      // feet under the body instead of dragging them through an unreachable IK target
-      Math.hypot(travelX, travelZ) > G.snapDistance ||
+      travel > config.animation.teleportDistance ||
       // faster than any player can move: a teleport/reset, not a step
-      Math.hypot(travelX, travelZ) >
-        config.animation.maxPlausibleSpeed * Math.max(frameDt, 1 / 60) ||
+      travel > config.animation.maxPlausibleSpeed * Math.max(frameDt, 1 / 60);
+    const reset =
+      teleported ||
+      // more travel in one frame than a step can cover (a long frame hitch): re-plant the
+      // feet under the body instead of dragging them through an unreachable IK target.
+      // A fast slide on a slow frame is no reason to restart the stance on the arms.
+      travel > G.snapDistance ||
       p.mode === 'spin';
     const sprintPoseAllowed =
       grounded &&
@@ -537,7 +542,7 @@ export function Character({ index, legend }: CharacterProps) {
       p.jab === 0 &&
       p.bite === 0 &&
       states.posture === 'upright' &&
-      (states.upper === 'relaxed' || states.upper === 'dribble');
+      (states.upper === 'relaxed' || states.upper === 'dribble' || states.upper === 'callForPass');
     const sprintGait = p.sprinting && sprintPoseAllowed;
     if (reset || !sprintPoseAllowed) st.sprintWeight = 0;
     else st.sprintWeight += (Number(sprintGait) - st.sprintWeight) * blendK;
@@ -665,10 +670,12 @@ export function Character({ index, legend }: CharacterProps) {
         p.jab === 0 &&
         p.bite === 0,
       jumpActive || gait.moving || turning || gait.feet.some((foot) => foot.swinging),
-      reset && !jumpActive,
+      teleported && !jumpActive,
       movingHands,
       jumpActive || gait.moving || turning,
-      human && (p.moving > config.player.minMove || movingHands || flickedHands || pressedContest),
+      // LS only hands the legs to the gait; the stance keeps its shoulders and arms.
+      // RS gestures and the contest button take the arms over.
+      human && (movingHands || flickedHands || pressedContest),
     );
     if (clipHeldLegs && defense?.debug.legsReleased && !reset) {
       const side = p.moveVX * lx + p.moveVZ * lz;

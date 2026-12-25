@@ -607,7 +607,7 @@ test('held Sprint and manual steering recover an actual missed-shot rebound', as
   assert.equal(fighter.handling, 'hold');
 });
 
-test('Sprint respects inbound, triple threat, shot, jump, defensive charge and input flush', async (t) => {
+test('Sprint runs at the inbound and respects triple threat, shot, jump, defensive charge and input flush', async (t) => {
   const { player, setup, step } = await court(t);
   const direction = worldToStick(1, 0);
   const move = () => input().setAxis(direction.x, direction.z);
@@ -619,8 +619,8 @@ test('Sprint respects inbound, triple threat, shot, jump, defensive charge and i
   move();
   step(30);
   assert.equal(duel.ballState, 'inbound');
-  assert.equal(fighter.sprinting, false);
-  close(speed(), walk);
+  assert.equal(fighter.sprinting, true);
+  close(speed(), walk * config.movement.sprintMultiplier);
 
   fighter = setup('shaq', 'live');
   input().setAction('sprint', true);

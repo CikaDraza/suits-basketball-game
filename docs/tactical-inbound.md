@@ -4,10 +4,15 @@
 
 Svaki koš, aut i prekršaj vremena vraća loptu na postojeću levu aut liniju
 `{ x: 5.2, y: 1, z: 7.85 }`. Ostaje 5 sekundi za pozicioniranje, zatim 5 sekundi
-za zahtev za dodavanje preko Q / touch dugmeta / gamepada. Rano pritiskanje se
-obrađuje kao uključivanje/isključivanje stava za zagrađivanje tokom pozicioniranja;
-ne ostaje sačuvano kao dodavanje za kasniji prozor. Q u otvorenom prozoru odmah
-traži dodavanje, bez dodatnog pritiska za stav.
+za zahtev za dodavanje preko E / ✕ (A) / touch dugmeta. Rani pritisak se ne čuva
+za kasniji prozor; pritisak u otvorenom prozoru odmah traži dodavanje.
+
+Bez stava oba igrača hodaju i trče uspravno, okrenuti u pravcu kretanja, a RS
+pomera ruke oba igrača, uključujući primaoca. L1, Q/J ili dugme za stav na
+telefonu uključuje stav. Primalac tada zagrađuje. Ljudski branilac ulazi u isti niski stav
+kao u igri: grudi ka protivniku, R1 bočno klizi, a R se bori za loptu bez
+izlaska iz stava. Guranja preko RS rade za oba igrača. CPU branilac i dalje sam
+zatvara liniju u spuštenom stavu.
 
 Dodavanje uzima stvarni položaj tela iz Rapiera i poslednji animirani položaj
 šaka, preveden na trenutni položaj tela. Primalac i šake moraju biti unutar
@@ -23,6 +28,13 @@ držanje lopte tokom cele inbound faze.
 | Otvorena linija, uključujući odbranu između primaoca i koša         | Brzo dodavanje u grudi, uz kompenzaciju gravitacije         |
 | Odbrana zatvara liniju između aut linije i primaoca, blizu primaoca | Visoki lob preko odbrane                                    |
 | Zatvorena linija i primalac unutar 2 m od obruča                    | Neprecizan lob prema tabli, fizički odskok i borba za loptu |
+| Branilac stoji kod lopte na aut liniji, do 1.5 m od nje             | Veliki lob ka primaocu, vrh 3.1 m iznad višeg kraja putanje |
+
+Svako dodavanje kreće od lopte. Branilac parkiran uz nju bi zato dosezao svako
+dodavanje u grudi i presekao ga na R. Zato on dobija veliki lob (`spotGuardRadius`,
+`spotLobRise`): vrh je oko 4.5 m, a let traje oko 1.3 s. R ga ne preseca dok se
+penje. Na silasku branilac može da ga preseče samo ako stigne do primaoca. Pravilo
+dubokog loba pod košem ima prednost i ovde.
 
 Duboki lob zadržava tačan položaj primaoca u dijagnostičkom `target`, dok se
 `aim` namerno prebacuje iza ravni table. Lopta se sudara sa stvarnim colliderima
@@ -71,7 +83,10 @@ svetu. Pokriva i utrčavanje pod koš nakon izbačaja.
 izbačaja, hvatanje otvorenog dodavanja i loba, stvaran kontakt sa tablom/obručem,
 presecanje na R i vraćanje na istu aut liniju posle koša ili auta.
 Poseban scenario uključuje CPU kontrole i proverava da CPU sam zatraži dodavanje
-i ide ka mestu prijema tokom fizičkog leta.
+i ide ka mestu prijema tokom fizičkog leta. Scenario sa braniocem kod lopte proverava
+veliki lob, R bez presecanja na usponu i hvatanje kod primaoca.
+`tests/inbound-defense.test.ts` proverava slobodan hod i trk branioca, L1 stav,
+borbu na R u stavu i ruke primaoca na RS.
 
 Završne statičke provere i produkcioni build prolaze; svih **33 unit testa** su
 zelena. Svih **7 inbound browser scenarija** prolaze nad produkcionim buildom,

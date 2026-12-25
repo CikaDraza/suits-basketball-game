@@ -15,6 +15,10 @@ export interface PassingSettings {
   maxChestTime: number;
   lobRise: number;
   lobClearance: number;
+  /** A defender this close to the ball on the sideline covers every lane at its start. */
+  spotGuardRadius: number;
+  /** Apex of the lob over that defender, above the higher end of the pass. */
+  spotLobRise: number;
   denialLaneWidth: number;
   denialReceiverDistance: number;
   denialEndMargin: number;
@@ -37,6 +41,8 @@ export interface PassCourt {
 export interface InboundPassPlan {
   type: InboundPassType;
   risky: boolean;
+  /** The defender stood at the ball: a big lob over him that he cannot take on its way up. */
+  overSpotGuard: boolean;
   source: PassPoint;
   /** Exact live hands position at release. The risky lob may overthrow this target. */
   target: PassPoint;
@@ -106,7 +112,11 @@ export function planInboundPass(
     lane.progress < 1 - settings.denialEndMargin &&
     lane.distance <= settings.denialLaneWidth &&
     lane.receiverDistance <= settings.denialReceiverDistance;
-  const type = fronting && gravity.y < 0 ? 'lob' : 'chest';
+  // Every pass starts at the ball, so a defender parked there would reach any chest pass.
+  const spotGuard =
+    Math.hypot(defender.x - source.x, defender.z - source.z) <= settings.spotGuardRadius;
+  const type = (fronting || spotGuard) && gravity.y < 0 ? 'lob' : 'chest';
+  const overSpotGuard = spotGuard && type === 'lob';
   const risky =
     type === 'lob' &&
     Math.hypot(receiver.x - court.basket.x, receiver.z - court.basket.z) <=
@@ -131,7 +141,7 @@ export function planInboundPass(
   let apex = Math.max(source.y, aim.y);
   if (type === 'lob') {
     apex = Math.max(
-      Math.max(source.y, aim.y) + settings.lobRise,
+      Math.max(source.y, aim.y) + (overSpotGuard ? settings.spotLobRise : settings.lobRise),
       defenderHeight + settings.lobClearance,
     );
     // A risky deep-paint overthrow grazes the board, rather than sailing well over it.
@@ -146,7 +156,17 @@ export function planInboundPass(
     const peakTime = clamp(-velocity.y / gravity.y, 0, duration);
     apex = source.y + velocity.y * peakTime + (gravity.y * peakTime * peakTime) / 2;
   }
-  return { type, risky, source: { ...source }, target, aim, velocity, duration, apex };
+  return {
+    type,
+    risky,
+    overSpotGuard,
+    source: { ...source },
+    target,
+    aim,
+    velocity,
+    duration,
+    apex,
+  };
 }
 
 /** Distance to the swept ball segment, not to its last rendered endpoint. */

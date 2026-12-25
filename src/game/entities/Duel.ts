@@ -96,6 +96,9 @@ const inputContext = (slot: number) =>
     ? ('offense' as const)
     : ('defense' as const);
 setControlContextReader(inputContext);
+/** RS moves the arms of a player with no ball to handle: on defense, and both players at an inbound. */
+const armsOnRightStick = (slot: number) =>
+  inputContext(slot) === 'defense' || duel.ballState === 'inbound' || duel.ballState === 'pass';
 const padGate = createPadGate();
 const cameraRise = c.camera.height - c.camera.target[1];
 const skillVerticalScale = cameraRise / Math.hypot(c.camera.horizontalDistance, cameraRise);
@@ -173,9 +176,10 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
     const verticalScale = frame
       ? Math.abs(frame.camera.matrixWorld.elements[9])
       : skillVerticalScale;
+    const armsRole = armsOnRightStick(slot);
     const defenseEnabled =
       enabled &&
-      context === 'defense' &&
+      armsRole &&
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
@@ -298,7 +302,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         time: duel.time,
         device: touch ? 'Touch RS' : (pad?.id ?? null),
         enabled,
-        eligible: context === 'defense' ? defenseEnabled : eligible,
+        eligible: armsRole ? defenseEnabled : eligible,
         rawAxes: touch
           ? { axis2: raw.x, axis3: -raw.z }
           : { axis2: pad?.axes[2] ?? 0, axis3: pad?.axes[3] ?? 0 },
@@ -315,22 +319,20 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         bodyRelative: resolved?.body ?? { left: 0, forward: 0 },
         resolved: resolved?.kind ?? null,
         anatomicalHand: resolved?.hand ?? null,
-        selected:
-          context === 'defense'
-            ? player.defenseHands
-            : !offense.armed && eligible
-              ? (offense.debug.accepted?.kind ?? 'none')
-              : 'none',
+        selected: armsRole
+          ? player.defenseHands
+          : !offense.armed && eligible
+            ? (offense.debug.accepted?.kind ?? 'none')
+            : 'none',
         executing:
           duel.ballControl.owner === slot ? (duel.ballControl.skill?.kind ?? 'none') : 'none',
-        phase: context === 'defense' ? defense.phase : offense.phase,
-        accepted: context === 'defense' ? defense.last : offense.debug.accepted,
-        lockedFacing:
-          context === 'defense'
-            ? defense.facing
-            : offense.armed
-              ? null
-              : (offense.debug.accepted?.facing ?? null),
+        phase: armsRole ? defense.phase : offense.phase,
+        accepted: armsRole ? defense.last : offense.debug.accepted,
+        lockedFacing: armsRole
+          ? defense.facing
+          : offense.armed
+            ? null
+            : (offense.debug.accepted?.facing ?? null),
         bodyFacing: player.angle,
         cameraYaw: cameraAngle,
         cameraPitch: Math.asin(Math.min(1, verticalScale)),
@@ -402,13 +404,14 @@ const BALL_CLEARANCE = {
 const rampTarget = { x: 0, z: 0 },
   rampOut = { x: 0, z: 0 };
 /**
- * Defensive orientation (null = face the direction of travel):
+ * CPU defensive orientation (null = face the direction of travel). A human defender faces
+ * where he walks, or the opponent from the stance he chose.
  * - denial during an inbound: chest on the assigned receiver, opened toward the ball by
  *   `denyBallBias`, so the denying arm is in the lane (the back is not forced to the ball);
- * - CPU on-ball: square up to the ball handler inside `guardRange`.
+ * - on-ball: square up to the ball handler inside `guardRange`.
  */
 function defensiveFacing(i: number): number | null {
-  if (!bodies.players[1 - i]) return null;
+  if (!bodies.players[1 - i] || isHumanPlayer(i)) return null;
   const p = duel.players[i],
     o = duel.players[1 - i];
   if ((duel.ballState === 'inbound' || duel.ballState === 'pass') && i !== duel.inboundOwner) {
@@ -422,7 +425,6 @@ function defensiveFacing(i: number): number | null {
     return Math.atan2(toX / toL + (bX / bL) * bias, toZ / toL + (bZ / bL) * bias);
   }
   if (
-    !isHumanPlayer(i) &&
     !p.defenseReleased &&
     duel.ballState === 'held' &&
     duel.owner === 1 - i &&
@@ -1256,6 +1258,8 @@ export function tickDuel(delta: number) {
     const owner = duel.owner === i && duel.ballState === 'held';
     const human = isHumanPlayer(i);
     const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
+    // The receiver's stance is the offensive seal; the inbound defender's is the low stance.
+    const inboundReceiver = inboundPlay && duel.inboundOwner === i;
     const wasStanceContesting = p.stanceContest;
     p.stanceContest = false;
     if (import.meta.env?.DEV) {
@@ -1283,7 +1287,7 @@ export function tickDuel(delta: number) {
         !owner &&
         input.defensePush &&
         duel.time >= p.defensePushCooldown &&
-        inputContext(i) === 'defense'
+        armsOnRightStick(i)
       ) {
         p.defensePushAt = duel.time;
         p.defensePushApplied = false;
@@ -1405,7 +1409,7 @@ export function tickDuel(delta: number) {
       if (input.r && owner && p.taps < 3) p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
       else if (input.r && duel.owner !== i) {
         if (p.mode !== 'contest' && !wasStanceContesting) sound('contest');
-        if (human && p.mode === 'post' && !inboundPlay) p.stanceContest = true;
+        if (human && p.mode === 'post' && !inboundReceiver) p.stanceContest = true;
         else p.mode = 'contest';
       }
       if (rUp) {
@@ -1559,7 +1563,7 @@ export function tickDuel(delta: number) {
     const forearmGap = forearmMode ? currentForearmGap(i, forearmMode) : null;
     const forearmContact =
       forearmGap !== null && forearmGap <= c.defense.hands.forearmContactTolerance;
-    const lowStance = p.mode === 'post' && human && !owner && !inboundPlay;
+    const lowStance = p.mode === 'post' && human && !owner && !inboundReceiver;
     const opponentYaw =
       p.mode === 'post' && !freeMovement() && bodies.players[1 - i]
         ? defensiveStanceYaw(p, o)
@@ -1614,7 +1618,6 @@ export function tickDuel(delta: number) {
       p.bite === 0 &&
       p.jump.grounded &&
       p.jump.phase === 'grounded' &&
-      !inboundPlay &&
       duel.ballState !== 'scored' &&
       guardAngle === null &&
       !forearmContact &&
@@ -1947,7 +1950,7 @@ export function tickDuel(delta: number) {
       p.chargeStance ||
       !p.jump.grounded ||
       duel.time < p.staggerUntil ||
-      inputContext(i) !== 'defense'
+      !armsOnRightStick(i)
     ) {
       p.defensePushApplied = true;
       if (import.meta.env.DEV && pushEvidence[i])
@@ -2039,7 +2042,7 @@ export function tickDuel(delta: number) {
       p.chargeStance ||
       !p.jump.grounded ||
       duel.time < p.staggerUntil ||
-      inputContext(i) !== 'defense' ||
+      !armsOnRightStick(i) ||
       !o.jump.grounded ||
       o.mode === 'dunk' ||
       o.mode === 'down'

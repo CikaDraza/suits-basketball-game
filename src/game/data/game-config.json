@@ -323,6 +323,8 @@
       "maxChestTime": 0.85,
       "lobRise": 2.35,
       "lobClearance": 0.6,
+      "spotGuardRadius": 1.5,
+      "spotLobRise": 3.1,
       "denialLaneWidth": 0.75,
       "denialReceiverDistance": 2.4,
       "denialEndMargin": 0.05,

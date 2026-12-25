@@ -132,7 +132,9 @@ export function createInboundPassController(options: InboundPassOptions) {
         ? 'CHEST PASS. Meet the ball.'
         : plan.risky
           ? 'TIGHT TO THE GLASS. Risky lob!'
-          : 'LOB PASS. Go get it.',
+          : plan.overSpotGuard
+            ? 'BIG LOB over the top. Go get it.'
+            : 'LOB PASS. Go get it.',
     );
     return true;
   }
@@ -180,7 +182,10 @@ export function createInboundPassController(options: InboundPassOptions) {
     const defender = (1 - flight.receiver) as PlayerSlot;
     const guard = runtime.players[defender];
     const defenderPosition = position(defender);
+    // A lob over a defender at the ball goes up over his head: only its way down is contested.
+    const overHead = flight.overSpotGuard && velocity.y > 0;
     if (
+      !overHead &&
       guard.prevR &&
       guard.interceptUntil >= runtime.time &&
       available(guard.mode) &&

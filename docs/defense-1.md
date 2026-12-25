@@ -4,22 +4,25 @@ Implementation branch: `feature/defense-1`. PR target: `staging`.
 
 Current mobile behavior uses manual low stance for human defenders in open play.
 An opponent pickup leaves the player free to walk or sprint at any distance. L1
-plays the imported sequence through its two-hands-overhead hold. LS, RS or
-Square/X contest hands off to the procedural stance. Pressing or latching R1
+plays the imported sequence through its two-hands-overhead hold. LS hands only the
+legs to the gait; the clip keeps the shoulders and arms. RS or Square/X contest
+hand the arms to the procedural stance. Pressing or latching R1
 at rest leaves the sequence or its final pose active.
 R1 boosts lateral LS to 2.5× the normal low-stance speed with the chest facing
 the opponent. A held lateral command can reverse while the opponent moves.
 A forward or backward run exits the stance when contact and sprint
 eligibility allow it. The current body-pressure check uses the attacker's movement
 toward the defender inside the existing body contact skin.
-CPU proximity guard and tactical inbound denial still follow their original rules.
+CPU proximity guard and CPU inbound denial still follow their original rules. A human
+inbound defender walks and sprints upright until L1, then takes the same low stance.
 
 ## Slice A — stance and locomotion
 
 Root causes:
 
-- The imported clip animates both arms through the overhead hold. LS or RS blends
-  from the last rendered pose into procedural movement and defensive arm IK. Once
+- The imported clip animates both arms through the overhead hold. LS blends only the
+  legs into procedural movement while the clip keeps playing on the upper body. RS or
+  contest blends the arms from the last rendered pose into defensive arm IK. Once
   interrupted, the clip stays interrupted until the next stance entry.
 - `deriveStates()` and `defensiveFacing()` automatically guarded any nearby ball handler,
   even immediately after explicit Q exit. That prevented the upright/forward walking

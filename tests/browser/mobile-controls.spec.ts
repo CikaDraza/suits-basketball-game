@@ -857,19 +857,28 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
     });
     await send('touchStart', left);
     await send('touchMove', toward);
+    // LS walks the legs on the gait; the stance keeps its shoulders and arms.
     await expect.poll(gait).toMatchObject({
       posture: 'post',
       moving: true,
-      importedDefense: { phase: 'interrupted', feetOwned: true, appliedLower: 0 },
+      importedDefense: {
+        requested: true,
+        armsOwned: false,
+        armOwner: 'imported-defense',
+        feetOwned: true,
+        appliedLower: 0,
+      },
     });
     const lsEntry = (await gait())!.importedDefense!;
     expect(lsEntry.time).toBeLessThan(lsEntry.duration);
+    expect(lsEntry.phase).not.toBe('interrupted');
     await send('touchEnd');
     await expect.poll(gait).toMatchObject({
       posture: 'post',
       moving: false,
-      importedDefense: { phase: 'interrupted', time: lsEntry.time },
+      importedDefense: { armsOwned: false, armOwner: 'imported-defense' },
     });
+    expect((await gait())!.importedDefense!.time).toBeGreaterThan(lsEntry.time);
     await l1(page).tap();
     await expect.poll(async () => (await gait())?.posture).toBe('upright');
 
@@ -1035,7 +1044,9 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
     const normal = await measureMovement(page, 0.4, 0.18);
     expect(normal).toMatchObject({ posture: 'post', sprinting: false });
     expect(normal.speed).toBeGreaterThan(1);
-    await expect.poll(gait).toMatchObject({ importedDefense: { phase: 'interrupted' } });
+    await expect.poll(gait).toMatchObject({
+      importedDefense: { armOwner: 'imported-defense', feetOwned: true },
+    });
 
     await send('touchStart', stepRight, sprint);
     await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sliding: true });
@@ -1058,14 +1069,36 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
         return velocity.x * slide.x + velocity.z * slide.z;
       })
       .toBeLessThan(-2);
-    await send('touchStart', stepLeft, sprint, right);
+    // Sliding burns energy at twice the sprint rate, and a tired mover can stumble out of
+    // the stance at random. Refill in the stance first so the RS checks below run fresh.
+    await send('touchEnd');
+    await expect
+      .poll(async () => (await fighter(page)).energy, { timeout: 15_000 })
+      .toBeGreaterThan(95);
+    // The ball handler has moved meanwhile: slide across his current line, into open court.
+    const { player: me, opponent: him } = (await snapshot(page)) as {
+      player: Fighter;
+      opponent: Fighter;
+    };
+    const line = Math.hypot(him.x - me.x, him.z - me.z) || 1;
+    let across = { x: (him.z - me.z) / line, z: -(him.x - me.x) / line };
+    const { minX, maxX, minZ, maxZ } = level.bounds;
+    if (across.x * ((minX + maxX) / 2 - me.x) + across.z * ((minZ + maxZ) / 2 - me.z) < 0)
+      across = { x: -across.x, z: -across.z };
+    const acrossStick = movement.worldToStick(across.x, across.z);
+    const sideStep = { ...left, x: left.x + acrossStick.x * 60, y: left.y - acrossStick.z * 60 };
+    await send('touchStart', left);
+    await send('touchMove', sideStep);
+    await send('touchStart', sideStep, sprint);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sliding: true });
+    await send('touchStart', sideStep, sprint, right);
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)))
       .toMatchObject({ context: 'defense', device: 'Touch RS', phase: 'armed' });
     const direction = await page.evaluate(
       () => window.__TEST__!.getRightStickDebug!(0)!.screenForward,
     );
-    await send('touchMove', stepLeft, sprint, {
+    await send('touchMove', sideStep, sprint, {
       ...right,
       x: right.x + direction.x * 45,
       y: right.y - direction.z * 45,

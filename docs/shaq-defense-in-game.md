@@ -10,7 +10,9 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   zadržava završnu pozu sa obe ruke iznad glave. Ponovni pritisak izlazi iz stava.
 - **Shaq sa loptom: Q** zadržava postojeći post-up, kontrolu lopte i hand IK.
   Novi defense klip se tada ne primenjuje.
-- **Kretanje u stavu:** LS, RS ili Square/X contest prekida klip i ostavlja niski stav.
+- **Kretanje u stavu:** LS predaje samo noge hodu: ramena i ruke nastavljaju klip i
+  zadržavaju njegovu pozu. RS ili Square/X contest preuzimaju ruke, prekidaju klip
+  i ostavljaju niski stav.
   R1 u mestu, držan ili zaključan, ostavlja klip ili završnu pozu aktivnim.
   Bočni LS uz R1 daje brzo klizanje. Napred ili nazad uz R1 može da pređe u trk
   kad nema aktivnog guranja.
@@ -21,7 +23,8 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
 - **Pause** zamrzava sekvencu; Resume nastavlja. Reset/restart/teleport ne
-  nastavlja staro vreme sekvence. Chuck koristi proceduralni stav sa istim
+  nastavlja staro vreme sekvence. Dug frame pri brzom klizanju je ne restartuje:
+  tada se samo stopala ponovo postavljaju ispod tela. Chuck koristi proceduralni stav sa istim
   niskim položajem ruku.
 
 Za najjednostavniji pregled otvori igru i iz menija izaberi **Training → Free
@@ -58,12 +61,12 @@ protivnika da preuzme loptu. Testiraj van kontakta:
 1. Dodirni L1 dok su obe palice u centru. Prati pokret obe ruke kroz sekvencu
    (~5,33 s) i proveri da obe ostaju iznad glave kad se završi. Ponovi uz držan
    R1 tokom sekvence i probaj dvostruki dodir R1 u završnoj pozi.
-2. Otključaj R1, pomeri samo LS i pusti ga. Shaq ostaje nisko, sa otvorenim
-   šakama u visini kukova oko 20 cm bočno, dlanovima prema protivniku.
+2. Otključaj R1, pomeri samo LS i pusti ga. Shaq ostaje nisko i korača, a ramena
+   i ruke nastavljaju sekvencu i ostaju u njenoj pozi i posle puštanja LS.
 3. Isključi pa ponovo uključi L1. Tokom sekvence pomeri samo RS levo, desno i
    gore pa ga pusti. Proveri odgovarajuće gestove i povratak šaka uz kukove.
-4. U novom ulazu drži R1 i pomeri LS bočno. Proveri da palica prekida sekvencu
-   i započinje ubrzano bočno klizanje u niskom stavu.
+4. U novom ulazu drži R1 i pomeri LS bočno. Proveri da noge odmah započinju
+   ubrzano bočno klizanje u niskom stavu, dok ruke nastavljaju sekvencu.
 
 ```bash
 node --import tsx --test --test-isolation=none tests/imported-defense.test.ts
