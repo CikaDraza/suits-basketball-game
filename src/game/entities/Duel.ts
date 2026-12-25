@@ -5,7 +5,7 @@ import { COURT, HOOP } from '../court/constants';
 import { syncBallCollision } from '../physics/ballCollision';
 import {
   cancelDribbleSkill,
-  protectedBallTarget,
+  inboundCatchTarget,
   requestDribbleSkill,
   stepBallHandling,
 } from '../simulation/ballHandling';
@@ -17,7 +17,11 @@ import {
   type SkillVector,
 } from '../input/skillGesture';
 import { rightStickDebug } from '../input/rightStickDebug';
-import { createDefensiveHandInput, hasRaisedDefensiveHands } from '../input/defensiveHands';
+import {
+  createDefensiveHandInput,
+  hasRaisedDefensiveHands,
+  type DefensiveHands,
+} from '../input/defensiveHands';
 import {
   defensivePushImpulse,
   forearmContacts,
@@ -29,7 +33,7 @@ import { defensiveStanceYaw } from './defensiveFacing';
 import { movementRequests } from './locomotionDebug';
 import { measureJump, requestSmallJump, stepSmallJump } from '../simulation/smallJump';
 import { createInboundPassController } from '../simulation/inboundPassController';
-import { isOnCourt, type PassPoint } from '../simulation/tacticalPass';
+import { isOnCourt, type PassCall, type PassPoint } from '../simulation/tacticalPass';
 import { approachVelocity } from '../simulation/movement';
 import type { RapierRigidBody } from '@react-three/rapier';
 import { config as c, level, type Legend } from '../data/gameConfig';
@@ -270,6 +274,8 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         vector: direction,
         opponentNear: forearmTargetAhead(slot),
       });
+      // Every sample counts: a whole touch flick can arrive and end within one frame.
+      showPassCall(slot, callOf(player.defenseHands));
       skillInputs[slot].sample({ ...offenseSample, vector: direction });
     };
     if (touch && touchSamples.length) {
@@ -470,10 +476,45 @@ function currentForearmGap(slot: number, mode: ForearmMode) {
 }
 
 /** Translate the last rendered hand offset by the body's exact current physics position. */
-function receiverCatchTarget(slot: PlayerSlot): PassPoint {
+function receiverCatchTarget(slot: PlayerSlot, call: PassCall | null = null): PassPoint {
   const p = duel.players[slot];
   const body = bodies.players[slot]?.translation() ?? { x: p.x, y: c.physics.bodyY, z: p.z };
-  return protectedBallTarget(p.legend, body, p.angle, p.mode === 'post', { x: 0, y: 0, z: 0 });
+  return inboundCatchTarget(p.legend, body, p.angle, p.mode === 'post', call, {
+    x: 0,
+    y: 0,
+    z: 0,
+  });
+}
+/** RS left or right shows that hand; forward shows both up, or pushes with the forearm. */
+const callOf = (hands: DefensiveHands): PassCall | null =>
+  hands === 'left' || hands === 'right'
+    ? hands
+    : hands === 'up' || hands === 'forearm' || hands === 'push'
+      ? 'up'
+      : null;
+/** The receiver shows where he wants the inbound; the throw follows it for a moment. */
+function showPassCall(slot: number, call: PassCall | null) {
+  const p = duel.players[slot];
+  if (!call || duel.ballState !== 'inbound' || duel.inboundOwner !== slot) return;
+  if (p.passCall !== call || duel.time - p.passCallAt > c.inbound.passing.callMemory)
+    p.passCallSince = duel.time;
+  p.passCall = call;
+  p.passCallAt = duel.time;
+}
+/** The CPU asks over a defender right in front of him, or to the side he left open. */
+function cpuPassCall(p: Fighter, o: Fighter): PassCall | null {
+  if (dist(p, o) > c.inbound.aiCallRange) return null;
+  const s = Math.sin(p.angle),
+    cs = Math.cos(p.angle);
+  const left = (o.x - p.x) * cs - (o.z - p.z) * s,
+    ahead = (o.x - p.x) * s + (o.z - p.z) * cs;
+  if (Math.abs(left) < c.inbound.aiCallFront) return ahead > 0 ? 'up' : null;
+  return left > 0 ? 'right' : 'left';
+}
+/** The hand the receiver is showing, or showed within the last moment. */
+export function freshPassCall(slot: number): PassCall | null {
+  const p = duel.players[slot];
+  return p.passCall && duel.time - p.passCallAt <= c.inbound.passing.callMemory ? p.passCall : null;
 }
 // ---------------------------------------------------------------- possession
 function releaseOffensivePost(slot: number) {
@@ -567,6 +608,7 @@ function inbound(owner: number, reason: InboundReason) {
   duel.players.forEach((p) => {
     p.charge = 0;
     p.stanceContest = false;
+    p.passCall = null;
     p.handling = 'hold';
     cancelHeldMovement(p);
     if (p.mode === 'contest' || p.mode === 'shoot' || p.mode === 'post') p.mode = 'idle';
@@ -600,12 +642,20 @@ const inboundPassController = createInboundPassController({
   source: level.inbound,
   court: PASS_COURT,
   getCatchTarget: receiverCatchTarget,
+  getPassCall: freshPassCall,
   onPossession: (slot, intercepted) => {
     if (intercepted) duel.interceptions++;
     gain(slot, intercepted ? 'interception' : 'inbound-catch');
     if (intercepted && fixedAttacker() !== null) return;
+    const call = duel.inboundPass?.call ?? null;
     say(
-      intercepted ? 'INTERCEPTED. Read the passing lane.' : 'Caught. Two hands, chest high.',
+      intercepted
+        ? 'INTERCEPTED. Read the passing lane.'
+        : call === 'up'
+          ? 'Caught over the top.'
+          : call
+            ? `Caught at the ${call} hand.`
+            : 'Caught. Two hands, chest high.',
       slot,
     );
   },
@@ -1019,13 +1069,32 @@ function cpu(i: number, dt: number): Input {
       tx = spot.x + side * c.inbound.getOpenSpread;
       tz = spot.z - c.inbound.getOpenDistance;
       q = duel.inboundStage === 'position' && p.mode !== 'post';
+      const intoWindow = c.inbound.passWindow - duel.inboundClock;
+      // Show the hand a moment before asking for the ball: a defender can read it.
+      if (duel.inboundStage === 'pass' && intoWindow >= duel.aiPassAt - c.inbound.aiCallTell)
+        showPassCall(i, p.passCall ?? cpuPassCall(p, o));
       inbound =
         useGameStore.getState().phase === 'INBOUND_PHASE' &&
         duel.inboundStage === 'pass' &&
-        c.inbound.passWindow - duel.inboundClock >= duel.aiPassAt;
+        intoWindow >= duel.aiPassAt;
       return toward(tx, tz);
     }
     const rcv = duel.players[duel.inboundOwner];
+    const shown = freshPassCall(duel.inboundOwner);
+    if (
+      (shown === 'left' || shown === 'right') &&
+      duel.time - rcv.passCallSince >= c.inbound.aiReadDelay
+    ) {
+      // He read the hand: step to it, on the ball's side, to meet the pass there.
+      const hand = receiverCatchTarget(duel.inboundOwner as PlayerSlot, shown);
+      const hx = spot.x - hand.x,
+        hz = spot.z - hand.z,
+        hl = Math.hypot(hx, hz) || 1;
+      return toward(
+        hand.x + (hx / hl) * c.inbound.aiReadGap,
+        hand.z + (hz / hl) * c.inbound.aiReadGap,
+      );
+    }
     const dx = spot.x - rcv.x,
       dz = spot.z - rcv.z,
       dl = Math.hypot(dx, dz) || 1;
@@ -1045,7 +1114,12 @@ function cpu(i: number, dt: number): Input {
   if (duel.ballState === 'pass' && i === duel.inboundOwner && duel.inboundPass) {
     // Meet the release target. Chasing the ball's current floor projection would
     // pull the receiver back toward the sideline and away from a physical lob.
-    const { target } = duel.inboundPass;
+    const { target, call } = duel.inboundPass;
+    if (call) {
+      // Bring the hand he showed, not his chest, to where the ball is going.
+      const hand = receiverCatchTarget(i as PlayerSlot, call);
+      return toward(target.x - (hand.x - p.x), target.z - (hand.z - p.z));
+    }
     return toward(target.x - p.gripOffset.x, target.z - p.gripOffset.z);
   }
   p.rest = p.energy < c.ai.restThreshold ? true : p.energy > c.ai.restUntil ? false : p.rest;
@@ -1655,7 +1729,11 @@ export function tickDuel(delta: number) {
           !((duel.ballState === 'inbound' || duel.ballState === 'pass') && duel.inboundOwner === i)
             ? stanceYaw
             : !owner && inboundPlay
-              ? facing(p, duel.ball.x, duel.ball.z)
+              ? // A ball thrown to a shown hand: keep facing the inbounder, so the hand
+                // stays where the ball is going instead of swinging after it.
+                duel.ballState === 'pass' && duel.inboundPass?.call
+                ? facing(p, level.inbound.x, level.inbound.z)
+                : facing(p, duel.ball.x, duel.ball.z)
               : facing(p, rim.x, rim.z) + Math.PI;
       else if (anchored || p.charge > 0)
         targetAngle = facing(p, rim.x, rim.z); // triple threat faces the rim

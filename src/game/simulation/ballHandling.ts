@@ -1,6 +1,6 @@
 import { config, type Legend } from '../data/gameConfig';
 import { clamp } from '../utils/math';
-import type { PassPoint } from './tacticalPass';
+import type { PassCall, PassPoint } from './tacticalPass';
 import { createDribbleShape, writeDribbleShape, type DribbleShape } from './dribbleProfile';
 
 export interface DribbleSkillRequest {
@@ -199,6 +199,34 @@ export function protectedBallTarget(
   const settings = config.ballControl[legend];
   return localToCourt(
     { x: 0, y: settings.holdHeight - (post ? settings.postDrop : 0), z: settings.holdForward },
+    body,
+    angle,
+    out,
+  );
+}
+/**
+ * Where an inbound meets the receiver: the chest hold, or the hand he showed for it
+ * (out to one side at shoulder height, or both above his head), measured on the rigs.
+ */
+export function inboundCatchTarget(
+  legend: Legend,
+  body: PassPoint,
+  angle: number,
+  post: boolean,
+  call: PassCall | null,
+  out: PassPoint,
+): PassPoint {
+  if (!call) return protectedBallTarget(legend, body, angle, post, out);
+  const height = config.player[legend].height;
+  const reach = config.inbound.passing;
+  return localToCourt(
+    call === 'up'
+      ? { x: 0, y: height * reach.callUpHeight, z: reach.callForward }
+      : {
+          x: (call === 'left' ? 1 : -1) * height * reach.callSideReach,
+          y: height * reach.callSideHeight,
+          z: reach.callForward,
+        },
     body,
     angle,
     out,

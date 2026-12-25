@@ -80,6 +80,9 @@ function createFighter(slot: number, legend: Legend): Fighter {
     slideCommandYaw: null,
     sprintExhausted: false,
     passRequestAt: -Infinity,
+    passCall: null,
+    passCallAt: -Infinity,
+    passCallSince: -Infinity,
   };
 }
 

@@ -6,6 +6,8 @@ export interface PassPoint {
   z: number;
 }
 export type InboundPassType = 'chest' | 'lob';
+/** The hand the receiver shows for the inbound: one side, or both above his head. */
+export type PassCall = 'left' | 'right' | 'up';
 export type InboundPassOutcome =
   'flying' | 'caught' | 'intercepted' | 'deflected' | 'missed' | 'out';
 
@@ -43,6 +45,8 @@ export interface InboundPassPlan {
   risky: boolean;
   /** The defender stood at the ball: a big lob over him that he cannot take on its way up. */
   overSpotGuard: boolean;
+  /** The hand the receiver showed: the imaginary inbounder throws to it, over or around the defense. */
+  call: PassCall | null;
   source: PassPoint;
   /** Exact live hands position at release. The risky lob may overthrow this target. */
   target: PassPoint;
@@ -104,6 +108,7 @@ export function planInboundPass(
   gravity: PassPoint,
   court: PassCourt,
   settings: PassingSettings,
+  call: PassCall | null = null,
 ): InboundPassPlan | null {
   if (!isOnCourt(receiver, court) || !isOnCourt(hands, court)) return null;
   const lane = passingLane(source, hands, defender);
@@ -115,7 +120,10 @@ export function planInboundPass(
   // Every pass starts at the ball, so a defender parked there would reach any chest pass.
   const spotGuard =
     Math.hypot(defender.x - source.x, defender.z - source.z) <= settings.spotGuardRadius;
-  const type = (fronting || spotGuard) && gravity.y < 0 ? 'lob' : 'chest';
+  // A shown hand decides the throw: up over the top, or straight to the hand on that side.
+  const lob = call ? call === 'up' : fronting || spotGuard;
+  const type = lob && gravity.y < 0 ? 'lob' : 'chest';
+  // Over the top of a defender at the ball is always the big lob.
   const overSpotGuard = spotGuard && type === 'lob';
   const risky =
     type === 'lob' &&
@@ -160,6 +168,7 @@ export function planInboundPass(
     type,
     risky,
     overSpotGuard,
+    call,
     source: { ...source },
     target,
     aim,

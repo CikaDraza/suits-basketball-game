@@ -1,7 +1,7 @@
 import type { Legend } from '../data/gameConfig';
 import type { DefensiveHands } from '../input/defensiveHands';
 import type { SmallJump } from './smallJump';
-import type { InboundPassPlan, InboundPassOutcome, PassPoint } from './tacticalPass';
+import type { InboundPassPlan, InboundPassOutcome, PassCall, PassPoint } from './tacticalPass';
 
 export type PlayerSlot = 0 | 1;
 export type BallState =
@@ -94,6 +94,11 @@ export interface Fighter {
   sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;
+  /** The hand this receiver last showed at the inbound: the throw goes there. */
+  passCall: PassCall | null;
+  /** When he last showed it, and since when he has been showing that same hand. */
+  passCallAt: number;
+  passCallSince: number;
 }
 
 export interface PhysicalInboundPass extends InboundPassPlan {

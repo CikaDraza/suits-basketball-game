@@ -20,7 +20,7 @@ import { clamp, dampingFactor } from '../utils/math';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
 import { useHarnessStore } from '../state/harnessStore';
 import type { PlayerSlot } from '../simulation/types';
-import { bodies, duel, isHumanPlayer, lastDefensiveHandGesture } from './Duel';
+import { bodies, duel, freshPassCall, isHumanPlayer, lastDefensiveHandGesture } from './Duel';
 import { hoop } from '../court/hoopRig';
 import { createShadowTexture } from '../court/courtGeometry';
 import { createFaceController } from './faceController';
@@ -29,7 +29,7 @@ import { contactArm } from './locomotion';
 import { createHandContactPose } from './handContactPose';
 import { applyDefensiveArmPose } from './defensiveArmPose';
 import { createDefensiveArmContact } from './defensiveArmContact';
-import { protectedBallTarget, smoothUnit } from '../simulation/ballHandling';
+import { inboundCatchTarget, smoothUnit } from '../simulation/ballHandling';
 import { HandContactDebug } from './HandContactDebug';
 import { createLegRig } from './legRig';
 import { createGaitState, stepGait, takeOverFeet, type GaitTuning } from './gait';
@@ -438,6 +438,8 @@ export function Character({ index, legend }: CharacterProps) {
     const preview = harness.testMode ? harness.defensivePose[index] : null;
     const pushAge = t - (preview === 'push' ? harness.defensivePoseAt[index] : p.defensePushAt);
     const pushingArms = pushAge >= 0 && pushAge < config.defense.hands.pushDuration;
+    // The receiver keeps showing the hand he called the inbound with, until it is thrown.
+    const shownCall = awaitingPass && duel.ballState === 'inbound' ? freshPassCall(index) : null;
     const explicitHands = p.chargeStance
       ? 'charge'
       : (preview ??
@@ -445,7 +447,9 @@ export function Character({ index, legend }: CharacterProps) {
           ? 'push'
           : p.defenseHands === 'none' && p.stanceContest
             ? 'up'
-            : p.defenseHands));
+            : p.defenseHands === 'none' && shownCall
+              ? shownCall
+              : p.defenseHands));
     const contactPosture =
       !p.sprinting &&
       (explicitHands === 'brace' || explicitHands === 'forearm' || explicitHands === 'push');
@@ -1309,7 +1313,10 @@ export function Character({ index, legend }: CharacterProps) {
     if (bodies.ballMesh) bodies.ballMesh.getWorldPosition(ballPoint);
     else ballPoint.set(duel.ball.x, duel.ball.y, duel.ball.z);
     const bodyPoint = body?.translation() ?? { x: p.x, y: bodyY, z: p.z };
-    protectedBallTarget(legend, bodyPoint, p.angle, p.mode === 'post', catchPoint);
+    // A ball thrown to a shown hand is met there, out to the side or above the head.
+    const flightCall =
+      awaitingPass && duel.ballState === 'pass' ? (duel.inboundPass?.call ?? null) : null;
+    inboundCatchTarget(legend, bodyPoint, p.angle, p.mode === 'post', flightCall, catchPoint);
     // hands reach for the pass only once it is close: until then the call-for-pass arm
     // (or relaxed arms) stay visible; IK then owns both arms through the catch
     const incoming = receiving;

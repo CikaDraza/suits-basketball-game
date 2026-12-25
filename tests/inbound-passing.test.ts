@@ -4,12 +4,14 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { config, level } from '../src/game/data/gameConfig';
 import { COURT, HOOP } from '../src/game/court/constants';
 import { PLAYER_COLLISION_GROUPS } from '../src/game/physics/ballCollision';
+import { inboundCatchTarget, protectedBallTarget } from '../src/game/simulation/ballHandling';
 import { createInboundPassController } from '../src/game/simulation/inboundPassController';
 import { createDuelState } from '../src/game/simulation/runtime';
 import {
   ballisticVelocity,
   crossesDefenderReach,
   planInboundPass,
+  type PassCall,
 } from '../src/game/simulation/tacticalPass';
 
 const court = {
@@ -145,8 +147,108 @@ test('3D sweeps detect a timed crossing between endpoints and reject a ball abov
   });
 });
 
+/** Palms of the side and raised-hand poses, measured on the rigs in local space. */
+const measuredPalms = {
+  shaq: { left: { x: 0.93, y: 1.79 }, right: { x: -0.96, y: 1.78 }, up: 2.54 },
+  chuck: { left: { x: 0.84, y: 1.65 }, right: { x: -0.87, y: 1.64 }, up: 2.33 },
+} as const;
+const zero = () => ({ x: 0, y: 0, z: 0 });
+/** Rapier keeps body positions in 32-bit floats. */
+const near = (actual: { x: number; y: number; z: number }, expected: typeof actual) =>
+  assert.ok(
+    Math.hypot(actual.x - expected.x, actual.y - expected.y, actual.z - expected.z) < 1e-5,
+    `${JSON.stringify(actual)} should equal ${JSON.stringify(expected)}`,
+  );
+
+test('a shown hand is met out to that side at shoulder height, or above the head', () => {
+  for (const legend of ['shaq', 'chuck'] as const) {
+    const palms = measuredPalms[legend];
+    for (const angle of [0, Math.PI / 2, -2.2]) {
+      const body = { x: 6, y: config.physics.halfHeight + config.physics.radius, z: 2 };
+      // Facing (sin a, cos a), so the anatomical left is (cos a, -sin a).
+      const local = (point: { x: number; y: number; z: number }) => ({
+        x: (point.x - body.x) * Math.cos(angle) - (point.z - body.z) * Math.sin(angle),
+        y: point.y,
+        z: (point.x - body.x) * Math.sin(angle) + (point.z - body.z) * Math.cos(angle),
+      });
+      const left = local(inboundCatchTarget(legend, body, angle, false, 'left', zero()));
+      const right = local(inboundCatchTarget(legend, body, angle, false, 'right', zero()));
+      const up = local(inboundCatchTarget(legend, body, angle, false, 'up', zero()));
+      for (const [hand, palm] of [
+        [left, palms.left],
+        [right, palms.right],
+      ] as const) {
+        assert.ok(Math.abs(hand.x - palm.x) < 0.05, `${legend} side reach ${hand.x}`);
+        assert.ok(Math.abs(hand.y - palm.y) < 0.05, `${legend} side height ${hand.y}`);
+      }
+      assert.ok(Math.abs(up.x) < 1e-9 && Math.abs(up.y - palms.up) < 0.05);
+      assert.ok(up.y > config.player[legend].height, 'Both hands above the head.');
+      assert.deepEqual(
+        inboundCatchTarget(legend, body, angle, true, null, zero()),
+        protectedBallTarget(legend, body, angle, true, zero()),
+        'No hand shown: the ball comes to the chest as before.',
+      );
+    }
+  }
+});
+
+test('the shown hand decides the throw over any defense: up is a lob, a side is a chest pass', () => {
+  const height = config.player.shaq.height;
+  const up = { x: receiver.x, y: height * settings.callUpHeight, z: receiver.z };
+  for (const guard of [openDefender, frontingDefender, ...spotGuards]) {
+    const atBall = Math.hypot(guard.x - source.x, guard.z - source.z) <= settings.spotGuardRadius;
+    const call = (palms: typeof hands, shown: PassCall) =>
+      planInboundPass(
+        source,
+        receiver,
+        palms,
+        guard,
+        config.player.chuck.height,
+        gravity,
+        court,
+        settings,
+        shown,
+      )!;
+    const over = call(up, 'up');
+    assert.equal(over.type, 'lob');
+    assert.equal(over.call, 'up');
+    assert.deepEqual(over.aim, up, 'Over the top still lands in the raised hands.');
+    assert.equal(over.overSpotGuard, atBall, 'Over a defender at the ball it is the big lob.');
+    assert.ok(
+      Math.abs(over.apex - (up.y + (atBall ? settings.spotLobRise : settings.lobRise))) < 1e-9,
+    );
+    for (const side of ['left', 'right'] as const) {
+      const hand = { x: receiver.x + (side === 'left' ? 0.93 : -0.96), y: 1.79, z: receiver.z };
+      const chest = call(hand, side);
+      assert.equal(chest.type, 'chest', `${side} hand against ${JSON.stringify(guard)}`);
+      assert.equal(chest.call, side);
+      assert.equal(chest.overSpotGuard, false);
+      assert.deepEqual(chest.target, hand);
+    }
+  }
+  // Up into deep paint is still the risky lob off the glass: no free dunks.
+  const deep = { x: 1.6, y: 0.92, z: 0 };
+  const deepUp = planInboundPass(
+    source,
+    deep,
+    { ...deep, y: 2.5 },
+    openDefender,
+    2,
+    gravity,
+    court,
+    settings,
+    'up',
+  )!;
+  assert.equal(deepUp.risky, true);
+});
+
 const initialized = RAPIER.init();
-async function fixture(target = receiver, guard = openDefender) {
+async function fixture(
+  target = receiver,
+  guard = openDefender,
+  passing: Partial<typeof settings> = {},
+  call: PassCall | null = null,
+) {
   await initialized;
   const world = new RAPIER.World(gravity);
   world.timestep = 1 / config.physics.timestep;
@@ -193,10 +295,25 @@ async function fixture(target = receiver, guard = openDefender) {
   const controller = createInboundPassController({
     runtime,
     bodies: { players, ball },
-    config,
+    config: { ...config, inbound: { ...config.inbound, passing: { ...settings, ...passing } } },
     court,
     source,
-    getCatchTarget: (slot) => ({ ...players[slot].translation(), y: 1.45 }),
+    getCatchTarget: (slot, shown) =>
+      shown
+        ? inboundCatchTarget(
+            runtime.players[slot].legend,
+            players[slot].translation(),
+            0,
+            false,
+            shown,
+            {
+              x: 0,
+              y: 0,
+              z: 0,
+            },
+          )
+        : { ...players[slot].translation(), y: 1.45 },
+    getPassCall: (slot) => (slot === 0 ? call : null),
     onPossession: (slot, intercepted) => {
       caught = slot;
       runtime.owner = slot;
@@ -265,25 +382,35 @@ test('a normal lob clears a fronting defender and remains catchable', async () =
   }
 });
 
-for (const overHead of [true, false]) {
-  test(`a defender parked at the ball ${overHead ? 'cannot take the big lob with R on its way up' : 'would reach it there without the rule'}`, async () => {
-    const game = await fixture(receiver, spotGuards[0]);
+const camperRules = {
+  'both rules': 'cannot take the big lob with R on its way up',
+  'the zone alone': 'cannot take it at the ball even without the big-lob rule',
+  'no rule': 'would reach it there without the zone and the big lob',
+} as const;
+for (const [rules, title] of Object.entries(camperRules)) {
+  test(`a defender parked at the ball ${title}`, async () => {
+    // The control (no rule) shows the ball leaves the spot inside his reach.
+    const game = await fixture(
+      receiver,
+      spotGuards[0],
+      rules === 'no rule' ? { interceptZone: Infinity } : {},
+    );
     try {
       const guard = game.runtime.players[1];
       guard.prevR = true;
       guard.interceptUntil = 10;
       assert.equal(game.controller.launch(0), true);
       assert.equal(game.runtime.inboundPass!.overSpotGuard, true);
-      // The control: the same flight without the rule, to show the ball starts in his reach.
-      game.runtime.inboundPass!.overSpotGuard = overHead;
+      game.runtime.inboundPass!.overSpotGuard = rules === 'both rules';
       let height = 0;
       for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) {
         game.step();
         height = Math.max(height, game.ball.translation().y);
       }
-      assert.equal(game.caught, overHead ? 0 : 1);
-      assert.equal(game.runtime.interceptions, overHead ? 0 : 1);
-      if (overHead) {
+      const taken = rules === 'no rule';
+      assert.equal(game.caught, taken ? 1 : 0);
+      assert.equal(game.runtime.interceptions, taken ? 1 : 0);
+      if (!taken) {
         assert.equal(game.runtime.inboundPass!.outcome, 'caught');
         assert.ok(height > 4.3, `The big lob peaked at ${height.toFixed(2)} m.`);
       }
@@ -330,13 +457,19 @@ test('a deep-paint lob physically rebounds off the Rapier board and cannot auto-
 });
 
 for (const attempt of ['timed', 'none', 'expired'] as const) {
-  test(`a crossing defender ${attempt === 'timed' ? 'intercepts with R' : 'cannot intercept with ' + attempt + ' R'}`, async () => {
+  test(`a defender crossing near the receiver ${attempt === 'timed' ? 'intercepts with R' : 'cannot intercept with ' + attempt + ' R'}`, async () => {
     const game = await fixture();
     try {
       game.controller.launch(0);
-      game.players[1].setTranslation({ x: 5.1, y: 0.92, z: 4 }, true);
+      game.players[1].setTranslation({ x: 5.1, y: 0.92, z: 3.3 }, true);
+      // R as the ball comes in, never, or long before it.
+      while (game.runtime.ballState === 'pass' && game.ball.translation().z > 4.3) game.step();
+      assert.equal(game.runtime.ballState, 'pass');
       game.runtime.players[1].prevR = attempt !== 'none';
-      game.runtime.players[1].interceptUntil = attempt === 'timed' ? 0.25 : -1;
+      game.runtime.players[1].interceptUntil =
+        attempt === 'timed'
+          ? game.runtime.time + settings.interceptWindow
+          : game.runtime.time - 0.01;
       for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) game.step();
       assert.equal(game.caught, attempt === 'timed' ? 1 : 0);
       assert.equal(game.runtime.interceptions, attempt === 'timed' ? 1 : 0);
@@ -345,6 +478,84 @@ for (const attempt of ['timed', 'none', 'expired'] as const) {
     }
   });
 }
+
+for (const call of ['left', 'right', 'up'] as const) {
+  test(`a pass to the shown ${call} hand flies there over a fronting defender and is caught there`, async () => {
+    const game = await fixture(receiver, frontingDefender, {}, call);
+    try {
+      assert.equal(game.controller.launch(0), true);
+      const flight = game.runtime.inboundPass!;
+      const hand = inboundCatchTarget('shaq', receiver, 0, false, call, zero());
+      assert.equal(flight.call, call);
+      assert.equal(flight.type, call === 'up' ? 'lob' : 'chest');
+      near(flight.target, hand);
+      for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) game.step();
+      assert.equal(game.caught, 0);
+      assert.equal(flight.outcome, 'caught');
+      const ball = game.ball.translation();
+      assert.ok(
+        Math.hypot(ball.x - hand.x, ball.y - hand.y, ball.z - hand.z) < 0.5,
+        `Caught at the ${call} hand.`,
+      );
+    } finally {
+      game.world.free();
+    }
+  });
+}
+
+test('a hand shown out over the line falls back to the chest pass', async () => {
+  // Facing the inbounder at the far end line, his left hand would be off the court.
+  const atLine = { x: level.bounds.maxX - 0.5, y: 0.92, z: 1.5 };
+  const game = await fixture(atLine, openDefender, {}, 'left');
+  try {
+    assert.equal(game.controller.launch(0), true);
+    assert.equal(game.runtime.inboundPass!.call, null);
+    assert.equal(game.runtime.inboundPass!.type, 'chest');
+    near(game.runtime.inboundPass!.target, { ...atLine, y: 1.45 });
+  } finally {
+    game.world.free();
+  }
+});
+
+for (const read of [true, false]) {
+  test(`a defender who ${read ? 'read the shown hand takes the pass there' : 'guessed the other hand cannot reach it'} with R`, async () => {
+    const game = await fixture(receiver, openDefender, {}, 'left');
+    try {
+      game.controller.launch(0);
+      // He steps in front of a hand, on the ball's side of it.
+      const hand = inboundCatchTarget('shaq', receiver, 0, false, read ? 'left' : 'right', zero());
+      game.players[1].setTranslation({ x: hand.x, y: 0.92, z: hand.z + 0.45 }, true);
+      game.runtime.players[1].prevR = true;
+      game.runtime.players[1].interceptUntil = 10;
+      for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) game.step();
+      assert.equal(game.caught, read ? 1 : 0);
+      assert.equal(game.runtime.inboundPass!.outcome, read ? 'intercepted' : 'caught');
+    } finally {
+      game.world.free();
+    }
+  });
+}
+
+test('a defender crossing the lane far from the receiver cannot cut the throw from up high', async () => {
+  for (const interceptZone of [settings.interceptZone, Infinity]) {
+    const game = await fixture(receiver, openDefender, { interceptZone });
+    try {
+      game.controller.launch(0);
+      const lane = { x: 5.15, y: 0.92, z: 5.5 };
+      assert.ok(Math.hypot(lane.x - receiver.x, lane.z - receiver.z) > settings.interceptZone + 1);
+      game.players[1].setTranslation(lane, true);
+      game.runtime.players[1].prevR = true;
+      game.runtime.players[1].interceptUntil = 10;
+      for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) game.step();
+      // The control: without the zone the same timed R takes it in the lane.
+      const taken = interceptZone === Infinity;
+      assert.equal(game.caught, taken ? 1 : 0);
+      assert.equal(game.runtime.interceptions, taken ? 1 : 0);
+    } finally {
+      game.world.free();
+    }
+  }
+});
 
 test('a receiver cutting into dunk range after a safe lob launch cannot obtain an automatic catch', async () => {
   const game = await fixture({ x: 3.9, y: 0.92, z: 0 }, { x: 4.2, y: 0.92, z: 1.7 });

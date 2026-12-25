@@ -68,9 +68,16 @@ Svaki početak i restart ide sa leve aut linije. Ko postigne koš zadržava pose
 aut pripada protivniku poslednjeg igrača koji je dodirnuo loptu.
 Na autu se oba igrača bez stava kreću slobodno i uspravno i mogu da trče, a RS
 pomera ruke i primaocu. L1, Q/J ili dugme za stav uključuje stav: primalac
-zagrađuje, a branilac ulazi u niski stav, gura i bori se za loptu. Ako branilac
-stoji kod lopte na aut liniji (do 1,5 m), dodavanje ka primaocu koji traži loptu
-na ✕/E ide velikim lobom. R ga ne preseca dok se penje.
+zagrađuje, a branilac ulazi u niski stav, gura i bori se za loptu. Loptu iza linije
+drži zamišljeni igrač iznad glave i ubacuje je odozgo. Primalac na RS pokazuje gde
+je hoće. Levo ili desno podiže tu ruku u stranu i lopta ide pravo u nju. Napred
+podiže obe ruke i lopta ide lobom preko vrha. Pokazana ruka važi još 1 s posle
+puštanja palice, a ✕/E traži dodavanje. Bez pokazane ruke lopta ide u grudi ili
+lobom preko branioca, kao ranije. Na R se preseca samo blizu primaoca, ne kod aut
+linije. Ruku koju predugo drži CPU branilac pročita posle 0,45 s i stane ispred nje.
+CPU primalac pokaže ruku 0,6 s pre zahteva, pa i ti možeš da je pročitaš. Ako
+branilac stoji kod lopte (do 1,5 m), lob ide velikim lukom i R ga ne preseca dok se
+penje.
 
 [Analiza strukture, primenjena pravila i rezultati provera](docs/code-review.md).
 
@@ -83,7 +90,7 @@ na ✕/E ide velikim lobom. R ga ne preseca dok se penje.
 
 [Shaq: popravka težina prstiju u GLB-u](docs/shaq-finger-skinning-fix.md).
 
-[Taktičko ubacivanje: putanje, fizički odskoci i presecanje na R](docs/tactical-inbound.md).
+[Taktičko ubacivanje: pokazana ruka, putanje, fizički odskoci i presecanje na R](docs/tactical-inbound.md).
 
 [Zagrađivanje: kontaktna ruka, traženje lopte i koraci unazad](docs/post-motion-fix.md).
 
