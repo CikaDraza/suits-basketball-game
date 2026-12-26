@@ -6,19 +6,19 @@ Dva izvoza iz Blender-a, ceo Shaq sa po jednim klipom na 60 fps. Igra ih ne uči
 
 - `public/models/animations/shaq_hook.glb` (`shaq_hook`, 3,77 s): Shaq u postu, dva koraka
   unazad (desna pa leva noga), okret na levoj nozi i hook desnom rukom.
-- `public/models/animations/shaq_layout.glb` (`shaq_layout`, 3,6 s): dvokorak, desna noga
+- `public/models/animations/shaq_layup.glb` (`shaq_layup`, 3,6 s): dvokorak, desna noga
   (2,1–2,5 s) pa leva (2,5–3,0 s), odraz sa leve noge, desno koleno gore i lopta jednom desnom
   rukom. Igra ga koristi kao floater i kao dvokorak iz sprinta.
 
 Komanda `node --import tsx scripts/prepare-shaq-moves.mjs` pravi:
 
-- `shaq_hook_clean.glb` (0,69 MB) i `shaq_layout_clean.glb` (0,67 MB): kostur i klipovi bez
+- `shaq_hook_clean.glb` (0,69 MB) i `shaq_layup_clean.glb` (0,67 MB): kostur i klipovi bez
   mesh-eva, sa svim ključevima nepromenjenim (`scripts/lib/compact-shaq-clip.mjs`). U
   `shaq_hook_clean.glb` je i `shaq_hook_left`, hook levom rukom. To je ogledalo desnog
   (`scripts/lib/mirror-clip.mjs`): svaka rotacija kosti se preslika preko sredine tela i
   prebaci na kost sa druge strane. Okret i putanja kukova su tačno preslikani, a lopta se od
-  ogledala razlikuje najviše 1,4 cm. Isto tako je u `shaq_layout_clean.glb` i
-  `shaq_layout_left`, dvokorak za levu ruku.
+  ogledala razlikuje najviše 1,4 cm. Isto tako je u `shaq_layup_clean.glb` i
+  `shaq_layup_left`, dvokorak za levu ruku.
 - `src/game/data/shaq-moves.json`: za svaki kadar, mereno na Shaqu iz igre: kuda idu kukovi i
   kuda gledaju, njihova visina i gde je lopta, između dlanova dok je drže obe ruke, a zatim na
   dlanu ruke koja šutira. Tu su i trenutak kada lopta stigne do čela i pravac izbačaja.
@@ -74,8 +74,8 @@ Kada Shaq dribla, drži sprint (R1) i leva palica ga pomera, a koš nije iza nje
 - RS zadržan od koša, bilo gde: floater iz trka. Noge i telo su iz dvokoraka, a ruke iz hooka,
   jednom rukom u kojoj je lopta. Ruke prelaze u hook od `armsFrom` (2,45 s) za `armsBlend`
   (0,25 s), u istoj sekundi snimka kao noge.
-- Ruka u kojoj je lopta bira snimak: za desnu `shaq_layout` (i desni hook), za levu ogledalo
-  `shaq_layout_left` (i levi hook). Ova tri poteza su u `shaq-moves.json` kao
+- Ruka u kojoj je lopta bira snimak: za desnu `shaq_layup` (i desni hook), za levu ogledalo
+  `shaq_layup_left` (i levi hook). Ova tri poteza su u `shaq-moves.json` kao
   `layupRight/Left`, `layupJumperRight/Left` i `layupFloaterRight/Left`.
 - U dometu zakucavanja (`shots.dunkRange`, uz dovoljno energije) □/X i RS ka košu ostaju
   klasičan šut, a to je zakucavanje.

@@ -122,15 +122,15 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
   const active = await loadCharacter('shaq');
   t.after(active.dispose);
   const hook = await recording(ANIMATION_PATHS.shaq.hook);
-  const floater = await recording(ANIMATION_PATHS.shaq.floater);
+  const layup = await recording(ANIMATION_PATHS.shaq.layup);
   assert.deepEqual(
-    [...hook.animations, ...floater.animations].map((clip) => clip.name).sort(),
+    [...hook.animations, ...layup.animations].map((clip) => clip.name).sort(),
     [...SHAQ_MOVE_CLIPS].sort(),
   );
   const hips = active.bones.Hips;
   const restInverse = hips.quaternion.clone().invert();
   const restPosition = hips.position.clone();
-  const layer = createImportedMove(active.model, [hook, floater]);
+  const layer = createImportedMove(active.model, [hook, layup]);
   const palms = {
     Left: createPalmSocket(active.bones.LeftHand, 'shaq', 'Left'),
     Right: createPalmSocket(active.bones.RightHand, 'shaq', 'Right'),

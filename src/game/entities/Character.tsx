@@ -58,7 +58,7 @@ const SHAQ_ASSETS = [
   ANIMATION_PATHS.shaq.smallJump,
   ANIMATION_PATHS.shaq.shot,
   ANIMATION_PATHS.shaq.hook,
-  ANIMATION_PATHS.shaq.floater,
+  ANIMATION_PATHS.shaq.layup,
   ANIMATION_PATHS.shaq.pushForearm,
   ANIMATION_PATHS.shaq.pushBoth,
   // The second take of the two-hand shove is only there to be compared in the debugger.

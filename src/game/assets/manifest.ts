@@ -21,8 +21,8 @@ export const ANIMATION_PATHS = {
     shot: 'models/animations/shaq_shoot_clean.glb',
     /** The right-hand hook, with its mirror image for the left hand. */
     hook: 'models/animations/shaq_hook_clean.glb',
-    /** The one-hand floater (filmed as a layup). */
-    floater: 'models/animations/shaq_layout_clean.glb',
+    /** The layup's two steps, with its mirror image for the left hand; also the floater. */
+    layup: 'models/animations/shaq_layup_clean.glb',
     pushForearm: 'models/animations/shaq_push_right_hand_clean.glb',
     pushBoth: 'models/animations/shaq_push_both_hands_90_clean.glb',
     /** The same shove filmed at 45°, loaded only in development to compare the two takes. */

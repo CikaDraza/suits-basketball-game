@@ -201,7 +201,7 @@
       ]
     },
     "floater": {
-      "clip": "shaq_layout",
+      "clip": "shaq_layup",
       "hand": -1,
       "from": 2.4,
       "foreheadTime": 3.0903,
@@ -259,7 +259,7 @@
       ]
     },
     "layupRight": {
-      "clip": "shaq_layout",
+      "clip": "shaq_layup",
       "hand": -1,
       "from": 2.2,
       "foreheadTime": 3.0903,
@@ -324,7 +324,7 @@
       ]
     },
     "layupLeft": {
-      "clip": "shaq_layout_left",
+      "clip": "shaq_layup_left",
       "hand": 1,
       "from": 2.2,
       "foreheadTime": 3.0928,
@@ -389,7 +389,7 @@
       ]
     },
     "layupJumperRight": {
-      "clip": "shaq_layout",
+      "clip": "shaq_layup",
       "hand": -1,
       "from": 2.2,
       "foreheadTime": 3.09,
@@ -454,7 +454,7 @@
       ]
     },
     "layupJumperLeft": {
-      "clip": "shaq_layout_left",
+      "clip": "shaq_layup_left",
       "hand": 1,
       "from": 2.2,
       "foreheadTime": 3.09,
@@ -520,7 +520,7 @@
       ]
     },
     "layupFloaterRight": {
-      "clip": "shaq_layout",
+      "clip": "shaq_layup",
       "hand": -1,
       "from": 2.2,
       "foreheadTime": 3.0608,
@@ -586,7 +586,7 @@
       ]
     },
     "layupFloaterLeft": {
-      "clip": "shaq_layout_left",
+      "clip": "shaq_layup_left",
       "hand": 1,
       "from": 2.2,
       "foreheadTime": 3.067,

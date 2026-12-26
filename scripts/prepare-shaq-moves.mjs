@@ -5,9 +5,9 @@
 //    - public/models/animations/shaq_hook.glb: in the post, two steps back (right foot, left
 //      foot), a turn on the left foot and a right-hand hook. The left-hand hook is its mirror
 //      image (scripts/lib/mirror-clip.mjs), written beside it as `shaq_hook_left`.
-//    - public/models/animations/shaq_layout.glb: two steps in, off the left foot, the right knee
-//      up and the ball up with the right hand: the one-hand floater, and off a sprint the layup.
-//      Its mirror image, `shaq_layout_left`, is the left-hand layup.
+//    - public/models/animations/shaq_layup.glb: the layup's two steps in, off the left foot, the
+//      right knee up and the ball up with the right hand: off a sprint the layup, and also the
+//      one-hand floater. Its mirror image, `shaq_layup_left`, is the left-hand layup.
 // 2. Measures each move on the game's Shaq, whole body, frame by frame: where his hips go and
 //    which way they face (the game moves his body along it), how high they ride, and where the
 //    ball is: between his palms while both hold it, then on the shooting palm. The simulation
@@ -34,7 +34,7 @@ import { mirrorClip } from './lib/mirror-clip.mjs';
 const PATH = 'src/game/data/shaq-moves.json';
 const FPS = 60;
 const HOOK = 'public/models/animations/shaq_hook_clean.glb';
-const FLOATER = 'public/models/animations/shaq_layout_clean.glb';
+const LAYUP = 'public/models/animations/shaq_layup_clean.glb';
 const SHOT = 'public/models/animations/shaq_shoot_clean.glb';
 const tuning = config.animation.moves;
 /** The meter takes the two steps into the classic shot from here; its arms hold from `set`. */
@@ -45,7 +45,7 @@ const PULL_UP_SET = PULL_UP + GREEN_END;
  * the classic shot's upper body from the meter's start.
  */
 const layup = (clip, hand, extra = {}) => ({
-  file: FLOATER,
+  file: LAYUP,
   clip,
   hand,
   from: tuning.layup.from,
@@ -55,13 +55,13 @@ const layup = (clip, hand, extra = {}) => ({
 const MOVES = {
   hookRight: { file: HOOK, clip: 'shaq_hook', hand: 'Right', from: 1.5, to: 3.767 },
   hookLeft: { file: HOOK, clip: 'shaq_hook_left', hand: 'Left', from: 1.5, to: 3.767 },
-  floater: { file: FLOATER, clip: 'shaq_layout', hand: 'Right', from: 2.4, to: 3.6 },
-  layupRight: layup('shaq_layout', 'Right'),
-  layupLeft: layup('shaq_layout_left', 'Left'),
-  layupJumperRight: layup('shaq_layout', 'Right', { shot: PULL_UP }),
-  layupJumperLeft: layup('shaq_layout_left', 'Left', { shot: PULL_UP }),
-  layupFloaterRight: layup('shaq_layout', 'Right', { arms: 'shaq_hook' }),
-  layupFloaterLeft: layup('shaq_layout_left', 'Left', { arms: 'shaq_hook_left' }),
+  floater: { file: LAYUP, clip: 'shaq_layup', hand: 'Right', from: 2.4, to: 3.6 },
+  layupRight: layup('shaq_layup', 'Right'),
+  layupLeft: layup('shaq_layup_left', 'Left'),
+  layupJumperRight: layup('shaq_layup', 'Right', { shot: PULL_UP }),
+  layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP }),
+  layupFloaterRight: layup('shaq_layup', 'Right', { arms: 'shaq_hook' }),
+  layupFloaterLeft: layup('shaq_layup_left', 'Left', { arms: 'shaq_hook_left' }),
 };
 /**
  * The ball is between both palms up to `both`, on the shooting palm from `palm`, and handed
@@ -100,17 +100,17 @@ const reports = [
     derive: (skeleton, clip) => [mirrorClip(skeleton, clip, 'shaq_hook_left')],
   }),
   await compactShaqClip({
-    clip: 'shaq_layout',
-    input: 'public/models/animations/shaq_layout.glb',
-    output: FLOATER,
-    derive: (skeleton, clip) => [mirrorClip(skeleton, clip, 'shaq_layout_left')],
+    clip: 'shaq_layup',
+    input: 'public/models/animations/shaq_layup.glb',
+    output: LAYUP,
+    derive: (skeleton, clip) => [mirrorClip(skeleton, clip, 'shaq_layup_left')],
   }),
 ];
 
 const active = await load('public/models/shaquille_oneal.glb');
 const recordings = {
   [HOOK]: await load(HOOK),
-  [FLOATER]: await load(FLOATER),
+  [LAYUP]: await load(LAYUP),
 };
 const shotRecording = await load(SHOT);
 const forehead = config.player.shaq.height - config.ball.foreheadOffset;
