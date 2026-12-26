@@ -104,6 +104,23 @@ export interface Fighter {
   /** When he last showed it, and since when he has been showing that same hand. */
   passCallAt: number;
   passCallSince: number;
+  /** Seconds the shot button has been held with the rim behind him, before he pivots. */
+  shotHold: number;
+  /** A turn on one planted foot to face the rim before the shot: the meter waits for it. */
+  shotPivot: ShotPivot | null;
+}
+
+/** Never a shot behind the back: he turns on the foot of the side he turns toward. */
+export interface ShotPivot {
+  /** 0 left, 1 right. */
+  foot: 0 | 1;
+  /** Where that foot stays planted on the court. */
+  x: number;
+  z: number;
+  /** +1 turns toward his left, −1 toward his right. */
+  direction: 1 | -1;
+  /** Turn still to go (rad). */
+  remaining: number;
 }
 
 export interface PhysicalInboundPass extends InboundPassPlan {

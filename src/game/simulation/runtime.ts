@@ -86,6 +86,8 @@ function createFighter(slot: number, legend: Legend): Fighter {
     passCall: null,
     passCallAt: -Infinity,
     passCallSince: -Infinity,
+    shotHold: 0,
+    shotPivot: null,
   };
 }
 

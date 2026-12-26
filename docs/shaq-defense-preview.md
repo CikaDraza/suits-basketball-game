@@ -10,9 +10,9 @@ position/quaternion/scale putanja i 161 ključem, bez mesh-eva. Skripta proverav
 ključ ostao isti i da se klip vezuje za aktivni kostur kao i pre.
 
 `ANIMATION_PATHS` u `src/game/assets/manifest.ts` vodi dodatne animacije,
-odvojeno od `MODEL_PATHS`. Za Shaqa su registrovani `defense`, `smallJump` i
-[guranja](defense-1.md) `pushForearm`, `pushBoth` i `pushBoth45`;
-`chuck` je prazan dok ne stignu njegovi izvozi. Budući dribble/shoot/post-up
+odvojeno od `MODEL_PATHS`. Za Shaqa su registrovani `defense`, `smallJump`,
+[`shot`](shaq-shot.md) i [guranja](defense-1.md) `pushForearm`, `pushBoth` i `pushBoth45`;
+`chuck` je prazan dok ne stignu njegovi izvozi. Budući dribble/post-up
 fajlovi nisu dodati kao prazni placeholder-i.
 
 Aktivni modeli i postojeći hod ostaju isti:

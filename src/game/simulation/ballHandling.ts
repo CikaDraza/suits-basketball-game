@@ -2,6 +2,9 @@ import { config, type Legend } from '../data/gameConfig';
 import { clamp } from '../utils/math';
 import type { PassCall, PassPoint } from './tacticalPass';
 import { createDribbleShape, writeDribbleShape, type DribbleShape } from './dribbleProfile';
+import { GREEN_START, filmedShotBall } from './shotMotion';
+
+const filmedBall: PassPoint = { x: 0, y: 0, z: 0 };
 
 export interface DribbleSkillRequest {
   kind?: 'side' | 'front' | 'behind';
@@ -356,10 +359,19 @@ export function stepBallHandling(
     if (!state.skill && state.crossing && previous < 0.5 && state.phase >= 0.5)
       state.hand = state.toHand;
   } else if (charge > 0) {
-    y +=
-      (config.player[legend].height - config.ball.foreheadOffset - y) *
-      clamp(charge / config.shots.perfectTime, 0, 1);
-    z = shape.holdForward;
+    // The ball reaches the forehead as the meter reaches the green.
+    if (filmedShotBall(legend, charge, filmedBall)) {
+      // A filmed shot has the ball between its hands: out of the hold as fast as the arms blend.
+      const into = smoothUnit(charge / config.animation.importedShot.blendIn);
+      x += (filmedBall.x - x) * into;
+      y += (filmedBall.y - y) * into;
+      z += (filmedBall.z - z) * into;
+    } else {
+      y +=
+        (config.player[legend].height - config.ball.foreheadOffset - y) *
+        clamp(charge / GREEN_START, 0, 1);
+      z = shape.holdForward;
+    }
   }
   // A quick entry must finish before the first floor contact, even when the
   // move starts from the two-hand chest hold rather than an existing dribble.

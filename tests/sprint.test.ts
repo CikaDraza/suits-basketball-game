@@ -640,11 +640,19 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   assert.equal(fighter.handling, 'dribble');
   assert.equal(fighter.sprinting, false);
   close(speed(), walk * config.player.postSpeed);
+  // His back is to the rim in the post: the held shot first turns him on the pivot foot.
   input().setAction('actionA', true);
+  step(Math.ceil(config.shots.minHold / dt) + 1);
+  assert.ok(fighter.shotPivot);
+  assert.equal(fighter.charge, 0);
+  assert.equal(fighter.sprinting, false);
+  for (let tick = 0; tick < 60 && fighter.shotPivot; tick++) step(1);
+  assert.equal(fighter.shotPivot, null);
   step(18);
   assert.ok(fighter.charge > config.shots.minHold);
   assert.equal(fighter.sprinting, false);
-  close(speed(), walk * config.player.postSpeed * config.player.chargingSpeed);
+  // Squared up with the ball gathered, he shoots from the spot.
+  assert.ok(speed() < 0.05, `${speed()} m/s`);
   input().setAction('actionA', false);
   step(1);
   assert.equal(fighter.mode, 'shoot');

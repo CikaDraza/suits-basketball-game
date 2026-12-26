@@ -71,6 +71,16 @@
         "gestureRate": 3
       }
     },
+    "importedShot": {
+      "gatherTime": 1.45,
+      "setTime": 2.15,
+      "releaseFrom": 2.65,
+      "releaseTime": 2.95,
+      "releaseRate": 2,
+      "blendIn": 0.15,
+      "releaseBlend": 0.08,
+      "blendOut": 0.3
+    },
     "importedPush": {
       "blendIn": 0.14,
       "blendOut": 0.35,
@@ -234,6 +244,8 @@
     "perfectWindow": 0.13,
     "baseAccuracy": 0.8,
     "perfectBonus": 0.22,
+    "greenEdgeBonus": 0.5,
+    "pivot": { "minAngleDeg": 90, "turnRate": 8, "footOffset": 0.27, "maxSpeed": 3 },
     "contestPenalty": 0.38,
     "distancePenalty": 0.045,
     "exhaustionPenalty": 0.3,

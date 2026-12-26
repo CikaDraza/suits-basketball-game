@@ -1,0 +1,68 @@
+import { config, type Legend } from '../data/gameConfig';
+import shaqShot from '../data/shaq-shot-path.json' with { type: 'json' };
+import type { PassPoint } from './tacticalPass';
+
+const shots = config.shots;
+const filmed = config.animation.importedShot;
+/** The meter's green: the ball reaches the forehead as the meter enters it. */
+export const GREEN_START = shots.perfectTime - shots.perfectWindow;
+export const GREEN_END = shots.perfectTime + shots.perfectWindow;
+
+/** The ball between the palms of a filmed shot, per recorded frame (scripts/prepare-shaq-shot.mjs). */
+interface FilmedBall {
+  readonly fps: number;
+  /** His hips above the court in the recording's rest pose. */
+  readonly hipsHeight: number;
+  /** When the ball reaches his forehead (s). */
+  readonly foreheadTime: number;
+  /** x to his left, y above the court, z ahead, three per frame. */
+  readonly points: readonly number[];
+}
+const FILMED: Partial<Record<Legend, FilmedBall>> = { shaq: shaqShot };
+
+/**
+ * Seconds of Shaq's filmed shot on show at `charge`: from the gather up to the ball at his
+ * forehead as the meter reaches the green, then on up to the set point above it across the green.
+ * Late in the meter he keeps holding the set point; the ball never goes behind his head.
+ */
+export function shotClipTime(charge: number) {
+  const forehead = shaqShot.foreheadTime;
+  if (charge <= GREEN_START)
+    return filmed.gatherTime + ((forehead - filmed.gatherTime) * Math.max(0, charge)) / GREEN_START;
+  const across = Math.min(1, (charge - GREEN_START) / (GREEN_END - GREEN_START));
+  return forehead + (filmed.setTime - forehead) * across;
+}
+
+/**
+ * Where the raised ball sits between the filmed palms at `charge`, in the shooter's frame
+ * (x to his left, y above the court, z ahead). Null for a player without a filmed shot.
+ */
+export function filmedShotBall(legend: Legend, charge: number, out: PassPoint): PassPoint | null {
+  const film = FILMED[legend];
+  if (!film) return null;
+  const last = film.points.length / 3 - 1;
+  const frame = Math.min(last, Math.max(0, shotClipTime(charge) * film.fps));
+  const i = Math.min(Math.floor(frame), last - 1),
+    f = frame - i;
+  const at = (axis: number) =>
+    film.points[i * 3 + axis] + (film.points[(i + 1) * 3 + axis] - film.points[i * 3 + axis]) * f;
+  out.x = at(0);
+  // He shoots standing up: the game holds his hips that much below the recording's rest pose.
+  out.y = at(1) - film.hipsHeight * config.animation.posture.uprightDrop;
+  out.z = at(2);
+  return out;
+}
+
+/** How close a release is to the middle of the green: 1 there, 0 at its edges and outside. */
+export function releasePrecision(charge: number) {
+  return Math.max(0, 1 - Math.abs(charge - shots.perfectTime) / shots.perfectWindow);
+}
+
+/** The make bonus of a release: all of it in the middle of the green, less toward its edges. */
+export function releaseBonus(charge: number) {
+  if (Math.abs(charge - shots.perfectTime) > shots.perfectWindow) return 0;
+  return (
+    shots.perfectBonus *
+    (shots.greenEdgeBonus + (1 - shots.greenEdgeBonus) * releasePrecision(charge))
+  );
+}
