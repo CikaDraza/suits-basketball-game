@@ -78,6 +78,10 @@ export interface Fighter {
   jabX: number;
   jabZ: number;
   jabCd: number;
+  /** The foot that jabs: +1 the left one, −1 the right one. */
+  jabFoot: number;
+  /** A press that went on to move him while he dribbles: it is no jab, up to its release. */
+  jabLatch: boolean;
   bite: number;
   biteX: number;
   biteZ: number;

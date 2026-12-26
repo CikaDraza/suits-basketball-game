@@ -49,8 +49,10 @@ import { createImportedJump } from './importedJump';
 import { createImportedPush, type PushMove } from './importedPush';
 import { createImportedShot } from './importedShot';
 import { createImportedMove } from './importedMove';
+import { createImportedJab } from './importedJab';
 import { GREEN_START } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
+import { jabReach } from '../simulation/jabStep';
 
 const SHAQ_ASSETS = [
   MODEL_PATHS.shaq,
@@ -288,6 +290,7 @@ export function Character({ index, legend }: CharacterProps) {
     jumpLayer,
     shotLayer,
     moveLayer,
+    jabLayer,
     pushLayer,
   } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
@@ -317,6 +320,7 @@ export function Character({ index, legend }: CharacterProps) {
         : null,
       // Both find their clips by name among the loaded recordings.
       moveLayer: hasImportedWalk ? createImportedMove(model, assets.slice(1)) : null,
+      jabLayer: hasImportedWalk ? createImportedJab(model, assets.slice(1)) : null,
       pushLayer: hasImportedWalk ? createImportedPush(model, assets.slice(1)) : null,
       // measured in the detached bind pose, before any posing
       legRig: createLegRig(model, rig.bones),
@@ -694,6 +698,8 @@ export function Character({ index, legend }: CharacterProps) {
     // The filmed move the simulation plays; its shoes go back to the gait where they stand.
     const moveLegs = moveLayer?.ownsLegs() ?? false;
     moveLayer?.step(frameDt, p.move, reset);
+    // Shaq's filmed jab: one foot out ahead and back on the spot, the ball in his hands.
+    jabLayer?.step(frameDt, grounded ? jabReach(p.jab) : 0, p.jabFoot, reset);
     if (moveLegs && !moveLayer?.ownsLegs() && !reset)
       takeOverFeet(gait, st.previousFeet, null, GAIT_TUNING);
     pushLayer?.step(
@@ -994,8 +1000,9 @@ export function Character({ index, legend }: CharacterProps) {
       }
     }
 
-    // jab step: shoulders and head sell it; the lead foot steps out via IK (pivot stays planted)
-    const jabE = p.jab > 0 ? Math.sin(Math.PI * (1 - p.jab / config.handling.jabDuration)) : 0;
+    // jab step without a filmed one (Chuck): shoulders and head sell it; the jabbing foot steps
+    // out ahead via IK while the other stays planted
+    const jabE = jabLayer ? 0 : jabReach(p.jab);
     const jabLx = p.jabX * Math.cos(p.angle) - p.jabZ * Math.sin(p.angle);
     if (jabE > 0) {
       target.lean += 0.22 * jabE;
@@ -1136,12 +1143,8 @@ export function Character({ index, legend }: CharacterProps) {
       st.offX += (0 - st.offX) * g;
       st.offZ += (0 - st.offZ) * g;
     }
-    // a small upper-body "sell" toward the jab; the feet stay on their IK targets
-    lift.current.position.set(
-      st.offX + p.jabX * 0.08 * jabE,
-      st.liftY,
-      st.offZ + p.jabZ * 0.08 * jabE,
-    );
+    // a small upper-body "sell" with the jab; the feet stay on their IK targets
+    lift.current.position.set(st.offX + fx * 0.08 * jabE, st.liftY, st.offZ + fz * 0.08 * jabE);
 
     // ---------- 5. pelvis height + grounded foot IK ----------
     let pelvisDrop = 0,
@@ -1149,12 +1152,11 @@ export function Character({ index, legend }: CharacterProps) {
     if (legRig && grounded && st.groundReady) {
       model.updateWorldMatrix(true, true);
       const sc = scratch;
-      // jab: the lead (non-pivot) foot steps out toward the fake
+      // jab: the jabbing foot steps out ahead, the other one is the pivot
       if (jabE > 0) {
-        const lead = jabLx >= 0 ? 0 : 1;
-        const foot = gait.feet[lead].target;
-        foot.x += p.jabX * 0.3 * jabE;
-        foot.z += p.jabZ * 0.3 * jabE;
+        const foot = gait.feet[p.jabFoot > 0 ? 0 : 1].target;
+        foot.x += fx * 0.3 * jabE;
+        foot.z += fz * 0.3 * jabE;
         foot.y += 0.05 * jabE;
       }
       // posture height: one controlled drop (no stacked crouch/knee/grounding offsets)
@@ -1313,6 +1315,27 @@ export function Character({ index, legend }: CharacterProps) {
       );
       model.updateWorldMatrix(true, true);
     }
+    if (jabLayer && jabLayer.debug.weight > 0) {
+      jabLayer.apply();
+      model.updateWorldMatrix(true, true);
+      if (legRig && grounded && st.groundReady) {
+        // The foot that does not jab is the pivot: it stays on the court where it stood, as
+        // the recording's does under its own stance.
+        const sc = scratch;
+        const pivot = p.jabFoot > 0 ? 1 : 0;
+        const leg = legRig.legs[pivot],
+          foot = gait.feet[pivot];
+        leg.thigh.getWorldPosition(sc.hip);
+        leg.foot.getWorldPosition(sc.ankle);
+        leg.shin.getWorldPosition(sc.pole).sub(sc.hip.add(sc.ankle).multiplyScalar(0.5));
+        sc.ankle.x = foot.target.x;
+        sc.ankle.z = foot.target.z;
+        leg.solve(sc.ankle, sc.pole);
+        model.updateWorldMatrix(true, true);
+      }
+      // The pivot holds the court; the foot that jabs leaves it.
+      if (grounded) groundFeet?.(groundPoint.y);
+    }
     if (moveLayer && moveLayer.debug.phase !== 'inactive') {
       moveLayer.apply();
       model.updateWorldMatrix(true, true);
@@ -1348,6 +1371,7 @@ export function Character({ index, legend }: CharacterProps) {
       ...(pushLayer ? { importedPush: { ...pushLayer.debug } } : {}),
       ...(shotLayer ? { importedShot: { ...shotLayer.debug } } : {}),
       ...(moveLayer ? { importedMove: { ...moveLayer.debug } } : {}),
+      ...(jabLayer ? { importedJab: { ...jabLayer.debug } } : {}),
       feet: gait.feet.map((f, i) => {
         const actual =
           legRig?.legs[i].foot.getWorldPosition(scratch.ankle) ?? scratch.ankle.copy(f.target);

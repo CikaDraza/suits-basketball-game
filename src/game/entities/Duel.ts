@@ -61,6 +61,7 @@ import {
   stepsRate,
 } from '../simulation/shotMoves';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
+import { jabFoot, jabOffsets, jabReach, type JabOffsets } from '../simulation/jabStep';
 import type { Fighter, PlayerSlot, ShotKind } from '../simulation/types';
 import { isFreeMovement, isSoloPractice, practiceAttacker, useGameStore } from '../state/gameStore';
 import {
@@ -576,6 +577,8 @@ function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -
   p.shotKind = kind;
   p.layupSide = side;
   p.move = null;
+  // He rises out of a jab still playing: its foot fades back under him.
+  p.jab = 0;
 }
 /**
  * The recording of a move takes him: a hook, the floater or a layup's two steps with the ball
@@ -741,6 +744,25 @@ const filmedMoveBall = (p: Fighter) =>
     : null;
 /** A layup gathers the ball into the recording's hands from its first step. */
 const gatheredMove = (p: Fighter) => p.move !== null && isLayup(moveFamily(p.move.clip));
+const jabCarry: JabOffsets = { hipsLeft: 0, hipsAhead: 0, footLeft: 0, footAhead: 0 };
+/**
+ * The spot the ball is carried from while Shaq jabs: held, it goes with his hips; dribbled, it
+ * bounces as far ahead as the foot that steps out, so his hand is in front of that foot. Anyone
+ * else's jab leaves the ball where it is.
+ */
+function jabBody(p: Fighter, body: PassPoint): PassPoint {
+  const reach = hasFilmedMoves(p.legend) ? jabReach(p.jab) : 0;
+  if (reach === 0) return body;
+  const step = jabOffsets(reach, p.jabFoot, jabCarry);
+  const ahead = p.handling === 'dribble' ? step.footAhead : step.hipsAhead;
+  const sin = Math.sin(p.angle),
+    cos = Math.cos(p.angle);
+  return {
+    x: body.x + step.hipsLeft * cos + ahead * sin,
+    y: body.y,
+    z: body.z - step.hipsLeft * sin + ahead * cos,
+  };
+}
 /** Player capsules a newly solid (loose/scored) ball is pushed out of. */
 const BALL_CLEARANCE = {
   players: bodies.players,
@@ -1049,7 +1071,11 @@ export function afterDuelPhysicsStep(world: World): void {
   }
   if (import.meta.env?.DEV) motionAudit.physics(world, duel, bodies);
 }
-/** Jab step: quick fake on the pivot foot. A nearby CPU defender may bite on it. */
+/**
+ * Jab step: a quick fake, one foot out ahead and back while the other stays down. Flicked to
+ * his left or right, the foot on that side steps; ahead or back, the right foot. A nearby CPU
+ * defender may bite on it, toward the flick.
+ */
 function jab(i: number, wx: number, wz: number) {
   const p = duel.players[i],
     o = duel.players[1 - i];
@@ -1057,6 +1083,7 @@ function jab(i: number, wx: number, wz: number) {
   p.jab = c.handling.jabDuration;
   p.jabX = wx / l;
   p.jabZ = wz / l;
+  p.jabFoot = jabFoot(p.angle, p.jabX, p.jabZ);
   duel.jabs++;
   sound('post');
   const cpuDefender = 1 - i === 1 && !duel.p2Human;
@@ -2034,10 +2061,24 @@ export function tickDuel(delta: number) {
         }
       }
     }
-    // ---- release a short tap to jab; a continuing press commits straight to the dribble
+    // ---- release a short tap to jab; a continuing press commits straight to the dribble.
+    // Dribbling on the spot (a human player), a press from the middle waits the same tap window
+    // without moving or turning him: let go in time it is a jab, held on it runs him.
     const stick = Math.min(1, Math.hypot(input.x, input.z));
+    const pressed = stick > c.player.minMove;
     const holding = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    if (holding && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
+    const dribbleJab =
+      human &&
+      owner &&
+      p.handling === 'dribble' &&
+      duel.ballControl.owner === i &&
+      !duel.ballControl.crossing &&
+      duel.ballControl.skill === null &&
+      p.mode === 'idle' &&
+      p.jump.grounded &&
+      (p.dirHeld > 0 || (!p.jabLatch && Math.hypot(p.moveVX, p.moveVZ) < c.handling.jabStandSpeed));
+    let jabWait = false;
+    if ((holding || dribbleJab) && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
       const action =
         input.heldFor === undefined
           ? stepHeldMovement(p, input.x, input.z, dt, c.player.minMove, c.handling.jabTapWindow)
@@ -2069,19 +2110,30 @@ export function tickDuel(delta: number) {
           if (accepted) motionAudit.executed(i, id, 'jab', { evidence: 'jab-started' });
         }
       } else if (action === 'dribble') {
-        p.handling = 'dribble';
+        // The press goes on and moves him: a jab still playing gives way to it.
         p.jab = 0;
-        duel.dribbles++;
-        sound('dribble');
-        if (import.meta.env?.DEV) {
-          const id = motionAudit.request(i, 'dribble');
-          motionAudit.decision(i, id, 'dribble', 'accepted');
-          motionAudit.executed(i, id, 'dribble', { evidence: 'held-movement-classified' });
+        p.jabLatch = pressed;
+        if (holding) {
+          p.handling = 'dribble';
+          duel.dribbles++;
+          sound('dribble');
+          if (import.meta.env?.DEV) {
+            const id = motionAudit.request(i, 'dribble');
+            motionAudit.decision(i, id, 'dribble', 'accepted');
+            motionAudit.executed(i, id, 'dribble', { evidence: 'held-movement-classified' });
+          }
         }
       }
-    } else cancelHeldMovement(p);
+      // A press still being told apart from a jab holds him where he dribbles, facing as he
+      // was, from its first tick (a touch can arrive with no time held yet).
+      jabWait = dribbleJab && pressed && action !== 'dribble';
+    } else {
+      cancelHeldMovement(p);
+      if (pressed) p.jabLatch = true;
+    }
+    if (!pressed) p.jabLatch = false;
     const anchored = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    const moving = disabled || anchored || p.chargeStance || staggering ? 0 : stick;
+    const moving = disabled || anchored || jabWait || p.chargeStance || staggering ? 0 : stick;
     const pivoting = !disabled && p.shotPivot !== null;
     const direction = stickToWorld(input.x, input.z);
     p.moving = moving;
@@ -2183,7 +2235,7 @@ export function tickDuel(delta: number) {
     let x = 0,
       z = 0;
     if (!disabled) {
-      if (!anchored && !p.chargeStance && !staggering) {
+      if (!anchored && !jabWait && !p.chargeStance && !staggering) {
         x = (p.sliding ? sideX * slideSide * stick : direction.x) * speed;
         z = (p.sliding ? sideZ * slideSide * stick : direction.z) * speed;
       }
@@ -2702,7 +2754,7 @@ export function tickDuel(delta: number) {
         duel.ballControl,
         duel.owner,
         p.legend,
-        body,
+        jabBody(p, body),
         p.angle,
         p.handling,
         p.hand,

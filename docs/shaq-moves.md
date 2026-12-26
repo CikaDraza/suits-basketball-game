@@ -1,4 +1,4 @@
-# Shaq: hook, floater, step-back, dvokorak iz sprinta i finta šuta
+# Shaq: hook, floater, step-back, dvokorak iz sprinta, finta šuta i jab step
 
 ## Snimci
 
@@ -8,7 +8,8 @@ Dva izvoza iz Blender-a, ceo Shaq sa po jednim klipom na 60 fps. Igra ih ne uči
   unazad (desna pa leva noga), okret na levoj nozi i hook desnom rukom.
 - `public/models/animations/shaq_layup.glb` (`shaq_layup_right`, 3,6 s): dvokorak, desna
   noga (2,1–2,5 s) pa leva (2,5–3,0 s), odraz sa leve noge, desno koleno gore i lopta jednom
-  desnom rukom. Igra ga koristi kao floater i kao dvokorak iz sprinta.
+  desnom rukom. Igra ga koristi kao floater i kao dvokorak iz sprinta, a njegov prvi korak
+  kao jab step.
 
 Komanda `node --import tsx scripts/prepare-shaq-moves.mjs` pravi:
 
@@ -22,7 +23,8 @@ Komanda `node --import tsx scripts/prepare-shaq-moves.mjs` pravi:
 - `src/game/data/shaq-moves.json`: za svaki kadar, mereno na Shaqu iz igre: kuda idu kukovi i
   kuda gledaju, njihova visina, kuda gledaju ramena i gde je lopta, između dlanova dok je drže
   obe ruke, a zatim na dlanu ruke koja šutira. Tu su i trenutak kada lopta stigne do čela i
-  pravac izbačaja.
+  pravac izbačaja. U `jab` su, za svaki kadar prvog koraka dvokoraka, pomeraji kukova i noge
+  koja iskorači.
 
 ## Komande na desnoj palici
 
@@ -125,6 +127,26 @@ u tu stranu, paralelno sa osnovnom linijom:
 Chuck nema snimljene poteze: iz sprinta je i dalje klasičan šut. CPU ne trči sa loptom, pa ni
 ne ulazi u dvokorak. Tastatura nema dugme za sprint.
 
+## Jab step
+
+Brz LS u bilo kom pravcu, pušten pre `handling.jabTapWindow` (0,1 s), je jab step: jedna noga
+iskorači napred i vrati se, a druga ostaje na mestu. LS na levu stranu igrača pomera levu nogu.
+LS na desnu stranu, napred ili nazad pomera desnu nogu. Noga uvek iskorači napred.
+
+Jab radi i kada igrač drži loptu i kada dribla u mestu (sporije od
+`handling.jabStandSpeed`, 0,8 m/s). U driblingu igrač čeka isti prozor od 0,1 s posle
+pritiska na LS, bez pomeranja i bez okretanja. Ako pusti LS na vreme, to je jab. Ako ga
+zadrži, kreće. U trku brz LS samo menja pravac. CPU izvodi jab samo dok drži loptu.
+
+Shaqov jab je snimljen. To je prvi korak dvokoraka (`shaq_layup_right`, 2,05–2,45 s,
+`animation.moves.jab`): desna noga ide 0,42 m napred, kukovi 0,24 m, a leva noga ostaje na
+mestu. Levi jab je ogledalo (`shaq_layup_left`). Snimak se dodaje na pozu iz igre
+(`entities/importedJab.ts`): noge, kukovi i leđa se okrenu za onoliko koliko se okrenu u
+snimku od prvog kadra koraka. Noga koja ne iskorači ostaje tamo gde je stajala. Ruke ostaju na
+lopti. Lopta u rukama se pomera sa kukovima, a lopta u driblingu odskače napred onoliko koliko
+je iskoračila noga, pa je ruka ispred noge. Chuck nema snimak: njegov jab je i dalje
+proceduralni, sa istim pravilom za nogu.
+
 ## Finta šuta
 
 Ako □/X ili RS pustiš pre zelenog polja, to je finta: lopta krene gore, vrati se u ruke i
@@ -139,4 +161,6 @@ Testovi: `tests/stick-shot.test.ts` (ulaz, potezi, finta), `tests/layup.test.ts`
 iz sprinta: dugme i RS, obe ruke, zakucavanje, puštanje tokom koraka, floater iz trka i iz
 mesta, dvokorak uz osnovnu liniju iz posta sa ramenima ka košu i upola niži luk) i
 `tests/imported-move.test.ts` (ogledalo, lopta kod čela u zelenom, lopta u snimljenim
-dlanovima, i preko ruku hooka i klasičnog šuta, kukovi i noge).
+dlanovima, i preko ruku hooka i klasičnog šuta, kukovi i noge). `tests/jab.test.ts` proverava
+jab iz držanja i iz driblinga u mestu, izbor noge, čekanje bez okretanja, prekid jaba trkom,
+položaj lopte tokom jaba i snimljene noge.

@@ -361,7 +361,8 @@ test('physical Sprint routes default and custom holds, releases and disconnects 
   for (const pad of [p1Pad, p2Pad]) pad.axes.splice(0, 2, move.x, -move.z);
   press(p1Pad, 5);
   const start = [player.translation(), opponent!.translation()];
-  step(16);
+  // Dribbling on the spot, his press first waits the tap window: let go in time it is a jab.
+  step(16 + Math.ceil(config.handling.jabTapWindow / dt));
   assert.equal(p1.sprinting, true);
   assert.equal(p2.sprinting, true);
   assert.ok(player.translation().z > start[0].z + 0.4);

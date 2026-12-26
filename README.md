@@ -113,7 +113,7 @@ penje.
 
 [Shaq: snimljeni šut, okret na pivot nozi i šut metar](docs/shaq-shot.md).
 
-[Shaq: hook, floater, step-back na RS, dvokorak iz sprinta i finta šuta](docs/shaq-moves.md).
+[Shaq: hook, floater, step-back na RS, dvokorak iz sprinta, finta šuta i jab step](docs/shaq-moves.md).
 
 [Gameplay Foundation v2: plan, status S00–S16 i regresioni baseline](plan.md).
 

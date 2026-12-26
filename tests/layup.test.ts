@@ -226,6 +226,8 @@ test('let go during the two steps, he finishes them and stops with the ball', as
   step(1 + PRESS + 3);
   assert.equal(p.move?.phase, 'steps');
   input().setAction('actionA', false);
+  // The stick too: still held when the steps end, it would dribble him on.
+  input().setAxis(0, 0);
   step(1);
   assert.equal(p.shotInput, null);
   for (let tick = 0; tick < 60 && p.move; tick++) step(1);

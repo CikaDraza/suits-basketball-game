@@ -115,6 +115,7 @@
         "armsBlend": 0.25
       },
       "baseline": { "bendFrom": 2.5, "turnTime": 0.3, "beside": 0.5 },
+      "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3
@@ -420,6 +421,7 @@
     "jabTapWindow": 0.1,
     "jabDuration": 0.34,
     "jabCooldown": 0.2,
+    "jabStandSpeed": 0.8,
     "jabFakeRange": 2.6,
     "biteChance": 0.6,
     "jabBite": 0.42,

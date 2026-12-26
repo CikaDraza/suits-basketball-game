@@ -69,6 +69,8 @@ function createFighter(slot: number, legend: Legend): Fighter {
     jabX: 0,
     jabZ: 0,
     jabCd: 0,
+    jabFoot: -1,
+    jabLatch: false,
     bite: 0,
     biteX: 0,
     biteZ: 0,
