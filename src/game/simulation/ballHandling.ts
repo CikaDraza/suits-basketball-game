@@ -1,7 +1,10 @@
 import { config, type Legend } from '../data/gameConfig';
 import { clamp } from '../utils/math';
-import type { PassPoint } from './tacticalPass';
+import type { PassCall, PassPoint } from './tacticalPass';
 import { createDribbleShape, writeDribbleShape, type DribbleShape } from './dribbleProfile';
+import { GREEN_START, filmedShotBall } from './shotMotion';
+
+const filmedBall: PassPoint = { x: 0, y: 0, z: 0 };
 
 export interface DribbleSkillRequest {
   kind?: 'side' | 'front' | 'behind';
@@ -39,6 +42,8 @@ export interface BallHandlingState {
   shape: DribbleShape | null;
   skill: DribbleSkill | null;
   lastSkill: DribbleSkill | null;
+  /** The ball is going up for a shot (or a shot fake): it glides in and out of that. */
+  raising: boolean;
 }
 export function createBallHandlingState(): BallHandlingState {
   return {
@@ -62,7 +67,18 @@ export function createBallHandlingState(): BallHandlingState {
     shape: null,
     skill: null,
     lastSkill: null,
+    raising: false,
   };
+}
+
+/** A fresh bounce from where the ball is: down from his hand, back up into it. */
+export function restartBounce(state: BallHandlingState) {
+  cancelDribbleSkill(state);
+  state.phase = 0;
+  state.entry.x = state.local.x;
+  state.entry.y = state.local.y;
+  state.entry.z = state.local.z;
+  state.entryTime = 0;
 }
 
 /** Queue a deliberate move; only a second rear flick can extend an active move. */
@@ -204,6 +220,34 @@ export function protectedBallTarget(
     out,
   );
 }
+/**
+ * Where an inbound meets the receiver: the chest hold, or the hand he showed for it
+ * (out to one side at shoulder height, or both above his head), measured on the rigs.
+ */
+export function inboundCatchTarget(
+  legend: Legend,
+  body: PassPoint,
+  angle: number,
+  post: boolean,
+  call: PassCall | null,
+  out: PassPoint,
+): PassPoint {
+  if (!call) return protectedBallTarget(legend, body, angle, post, out);
+  const height = config.player[legend].height;
+  const reach = config.inbound.passing;
+  return localToCourt(
+    call === 'up'
+      ? { x: 0, y: height * reach.callUpHeight, z: reach.callForward }
+      : {
+          x: (call === 'left' ? 1 : -1) * height * reach.callSideReach,
+          y: height * reach.callSideHeight,
+          z: reach.callForward,
+        },
+    body,
+    angle,
+    out,
+  );
+}
 export function dribbleHeight(phase: number, top: number, radius: number): number {
   const p = ((phase % 1) + 1) % 1;
   if (p < 0.5) return top - (top - radius) * (2 * p) ** 2;
@@ -223,6 +267,10 @@ export function stepBallHandling(
   current: PassPoint,
   dt: number,
   defender?: Pick<PassPoint, 'x' | 'z'>,
+  /** The ball of a filmed move in his hands, in the frame of his body, while it rises. */
+  filmed?: PassPoint | null,
+  /** The move has the ball in its hands from its first step (a layup): no meter to wait for. */
+  gathered = false,
 ): PassPoint {
   const cfg = config.ballControl,
     shape = cfg[legend];
@@ -242,6 +290,13 @@ export function stepBallHandling(
     } else cancelDribbleSkill(state);
     state.pressureSide = state.pressureForward = 0;
     state.shape ??= createDribbleShape(legend);
+  }
+  // Going up for a shot, or back down from a fake, the ball glides from where it is.
+  const raising = charge > 0 || !!filmed;
+  if (raising !== state.raising) {
+    state.raising = raising;
+    courtToLocal(current, body, angle, state.entry);
+    state.entryTime = 0;
   }
   // The physical player remains authoritative; this only changes the controlled
   // ball's reachable spacing. Pressure can expose a hand, never select another.
@@ -327,11 +382,24 @@ export function stepBallHandling(
     }
     if (!state.skill && state.crossing && previous < 0.5 && state.phase >= 0.5)
       state.hand = state.toHand;
-  } else if (charge > 0) {
-    y +=
-      (config.player[legend].height - config.ball.foreheadOffset - y) *
-      clamp(charge / config.shots.perfectTime, 0, 1);
-    z = shape.holdForward;
+  } else if (raising) {
+    // The ball reaches the forehead as the meter reaches the green.
+    const path = filmed ?? filmedShotBall(legend, charge, filmedBall);
+    if (path) {
+      filmedBall.x = path.x;
+      filmedBall.y = path.y;
+      filmedBall.z = path.z;
+      // A filmed shot has the ball between its hands: out of the hold as fast as the arms blend.
+      const into = gathered ? 1 : smoothUnit(charge / config.animation.importedShot.blendIn);
+      x += (filmedBall.x - x) * into;
+      y += (filmedBall.y - y) * into;
+      z += (filmedBall.z - z) * into;
+    } else {
+      y +=
+        (config.player[legend].height - config.ball.foreheadOffset - y) *
+        clamp(charge / GREEN_START, 0, 1);
+      z = shape.holdForward;
+    }
   }
   // A quick entry must finish before the first floor contact, even when the
   // move starts from the two-hand chest hold rather than an existing dribble.

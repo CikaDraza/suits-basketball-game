@@ -47,6 +47,9 @@ function createFighter(slot: number, legend: Legend): Fighter {
     jump: createSmallJump(),
     prevR: false,
     prevInbound: false,
+    prevSprint: false,
+    lastSprintPress: -Infinity,
+    stanceExitPending: false,
     interceptUntil: -1,
     prevX: 0,
     aiClock: 0,
@@ -80,6 +83,16 @@ function createFighter(slot: number, legend: Legend): Fighter {
     slideCommandYaw: null,
     sprintExhausted: false,
     passRequestAt: -Infinity,
+    passCall: null,
+    passCallAt: -Infinity,
+    passCallSince: -Infinity,
+    shotHold: 0,
+    shotPivot: null,
+    shotKind: 'jumper',
+    layupSide: 0,
+    shotInput: null,
+    prevStickShot: false,
+    move: null,
   };
 }
 
@@ -126,6 +139,7 @@ export function createDuelState(
     defensePushes: 0,
     forearmPushes: 0,
     shots: 0,
+    fakes: 0,
     dunks: 0,
     smashes: 0,
     flops: 0,
@@ -145,6 +159,10 @@ export function createDuelState(
     revision,
     resetTimer: 0,
     nextOwner: level.initialOwner,
+    /** Who scored the winning basket, while it plays out; -1 while the match goes on. */
+    winner: -1,
+    /** Seconds of play left after the winning basket before the result screen. */
+    finishTimer: 0,
     looseTimer: 0,
     inboundOwner: start === 'movement' ? -1 : level.initialOwner,
     inboundStage: 'position' as InboundStage,

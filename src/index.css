@@ -267,25 +267,30 @@ h2 span {
   font-size: 7px;
   letter-spacing: 1.5px;
 }
-.inbound-prompt {
-  pointer-events: auto;
-  position: absolute;
-  bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
-  left: var(--touch-inbound-left);
-  height: var(--touch-inbound-size);
-  width: var(--touch-inbound-size);
-  border-radius: 50%;
-  border: 2px solid #ee5948;
-  color: #ff7564;
-  background: #3b171bc9;
-  font-size: 30px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+/* ✕ in the touch controls during an inbound pass window: the old prompt's red, pulsing. */
+.touch-inbound-pulse {
+  animation: touch-inbound-pulse 1.2s ease-out infinite;
 }
-.inbound-prompt span {
-  font-size: 9px;
+@keyframes touch-inbound-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 #ee5948d9,
+      0 4px 10px #00000059;
+  }
+  70%,
+  100% {
+    box-shadow:
+      0 0 0 calc(var(--touch-face-size) * 0.32) #ee594800,
+      0 4px 10px #00000059;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-inbound-pulse {
+    animation: none;
+    box-shadow:
+      0 0 0 3px #ee5948b3,
+      0 4px 10px #00000059;
+  }
 }
 .full-panel {
   position: absolute;
@@ -716,16 +721,20 @@ h2 span {
   .brand-footer {
     position: static;
   }
-  .pause-panel {
+  /* The match result fits a phone held sideways the same way the pause menu does. */
+  .pause-panel,
+  .end-panel {
     justify-content: safe center;
     padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
     padding-inline: max(6%, env(safe-area-inset-left)) max(6%, env(safe-area-inset-right));
     gap: 8px;
   }
-  .pause-panel > * {
+  .pause-panel > *,
+  .end-panel > * {
     flex-shrink: 0;
   }
-  .pause-panel h2 br {
+  .pause-panel h2 br,
+  .end-panel h2 br {
     display: none;
   }
   .pause-panel .roster {
@@ -740,9 +749,20 @@ h2 span {
   .pause-panel .matchup section > p {
     margin-top: 4px;
   }
-  .pause-panel .game-btn {
+  .pause-panel .game-btn,
+  .end-panel .game-btn {
     padding-block: 8px;
     min-height: 44px;
+  }
+  .end-panel .winner-portrait {
+    height: clamp(56px, 20cqh, 112px);
+  }
+  .end-panel .final-score {
+    font-size: clamp(32px, 11cqh, 54px);
+    line-height: 1;
+  }
+  .end-panel .panel-intro {
+    max-width: 440px;
   }
   .pause-panel .panel-actions {
     row-gap: 0;
@@ -763,7 +783,9 @@ h2 span {
 
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   .pause-panel > .eyebrow,
-  .pause-panel > .panel-intro {
+  .pause-panel > .panel-intro,
+  .end-panel > .eyebrow,
+  .end-panel > .panel-intro {
     display: none;
   }
 }
@@ -779,18 +801,19 @@ h2 span {
     inset: auto;
     margin: max(20px, env(safe-area-inset-top)) 4% 0;
   }
+  /* The brand hangs 10 px under the scoreboard; trash talk grows down from it, so the name never moves. */
   .court-heading-space {
     display: block;
     position: relative;
     container: court-brand / size;
-    margin: 3px max(4%, env(safe-area-inset-right)) 0
+    margin: 10px max(4%, env(safe-area-inset-right)) 0
       max(
         var(--touch-left),
         calc(var(--touch-left) + var(--touch-stick-size) / 2 - var(--touch-face-size) * 0.775)
       );
   }
   .court-heading {
-    inset: auto auto 0 0;
+    inset: 0 auto auto 0;
     width: min(48cqw, 300px);
     line-height: 1;
   }
@@ -848,6 +871,13 @@ h2 span {
   .hud-header {
     margin: max(8px, env(safe-area-inset-top)) calc(max(4%, env(safe-area-inset-right)) + 52px) 0
       max(4%, env(safe-area-inset-left));
+  }
+}
+
+/* Very short screens (browser bars still showing): the brand needs those pixels to clear L1. */
+@media (max-height: 300px) and (orientation: landscape) and (pointer: coarse) {
+  .court-heading-space {
+    margin-top: 3px;
   }
 }
 
@@ -939,6 +969,65 @@ h2 span {
 .inbound-countdown.is-pass span,
 .inbound-countdown.is-pass b {
   color: #ff7564;
+}
+
+/* Entered before the players load: the court shows behind a big sideline-style ring. */
+.scene-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(circle, #0b111800 30%, #0b111880 85%);
+}
+.scene-loader__ring,
+.scene-loader__text {
+  grid-area: 1 / 1;
+}
+.scene-loader__ring {
+  width: min(58cqh, 46cqw, 300px);
+  aspect-ratio: 1;
+  animation: scene-loader-spin 7s linear infinite;
+  will-change: transform;
+}
+.scene-loader__ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.scene-loader__track,
+.scene-loader__arcs {
+  fill: none;
+  stroke: #ee5948;
+  stroke-width: 6;
+}
+.scene-loader__track {
+  opacity: 0.22;
+}
+/* Three arcs, each two thirds of its share of the ring, as on the parquet. */
+.scene-loader__arcs {
+  opacity: 0.9;
+  stroke-dasharray: 66.667 33.333;
+}
+.scene-loader__text {
+  max-width: min(40cqh, 34cqw, 210px);
+  padding: 4px 10px 5px;
+  border-radius: 4px;
+  background: #05080bd9;
+  border: 1px solid #ffffff2a;
+  color: #f0e8db;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: clamp(14px, 4.5cqh, 20px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1.15;
+  text-align: center;
+}
+@keyframes scene-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Control learning stays inside the pause surface; no extra playfield layer. */

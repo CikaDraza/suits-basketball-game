@@ -4,6 +4,10 @@ import { bindAnimationClip } from '../assets/animationClip';
 import { config } from '../data/gameConfig';
 
 export const SHAQ_DEFENSE_CLIP = 'SHAQ_DEFENSE_SEQUENCE_V01';
+/** A filmed frame of the stance an arm can hold: spread out to the side, or overhead. */
+export type StanceArm = 'spread' | 'overhead';
+/** Left arm first, as the arm solvers are ordered. */
+export type StanceArms = readonly [StanceArm | null, StanceArm | null];
 const LOWER = /^mixamorig:?(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
 const ARM = /^mixamorig:?(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -27,6 +31,7 @@ export function createImportedDefense(
         bone,
         lower: LOWER.test(bone.name),
         arm: ARM.test(bone.name),
+        side: /^mixamorig:?Left/.test(bone.name) ? 0 : 1,
         rest: bone.quaternion.clone(),
         from: bone.quaternion.clone(),
         armFrom: bone.quaternion.clone(),
@@ -35,16 +40,30 @@ export function createImportedDefense(
     ];
   });
   const tuning = config.animation.importedDefense;
+  const frames = tuning.arms;
+  const frameTime = (arm: StanceArm) =>
+    arm === 'spread' ? frames.spreadTime : Math.min(frames.overheadTime, clip.duration);
   const sampled = new Quaternion();
   const blended = new Quaternion();
   let requested = false;
   let interrupted = false;
+  /** The sequence ended with both hands up and now plays back down to the spread arms. */
+  let returning = false;
   let transition = tuning.blendDuration;
+  // Each arm can hold a filmed frame of the stance after RS has taken the arms from the clip.
+  const arms = [0, 1].map(() => ({ pose: null as StanceArm | null, time: 0, weight: 0 }));
+  const clearArms = () => {
+    for (const arm of arms) {
+      arm.pose = null;
+      arm.weight = 0;
+    }
+  };
   const debug = {
     clip: clip.name,
     source: 'imported-defense',
     requested: false,
-    phase: 'inactive' as 'inactive' | 'enter' | 'playing' | 'hold' | 'interrupted' | 'exit',
+    phase: 'inactive' as
+      'inactive' | 'enter' | 'playing' | 'return' | 'hold' | 'interrupted' | 'exit',
     time: 0,
     duration: clip.duration,
     weight: 0,
@@ -58,6 +77,8 @@ export function createImportedDefense(
     feetOwned: false,
     /** the gait has the feet back while the clip fades: it may bend the legs, not move the shoes */
     legsReleased: false,
+    /** Filmed frames the arms hold once RS has taken them: left arm first. */
+    arms,
   };
   return {
     debug,
@@ -79,6 +100,8 @@ export function createImportedDefense(
       if (reset || !allowed) {
         requested = false;
         interrupted = false;
+        returning = false;
+        clearArms();
         transition = tuning.blendDuration;
         debug.phase = 'inactive';
         debug.weight = debug.lowerWeight = debug.time = 0;
@@ -99,6 +122,8 @@ export function createImportedDefense(
         requested = wantStance;
         if (requested) {
           interrupted = false;
+          returning = false;
+          clearArms();
           debug.time = 0;
           debug.armsOwned = debug.overheadInterrupted = false;
           debug.armReleaseWeight = 0;
@@ -124,12 +149,26 @@ export function createImportedDefense(
       const alpha = smooth(transition / tuning.blendDuration);
       debug.weight = requested && !interrupted ? alpha : 1 - alpha;
       if (requested && !interrupted) {
-        debug.time = Math.min(clip.duration, debug.time + dt);
+        // With both hands up at the end he lowers them the way he raised them, back down to the
+        // spread arms, and holds that: the filmed rise played backwards.
+        if (returning)
+          debug.time = Math.max(frames.spreadTime, debug.time - dt * frames.returnRate);
+        else {
+          debug.time = Math.min(clip.duration, debug.time + dt);
+          returning = debug.time >= clip.duration;
+        }
         debug.lowerWeight +=
           (Number(!moving && !debug.feetOwned) - debug.lowerWeight) *
           (1 - Math.exp(-tuning.lowerBlendRate * dt));
         if (debug.lowerWeight < 0.001) debug.lowerWeight = 0;
-        debug.phase = alpha < 1 ? 'enter' : debug.time >= clip.duration ? 'hold' : 'playing';
+        debug.phase =
+          alpha < 1
+            ? 'enter'
+            : !returning
+              ? 'playing'
+              : debug.time > frames.spreadTime
+                ? 'return'
+                : 'hold';
       } else {
         debug.phase = requested ? 'interrupted' : debug.weight > 0 ? 'exit' : 'inactive';
         if (debug.weight === 0) debug.lowerWeight = 0;
@@ -141,6 +180,37 @@ export function createImportedDefense(
           : debug.armsOwned && requested
             ? 'defensive-arm-ik'
             : 'imported-defense';
+    },
+    /**
+     * Which filmed frame each arm holds once RS has the arms (null: the arm solver has it).
+     * An arm already on a frame moves to the next one along the filmed rise, not across it.
+     */
+    poseArms(dt: number, poses: StanceArms) {
+      const rate = dt / tuning.blendDuration;
+      for (const [i, arm] of arms.entries()) {
+        const pose = requested && debug.armsOwned ? poses[i] : null;
+        arm.pose = pose;
+        if (!pose) {
+          arm.weight = Math.max(0, arm.weight - rate);
+          continue;
+        }
+        const goal = frameTime(pose);
+        if (arm.weight === 0) arm.time = goal;
+        arm.weight = Math.min(1, arm.weight + rate);
+        const travel = dt * frames.gestureRate;
+        arm.time += Math.max(-travel, Math.min(travel, goal - arm.time));
+      }
+    },
+    /** After the clip and the procedural arm base, before the arm solvers. */
+    applyArms() {
+      if (arms[0].weight === 0 && arms[1].weight === 0) return;
+      for (const track of tracks) {
+        if (!track.arm) continue;
+        const arm = arms[track.side];
+        if (arm.weight === 0) continue;
+        sampled.fromArray(track.sample.evaluate(arm.time)).normalize();
+        track.bone.quaternion.slerp(sampled, arm.weight);
+      }
     },
     apply() {
       if (debug.phase === 'inactive' || (interrupted && debug.weight === 0)) return;

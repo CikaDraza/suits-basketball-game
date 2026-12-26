@@ -478,3 +478,77 @@ test('contact jitter (shoved back and forth ±4 cm while blocked) never starts a
     }
   }
 });
+
+test('a shot pivot keeps one shoe on its spot, turning on it, while the other steps round', () => {
+  const gait = createGaitState();
+  const side = 0.15;
+  const neutral: [Vector3, Vector3] = [new Vector3(), new Vector3()];
+  const stand = (x: number, z: number, angle: number) => {
+    const lx = Math.cos(angle),
+      lz = -Math.sin(angle);
+    neutral[0].set(x + lx * side, ANKLE, z + lz * side);
+    neutral[1].set(x - lx * side, ANKLE, z - lz * side);
+  };
+  let angle = 0,
+    x = 0,
+    z = 0;
+  stand(x, z, angle);
+  const base = { dt: 1 / 60, step: { stride: 0.4, lift: 0.1 }, neutral };
+  stepGait(
+    gait,
+    {
+      ...base,
+      travelX: 0,
+      travelZ: 0,
+      velocityX: 0,
+      velocityZ: 0,
+      angle,
+      bodyX: x,
+      bodyZ: z,
+      reset: true,
+    },
+    tuning,
+  );
+  // Half a turn to his left in 0.4 s on the left shoe: the body circles it.
+  const spot = gait.feet[0].planted.clone();
+  const turnFrames = 24;
+  for (let frame = 0; frame < turnFrames + 40; frame++) {
+    const turning = frame < turnFrames;
+    const fromX = x,
+      fromZ = z;
+    if (turning) angle += Math.PI / turnFrames;
+    x = spot.x - side * Math.cos(angle);
+    z = spot.z + side * Math.sin(angle);
+    stand(x, z, angle);
+    stepGait(
+      gait,
+      {
+        ...base,
+        travelX: x - fromX,
+        travelZ: z - fromZ,
+        velocityX: (x - fromX) * 60,
+        velocityZ: (z - fromZ) * 60,
+        angle,
+        bodyX: x,
+        bodyZ: z,
+        reset: false,
+        pivot: turning ? 0 : null,
+      },
+      tuning,
+    );
+    if (!turning) continue;
+    assert.equal(gait.moving, false, 'a pivot is no walk');
+    assert.equal(gait.feet[0].swinging, false);
+    assert.equal(gait.feet[0].lift, 0);
+    assert.ok(Math.hypot(gait.feet[0].target.x - spot.x, gait.feet[0].target.z - spot.z) < 1e-9);
+    assert.equal(gait.feet[0].yaw, angle, 'the pivot shoe turns with him');
+  }
+  assert.ok(gait.steps >= 1, 'the free foot stepped round');
+  gait.feet.forEach((foot, i) =>
+    assert.ok(
+      Math.hypot(foot.target.x - neutral[i].x, foot.target.z - neutral[i].z) <=
+        tuning.settleDistance,
+      `foot ${i} stands under him again`,
+    ),
+  );
+});

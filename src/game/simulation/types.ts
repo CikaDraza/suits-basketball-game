@@ -1,7 +1,7 @@
 import type { Legend } from '../data/gameConfig';
 import type { DefensiveHands } from '../input/defensiveHands';
 import type { SmallJump } from './smallJump';
-import type { InboundPassPlan, InboundPassOutcome, PassPoint } from './tacticalPass';
+import type { InboundPassPlan, InboundPassOutcome, PassCall, PassPoint } from './tacticalPass';
 
 export type PlayerSlot = 0 | 1;
 export type BallState =
@@ -52,6 +52,11 @@ export interface Fighter {
   jump: SmallJump;
   prevR: boolean;
   prevInbound: boolean;
+  prevSprint: boolean;
+  /** First sprint press of a two-hand push combo, made while the stance button was held. */
+  lastSprintPress: number;
+  /** The stance button was pressed in the stance: the stance ends when it is let go. */
+  stanceExitPending: boolean;
   interceptUntil: number;
   prevX: number;
   aiClock: number;
@@ -94,6 +99,96 @@ export interface Fighter {
   sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;
+  /** The hand this receiver last showed at the inbound: the throw goes there. */
+  passCall: PassCall | null;
+  /** When he last showed it, and since when he has been showing that same hand. */
+  passCallAt: number;
+  passCallSince: number;
+  /** Seconds the shot button has been held with the rim behind him, before he pivots. */
+  shotHold: number;
+  /** A turn on one planted foot to face the rim before the shot: the meter waits for it. */
+  shotPivot: ShotPivot | null;
+  /** The shot he is getting up, chosen when its button or stick hold began. */
+  shotKind: ShotKind;
+  /**
+   * A layup's two steps along the baseline, to the rim's left (+1) or right (−1) as he looks at
+   * it, where the right stick asked for them; 0 straight in, the hand with the ball picking them.
+   */
+  layupSide: -1 | 0 | 1;
+  /** Which input holds that shot: the shot button or a held right stick. */
+  shotInput: 'button' | 'stick' | null;
+  /** Whether the right stick held a shot last tick. */
+  prevStickShot: boolean;
+  /** A filmed move under way: the recording moves and turns his body. */
+  move: ShotMove | null;
+}
+
+/**
+ * The classic shot, the hooks and the floater; the step-back ends in the classic shot. Off a
+ * sprint, on the layup's two steps: the layup, the two steps into the classic shot outside the
+ * paint, and the running floater, one hand up as on a hook.
+ */
+export type ShotKind =
+  | 'jumper'
+  | 'hookLeft'
+  | 'hookRight'
+  | 'floater'
+  | 'stepBack'
+  | 'layup'
+  | 'layupJumper'
+  | 'runningFloater';
+/** The layup's two steps under a shot, by hand: the left one is the mirror image. */
+export type LayupClip = `${'layup' | 'layupJumper' | 'runningFloater'}${'Left' | 'Right'}`;
+/** Filmed moves: the step-back is the right hook recording's two steps back, right foot first. */
+export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack' | LayupClip;
+
+/** A filmed move playing on a player: his body follows the recording's hips. */
+export interface ShotMove {
+  clip: MoveClip;
+  /** Seconds of the recording on show. */
+  time: number;
+  /**
+   * The steps before the shot (the step-back's, a layup's two), the ball rising with the meter,
+   * or the release played out.
+   */
+  phase: 'steps' | 'raise' | 'release';
+  /** Recording second the move began at, and his body there on the court. */
+  origin: number;
+  x: number;
+  z: number;
+  /** Recording second the meter takes over from. */
+  start: number;
+  /** Court heading of the recording's first frame: the recording turns him from it. */
+  frame: number;
+  /** Facing still to be turned away at the start, fading out over `turnTime`. */
+  turn: number;
+  turnTime: number;
+  /** Seconds since the move began. */
+  elapsed: number;
+  /**
+   * A layup along the baseline: the turn its way forward takes on from `frame` over his second
+   * step, so his shoulders face the rim at the green and hold it from there. Null: the recording
+   * plays straight from `frame`.
+   */
+  bend: number | null;
+  /** That layup's hips path laid on the court: up to recording second `pathTime`, this far
+   * from `x`/`z`. */
+  pathTime: number;
+  pathX: number;
+  pathZ: number;
+}
+
+/** Never a shot behind the back: he turns on the foot of the side he turns toward. */
+export interface ShotPivot {
+  /** 0 left, 1 right. */
+  foot: 0 | 1;
+  /** Where that foot stays planted on the court. */
+  x: number;
+  z: number;
+  /** +1 turns toward his left, −1 toward his right. */
+  direction: 1 | -1;
+  /** Turn still to go (rad). */
+  remaining: number;
 }
 
 export interface PhysicalInboundPass extends InboundPassPlan {

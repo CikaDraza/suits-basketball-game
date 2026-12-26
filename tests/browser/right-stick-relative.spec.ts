@@ -122,14 +122,8 @@ for (const legend of ['shaq', 'chuck'] as const) {
                   ? 'behind'
                   : 'side';
             const side = relative > 0 ? 'left' : 'right';
-            const expected =
-              context === 'defense'
-                ? kind === 'front'
-                  ? 'up'
-                  : kind === 'behind'
-                    ? 'brace'
-                    : side
-                : kind;
+            // On defense ahead and away both raise the hands; a side stretches that arm.
+            const expected = context === 'defense' ? (kind === 'side' ? side : 'up') : kind;
             const floor = render.scene.getObjectByName('character-0');
             const lift = floor.children.find((o: { type: string }) => o.type === 'Group');
             const turn = lift.children.find((o: { type: string }) => o.type === 'Group');
@@ -250,14 +244,17 @@ for (const legend of ['shaq', 'chuck'] as const) {
     }
     expect(proof.neutral.selected).toBe('none');
     expect(proof.neutral.phase).toBe('armed');
-    expect(proof.next.selected).toBe('brace');
+    // The same stick, now behind the turned body: away from him raises the hands too.
+    expect(proof.next.selected).toBe('up');
+    expect(proof.next.accepted?.kind).toBe('behind');
     expect(proof.reconnect.selected).toBe('none');
     expect(proof.reconnect.phase).toBe('neutral-required');
-    expect(proof.rearmed.selected).toBe('brace');
+    expect(proof.rearmed.selected).toBe('up');
+    expect(proof.rearmed.accepted?.kind).toBe('behind');
     await writeFile(`${directory}/${legend}-hold-proof.json`, JSON.stringify(proof, null, 2));
     await page.evaluate(() => window.__TEST__!.setDebugFlag('rightStick', true));
     await page.getByRole('button', { name: 'RS DETAILS', exact: true }).click();
-    await expect(page.getByTestId('right-stick-action')).toContainText('brace');
+    await expect(page.getByTestId('right-stick-action')).toContainText('up');
     await page.screenshot({ path: `${directory}/${legend}-debug-overlay.png` });
   });
 }

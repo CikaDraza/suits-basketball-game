@@ -8,6 +8,7 @@ import { duel, bodies, resetDuel, skillInputs } from '../entities/Duel';
 import { useGameStore } from '../state/gameStore';
 import { useInputStore } from '../state/inputStore';
 import { useHarnessStore } from '../state/harnessStore';
+import { useSceneStore } from '../state/sceneStore';
 import { extendTestSeam } from './exposeTestSeam';
 import { readCharacterPose, readHandContacts } from './characterPose';
 import { locomotionDebug } from '../entities/locomotionDebug';
@@ -27,7 +28,8 @@ export function useDuelTestSeam(): void {
     const projection = new Vector3();
     const renderedBall = new Vector3();
     const seam = extendTestSeam({
-      ready: true,
+      // Ready with the scene: input sent before its first frame would be dropped.
+      ready: useSceneStore.getState().ready,
       ...(import.meta.env.DEV
         ? {
             diagnostics: {
@@ -122,6 +124,9 @@ export function useDuelTestSeam(): void {
         interceptions: duel.interceptions,
         rim: duel.rim,
         time: duel.time,
+        sceneReady: useSceneStore.getState().ready,
+        /** The session revision the simulation runs; it trails the store's until the next frame. */
+        duelRevision: duel.revision,
       }),
       getEntities: () => [
         { id: 'player', type: 'player', position: bodies.players[0]?.translation() },
@@ -199,7 +204,12 @@ export function useDuelTestSeam(): void {
       },
     });
 
+    const followScene = useSceneStore.subscribe(({ ready }) => {
+      seam.ready = ready;
+    });
+
     return () => {
+      followScene();
       if (window.__TEST__ === seam) delete window.__TEST__;
     };
   }, [camera, gl, scene]);

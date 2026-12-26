@@ -4,22 +4,25 @@ Implementation branch: `feature/defense-1`. PR target: `staging`.
 
 Current mobile behavior uses manual low stance for human defenders in open play.
 An opponent pickup leaves the player free to walk or sprint at any distance. L1
-plays the imported sequence through its two-hands-overhead hold. LS, RS or
-Square/X contest hands off to the procedural stance. Pressing or latching R1
+plays the imported sequence through its two-hands-overhead hold. LS hands only the
+legs to the gait; the clip keeps the shoulders and arms. RS or Square/X contest
+hand the arms to the procedural stance. Pressing or latching R1
 at rest leaves the sequence or its final pose active.
 R1 boosts lateral LS to 2.5× the normal low-stance speed with the chest facing
 the opponent. A held lateral command can reverse while the opponent moves.
 A forward or backward run exits the stance when contact and sprint
 eligibility allow it. The current body-pressure check uses the attacker's movement
 toward the defender inside the existing body contact skin.
-CPU proximity guard and tactical inbound denial still follow their original rules.
+CPU proximity guard and CPU inbound denial still follow their original rules. A human
+inbound defender walks and sprints upright until L1, then takes the same low stance.
 
 ## Slice A — stance and locomotion
 
 Root causes:
 
-- The imported clip animates both arms through the overhead hold. LS or RS blends
-  from the last rendered pose into procedural movement and defensive arm IK. Once
+- The imported clip animates both arms through the overhead hold. LS blends only the
+  legs into procedural movement while the clip keeps playing on the upper body. RS or
+  contest blends the arms from the last rendered pose into defensive arm IK. Once
   interrupted, the clip stays interrupted until the next stance entry.
 - `deriveStates()` and `defensiveFacing()` automatically guarded any nearby ball handler,
   even immediately after explicit Q exit. That prevented the upright/forward walking
@@ -82,7 +85,8 @@ of approximately 0.0000174 m/s in that arc.
 
 ## Slice C — Brace and Push
 
-Brace reuses the existing command. Relative opponent position selects its contact arm
+Since 2026-12-26 RS no longer selects the brace (away from the opponent raises both hands);
+the solver keeps it. Brace reuses the existing command. Relative opponent position selects its contact arm
 with the existing centerline hysteresis; the other arm extends for balance. The
 contact target is the near surface of an oriented lower-torso envelope derived from
 the opponent's actual position, yaw, capsule support height and legend proportions.
@@ -105,7 +109,13 @@ The defensive pose controller can gradually change its elbow bend side and unwin
 forearm twist between actions. This lets the wrists return to the low ready angle
 after overhead actions while preserving the singularity and joint angle limits.
 
-Push retains double rear-flick recognition, neutral rearming and the 0.75 s cooldown.
+Push is requested by holding the stance button (L1/LB, Q/J) and pressing sprint twice
+within `defense.hands.pushComboWindow` (0.35 s); RS has no shove of its own any more. While
+the stance button is held, the phone does not latch sprint on those two taps; without it a
+double tap still latches. Holding the button is not the stance: a press enters the stance,
+and a press inside the stance leaves it only when the button is let go, unless the shove was
+used meanwhile. The receiver without the ball may push at an inbound too. The 0.75 s
+cooldown is unchanged.
 Its 0.72 s motion has 0.20 s preparation, 0.20 s extension and 0.32 s recovery. Maximum
 extra arm extension is 0.12 m. Torso participation and a contact-ready lower posture
 are derived from the current action. The mass-scaled velocity kick is reduced from
@@ -203,13 +213,13 @@ frame-by-frame review of the crop and takeoff/reach/landing blend.
 
 ## Slice E — filmed pushes (2026-12-24)
 
-RS toward the opponent has two strengths, both filmed and put on Shaq's rig with KinemIQ and
-Blender:
+Two pushes, both filmed and put on Shaq's rig with KinemIQ and Blender: RS toward the
+opponent, and the stance button held with sprint pressed twice (RS before 2026-12-26):
 
-| RS                                                                          | Result                                          | Clip                                                        |
+| Input                                                                       | Result                                          | Clip                                                        |
 | --------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
 | held forward, opponent in front within `defense.hands.forearmRange` (1.2 m) | one forearm, again every 1.5 s while it is held | `SHAQ_PUSH_FOREARM_RIGHT_V01`, `SHAQ_PUSH_FOREARM_LEFT_V01` |
-| flicked forward twice within `doubleFlickWindow` (0.3 s, was 0.35 s)        | one rough shove with both arms                  | `SHAQ_PUSH_BOTH_HANDS_90_V01`                               |
+| stance button held, sprint twice within `pushComboWindow` (0.35 s)          | one rough shove with both arms                  | `SHAQ_PUSH_BOTH_HANDS_90_V01`                               |
 | held forward from farther away, or against a shot                           | both hands up, as before                        | —                                                           |
 
 A held stick stays one command. Raised hands turn into the push when the opponent comes
@@ -252,7 +262,7 @@ toward the pusher, half a turn when shoved in the back.
 brace, and his shove is unchanged (it lands up to 0.98 m).
 
 **45° take.** Only a development build loads it. Gameplay Debug switches between the takes
-with `Shaq RS ×2`; strength and reach are the same for both.
+with `Shaq L1 + R1 ×2`; strength and reach are the same for both.
 
 Checks: `tests/imported-push.test.ts` (clips, aim, planted shoes, blending),
 `tests/forearm-push.test.ts` (the push in the real simulation), `tests/defense-contact.test.ts`

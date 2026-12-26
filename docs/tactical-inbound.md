@@ -3,11 +3,25 @@
 ## Ponašanje
 
 Svaki koš, aut i prekršaj vremena vraća loptu na postojeću levu aut liniju
-`{ x: 5.2, y: 1, z: 7.85 }`. Ostaje 5 sekundi za pozicioniranje, zatim 5 sekundi
-za zahtev za dodavanje preko Q / touch dugmeta / gamepada. Rano pritiskanje se
-obrađuje kao uključivanje/isključivanje stava za zagrađivanje tokom pozicioniranja;
-ne ostaje sačuvano kao dodavanje za kasniji prozor. Q u otvorenom prozoru odmah
-traži dodavanje, bez dodatnog pritiska za stav.
+`{ x: 5.2, z: 7.85 }`. Dok se čeka, lopta leži na parketu (`y` 0.13, poluprečnik
+lopte) u crvenom prstenu koji se polako okreće, sa odbrojavanjem iznad nje. Zamišljeni
+igrač je pri dodavanju ubacuje iznad glave, sa `inbound.passing.releaseHeight`
+(2.3 m), pa svako dodavanje kreće odozgo, a ne od poda. Igrači za to vreme gledaju u
+tu visinu, a ne u loptu na podu. Ostaje 5 sekundi za pozicioniranje, zatim 5 sekundi
+za zahtev za dodavanje preko E / ✕ (A). Na telefonu u tom prozoru pulsira ✕ u
+kontrolama, u crvenoj boji nekadašnjeg zasebnog dugmeta, kog više nema. Rani pritisak se ne čuva za kasniji prozor; pritisak u otvorenom prozoru
+odmah traži dodavanje.
+
+Bez stava oba igrača hodaju i trče uspravno, okrenuti u pravcu kretanja, a RS
+pomera ruke oba igrača, uključujući primaoca. L1, Q/J ili dugme za stav na
+telefonu uključuje stav. Primalac tada zagrađuje. Ljudski branilac ulazi u isti niski stav
+kao u igri: grudi ka protivniku, R1 bočno klizi, a R se bori za loptu bez
+izlaska iz stava. Oba igrača guraju isto: jednom podlakticom kad RS drže ka
+protivniku, a obema rukama kad drže dugme za stav i dvaput brzo pritisnu R1.
+Primalac bez lopte tako zagrađuje i odguruje branioca; za vreme guranja okrene grudi
+ka njemu. Ako branilac u trenutku kontakta ostane u dometu, guranje mu prekine korak
+(`pushRecovery`, 0.42 s bez kontrole). Ako se na vreme izmakne, guranje promaši. CPU
+branilac i dalje sam zatvara liniju u spuštenom stavu.
 
 Dodavanje uzima stvarni položaj tela iz Rapiera i poslednji animirani položaj
 šaka, preveden na trenutni položaj tela. Primalac i šake moraju biti unutar
@@ -18,11 +32,44 @@ izračunata iz stvarne pozicije tela. Poza hvatanja uključuje se tek kada lopta
 priđe primaocu. To sprečava dodavanje prema spuštenim šakama ili zamišljeno
 držanje lopte tokom cele inbound faze.
 
+### Pokazana ruka
+
+Primalac na RS pokazuje gde hoće loptu, kao kod zamišljenog igrača koji gleda
+njegove ruke. Levo ili desno podiže tu ruku u stranu, u visini ramena. Lopta ide
+pravo u nju, dodavanjem u grudi, i kad odbrana zatvara liniju. Napred podiže obe
+ruke iznad glave. Lopta tada ide lobom preko vrha. Pokazana ruka važi još 1 s
+(`callMemory`) posle puštanja palice. Za to vreme ostaje podignuta i na modelu, a
+nova strana je zamenjuje. Kad dodavanje krene, ruka je potrošena. Ako bi pokazana
+ruka bila van terena, lopta ide u grudi. Nazad, od linije, takođe podiže obe ruke i
+traži lob preko vrha.
+
+Tačke prijema su izmerene na dlanovima oba riga, kao udeo visine igrača:
+
+- ruka u stranu: 0.43 visine od ose tela, na 0.83 visine;
+- obe ruke gore: 1.17 visine.
+
+Za Shaqa je to 0.93 m u stranu na 1.79 m, odnosno 2.53 m. Za Chucka je 0.85 m na
+1.64 m, odnosno 2.32 m. Kada je dodavanje upućeno na pokazanu ruku, primalac u
+stavu ostaje okrenut ka liniji, pa mu ruka ne beži za loptom. CPU primalac se
+pomera tako da baš ta ruka stigne na cilj.
+
 | Situacija pri izbačaju                                              | Rezultat                                                    |
 | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Primalac pokazuje ruku levo ili desno                               | Dodavanje u grudi pravo u tu ruku, bez obzira na odbranu    |
+| Primalac pokazuje obe ruke gore                                     | Lob preko vrha u podignute ruke, vrh oko 3.8–4.0 m          |
 | Otvorena linija, uključujući odbranu između primaoca i koša         | Brzo dodavanje u grudi, uz kompenzaciju gravitacije         |
-| Odbrana zatvara liniju između aut linije i primaoca, blizu primaoca | Visoki lob preko odbrane                                    |
+| Odbrana zatvara liniju između aut linije i primaoca, blizu primaoca | Visoki lob preko odbrane, vrh oko 3.8 m                     |
 | Zatvorena linija i primalac unutar 2 m od obruča                    | Neprecizan lob prema tabli, fizički odskok i borba za loptu |
+| Branilac stoji kod lopte na aut liniji, do 1.5 m od nje             | Veliki lob, vrh 2.25 m iznad višeg kraja putanje            |
+
+Pokazana ruka ima prednost nad izborom prema odbrani. Lob na obe podignute ruke
+ide u dubokoj zoni pod košem i dalje prema tabli, kao rizičan lob.
+
+Branilac parkiran uz loptu dobija veliki lob (`spotGuardRadius`, `spotLobRise`),
+i kada primalac nije pokazao ruku i kada je pokazao obe ruke gore. Vrh je oko
+4.55 m, a let traje oko 1.15 s. R ga ne preseca dok se penje. Na silasku branilac
+može da ga preseče samo ako stigne do primaoca. Pravilo dubokog loba pod košem ima
+prednost i ovde.
 
 Duboki lob zadržava tačan položaj primaoca u dijagnostičkom `target`, dok se
 `aim` namerno prebacuje iza ravni table. Lopta se sudara sa stvarnim colliderima
@@ -37,12 +84,33 @@ pređeni segment lopte i kretanje odbrambenog igrača između dva fizička korak
 sa ograničenjem po visini. Dugo držanje R ne produžava taj prozor. Visoki lob
 izvan dometa ne može biti presečen samo zbog poklapanja XZ koordinata.
 
+Presecanje važi samo blizu primaoca, gde lopta silazi u njegove ruke: lopta mora
+biti do 2.2 m (`interceptZone`) od šake u koju ide ili od cilja izbačaja. Kod aut
+linije i na sredini putanje lopta je odozgo izvan igre. Preseći može branilac
+uz primaoca ili onaj koji je pročitao pokazanu ruku i stigao do nje pre lopte.
+
+CPU primalac pokazuje ruku 0.6 s (`aiCallTell`) pre nego što zatraži loptu. Pre
+zahteva stane: loptu traži tek kad mu brzina padne na 0.2 m/s (`aiPlantSpeed`), jer
+lopta ide tamo gde su mu šake u trenutku izbačaja, a zalet bi ih odneo dalje. Ako ne
+stigne da stane, uzima je kad ostane 0.3 s (`aiLastCall`) do prekršaja. Ako
+mu je branilac bliže od 3 m, pokazuje ruku na strani dalje od njega. Ako branilac
+stoji pravo ispred njega, podiže obe ruke. Igrač zato može da pročita ruku i da
+stane ispred nje. CPU branilac čita ruku u stranu tek kada je primalac drži bar
+0.45 s (`aiReadDelay`). Tada staje ispred te ruke, 0.45 m bliže lopti. Kratak
+pokret palicom i brz zahtev ga zato preteknu, a ruka koja se predugo drži ga
+navodi na loptu.
+
 ## Odgovornosti u kodu
 
 - `state/gameStore.ts`: numerisani zahtev za dodavanje; pauza i reset čiste zahtev.
   Autoritativni sat, položaj i fazu proverava simulacija.
-- `simulation/tacticalPass.ts`: projekcija odbrane na putanju, izbor dodavanja,
-  rešavanje početne brzine i provere pređenih segmenata. Nema zavisnosti od Reacta.
+- `simulation/tacticalPass.ts`: projekcija odbrane na putanju, izbor dodavanja
+  (uključujući pokazanu ruku), rešavanje početne brzine i provere pređenih
+  segmenata. Nema zavisnosti od Reacta.
+- `simulation/ballHandling.ts`: `inboundCatchTarget`, tačka prijema u grudima ili u
+  pokazanoj ruci, iz položaja tela i ugla.
+- `entities/Duel.ts`: beleženje pokazane ruke sa RS (`showPassCall`,
+  `freshPassCall`), CPU pokazivanje i čitanje ruke.
 - `simulation/inboundPassController.ts`: lansiranje, hvatanje, presecanje, aut i
   obrada kontakta odmah nakon svakog Rapier koraka.
 - `physics/ballCollision.ts`: trenutni sensor/collision-group režim. Dodavanja
@@ -65,16 +133,27 @@ Parametri su centralizovani u `src/game/data/game-config.json`, sekcija
 
 `tests/inbound-passing.test.ts` proverava precizan 3D cilj, izbor putanje, granice
 terena, visinu presecanja, vremenski prozor R i fizički let/odskok u stvarnom Rapier
-svetu. Pokriva i utrčavanje pod koš nakon izbačaja.
+svetu. Pokriva i utrčavanje pod koš nakon izbačaja. Za pokazanu ruku proverava
+tačke prijema prema izmerenim dlanovima i izbor dodavanja uz svaku odbranu. Proverava
+i hvatanje u pokazanoj ruci, povratak na grudi kad je ruka van terena, zonu
+presecanja i branioca koji je pročitao ruku. Kontrolni slučajevi bez zone pokazuju
+da bi ista lopta inače bila presečena kod aut linije i na sredini putanje.
 
 `tests/browser/inbound.spec.ts` proverava čekanje 5+5, promenu položaja pre
 izbačaja, hvatanje otvorenog dodavanja i loba, stvaran kontakt sa tablom/obručem,
 presecanje na R i vraćanje na istu aut liniju posle koša ili auta.
 Poseban scenario uključuje CPU kontrole i proverava da CPU sam zatraži dodavanje
-i ide ka mestu prijema tokom fizičkog leta.
+i ide ka mestu prijema tokom fizičkog leta. Scenario sa braniocem kod lopte proverava
+veliki lob, R bez presecanja na usponu i hvatanje kod primaoca.
+Scenario sa gamepadom drži RS u stranu i proverava da dodavanje ide u tu ruku i
+završava hvatanjem. Presecanje na R se proverava sa braniocem u liniji, tik iza
+dometa zatvaranja, gde lopta silazi ka primaocu.
+`tests/inbound-defense.test.ts` proverava slobodan hod i trk branioca, L1 stav,
+borbu na R u stavu i ruke primaoca na RS. Proverava i pokazanu ruku sa RS, njeno
+trajanje od 1 s i dodavanje u nju. Sa pravim CPU-om proverava i da CPU primalac
+pokaže ruku dalje od branioca pre zahteva i da je CPU branilac pročita tek posle
+0.45 s.
 
-Završne statičke provere i produkcioni build prolaze; svih **33 unit testa** su
-zelena. Svih **7 inbound browser scenarija** prolaze nad produkcionim buildom,
-kao i **9 regresija igranja i kontrola** i **2 regresije Q stava**: ukupno **18/18**
-browser testova. Screenshotovi letova i fizičkog odskoka su u
-`playtest/tactical-inbound/`.
+Sve statičke provere i **282 unit testa** prolaze. Svih **10 inbound browser
+scenarija** prolazi. Screenshotovi su u `playtest/refactor/` (pokazana ruka,
+hvatanje u njoj, veliki lob).

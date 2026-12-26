@@ -1,0 +1,142 @@
+# Shaq: hook, floater, step-back, dvokorak iz sprinta i finta šuta
+
+## Snimci
+
+Dva izvoza iz Blender-a, ceo Shaq sa po jednim klipom na 60 fps. Igra ih ne učitava:
+
+- `public/models/animations/shaq_hook.glb` (`shaq_hook`, 3,77 s): Shaq u postu, dva koraka
+  unazad (desna pa leva noga), okret na levoj nozi i hook desnom rukom.
+- `public/models/animations/shaq_layup.glb` (`shaq_layup_right`, 3,6 s): dvokorak, desna
+  noga (2,1–2,5 s) pa leva (2,5–3,0 s), odraz sa leve noge, desno koleno gore i lopta jednom
+  desnom rukom. Igra ga koristi kao floater i kao dvokorak iz sprinta.
+
+Komanda `node --import tsx scripts/prepare-shaq-moves.mjs` pravi:
+
+- `shaq_hook_clean.glb` (0,69 MB) i `shaq_layup_clean.glb` (0,67 MB): kostur i klipovi bez
+  mesh-eva, sa svim ključevima nepromenjenim (`scripts/lib/compact-shaq-clip.mjs`). U
+  `shaq_hook_clean.glb` je i `shaq_hook_left`, hook levom rukom. To je ogledalo desnog
+  (`scripts/lib/mirror-clip.mjs`): svaka rotacija kosti se preslika preko sredine tela i
+  prebaci na kost sa druge strane. Okret i putanja kukova su tačno preslikani, a lopta se od
+  ogledala razlikuje najviše 1,4 cm. Isto tako su u `shaq_layup_clean.glb`
+  `shaq_layup_right` i njegovo ogledalo `shaq_layup_left`, dvokorak za levu ruku.
+- `src/game/data/shaq-moves.json`: za svaki kadar, mereno na Shaqu iz igre: kuda idu kukovi i
+  kuda gledaju, njihova visina, kuda gledaju ramena i gde je lopta, između dlanova dok je drže
+  obe ruke, a zatim na dlanu ruke koja šutira. Tu su i trenutak kada lopta stigne do čela i
+  pravac izbačaja.
+
+## Komande na desnoj palici
+
+Kratak potez RS i dupli potez ostaju dribling i crossover. Palica zadržana u jednom smeru
+`shots.stickHold` (0,35 s) je šut. Smer se čita u odnosu na koš, onako kako se vidi na
+ekranu:
+
+- ka košu: klasičan šut, isti kao na □/X (sa okretom na pivot nozi ako je koš iza njega);
+- levo od koša: hook levom rukom; desno: hook desnom rukom;
+- od koša, u reketu (do linije slobodnog bacanja i unutar širine reketa): floater;
+- od koša, van reketa: jedan dribling, dva koraka unazad (desna pa leva noga) i klasičan šut.
+
+Šut se drži palicom isto kao dugmetom. Kada lopta stigne do čela, metar je na početku
+zelenog polja. Šut ide kada pustiš palicu. Brzi dribling potez se izvrši na početku
+držanja, pa hook često kreće posle jednog driblinga na tu stranu. Palica koja je već bila
+zadržana (na primer iz odbrane ili pre hvatanja lopte) mora prvo da se vrati u sredinu.
+
+Chuck nema snimljene poteze: za njega je svako držanje RS klasičan šut.
+
+## Kako potez radi u igri
+
+Simulacija (`src/game/simulation/shotMoves.ts`) pomera telo po putanji kukova iz snimka i
+okreće ga kako se okreću kukovi. Hook i floater počinju od pravca u kom igrač gleda. Ako bi
+lopta tada izašla više od `offAim` od koša (hook 60°, floater 12°), telo se tokom
+`turnTime` okrene za ostatak. Iz posta hook ide bočno, kao na snimku. Step-back kreće licem
+ka košu, pa ga dva koraka vode od koša.
+
+Dok raste metar, snimak ide sekundu po sekundu metra do tačke `set`. Kada lopta ode, snimak
+se odigra do kraja brzinom `releaseRate`. Lopta prati dlanove iz snimka. Hook ima nizak luk
+(`shots.hookArc`), floater visok (`shots.floaterArc`), i nijedan ne prelazi u zakucavanje. Ako
+igrač izgubi loptu, padne ili ga odgurnu, potez staje.
+
+Prikaz (`src/game/entities/importedMove.ts`) pušta ceo snimak na Shaqu: noge, trup, ruke,
+glavu i prste. Kukovi zadržavaju visinu, nagib i uvrtanje iz snimka. Okret i pomak kukova
+nosi telo iz simulacije, pa kukovi stoje iznad svog mesta u osnovnoj pozi. Kod hooka i
+floatera ruke su iz snimka. U step-backu ruka koja vodi loptu ostaje na lopti. Na kraju
+poteza stopala se predaju hodu tamo gde stoje (`takeOverFeet`). Podešavanja su u
+`animation.moves`.
+
+## Dvokorak iz sprinta
+
+Kada Shaq dribla, drži sprint (R1) i leva palica ga pomera, a koš nije iza njega:
+
+- □/X (drži duže od `shots.minHold`) ili RS zadržan ka košu je dvokorak ka košu:
+  - u reketu (do linije slobodnog bacanja i između linija reketa) snimljeni dvokorak, lopta
+    jednom rukom;
+  - van reketa noge i telo iz dvokoraka, a od početka metra ruke klasičnog šuta
+    (`shaq_shoot.glb`), sa obe ruke od čela. Ruke pušta isti sloj kao kod klasičnog šuta
+    (`src/game/entities/importedShot.ts`).
+- RS zadržan od koša je floater. Ako je držanje počelo van reketa, to je floater iz trka:
+  noge i telo su iz dvokoraka, a ruke iz hooka, jednom rukom u kojoj je lopta. Ruke prelaze u
+  hook od `armsFrom` (2,45 s) za `armsBlend` (0,25 s), u istoj sekundi snimka kao noge. Ako je
+  počelo u reketu, to je floater iz mesta, bez koraka. Gde je držanje počelo pamti
+  `src/game/input/stickShot.ts`, jer ga sprint tokom 0,35 s držanja ponese dalje.
+- Ruka u kojoj je lopta bira snimak: za desnu `shaq_layup_right` (i desni hook), za levu
+  ogledalo `shaq_layup_left` (i levi hook). Ova tri poteza su u `shaq-moves.json` kao
+  `layupRight/Left`, `layupJumperRight/Left` i `runningFloaterRight/Left`.
+- U dometu zakucavanja (`shots.dunkRange`, uz dovoljno energije) □/X i RS ka košu ostaju
+  klasičan šut, a to je zakucavanje.
+
+Kako teče:
+
+- Dva koraka idu sama, od `from` (2,2 s) do početka metra, brzinom `rate`. Lopta je odmah u
+  rukama iz snimka, skupljena iz driblinga, a metar stoji na nuli.
+- Od početka metra snimak ide sekundu po sekundu metra, kao kod hooka. Kada lopta stigne do
+  čela, metar ulazi u zeleno. Šut ide kada pustiš u zelenom; pre zelenog je finta.
+- Ako pustiš tokom koraka, koraci se završe i igrač stane sa loptom u rukama, bez šuta i bez
+  finte.
+- Telo ide putanjom kukova iz snimka. Ako bi lopta otišla više od `offAim` od koša (dvokorak
+  12°, floater 30°), koraci se okrenu ka košu za ostatak. Kod dva koraka u šut meri se kuda
+  gledaju kukovi kada lopta ode (8°), kao kod klasičnog šuta, gde kukovi gledaju u koš.
+- Luk: dvokorak upola niže od klasičnog šuta (`shots.layupArcScale` 0,5, blizu koša
+  `shots.hookArc` puta 0,5), dva koraka u šut kao klasičan šut, floater visok
+  (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.
+- Snimak je dvokorak iz mesta, pa su koraci sporiji od sprinta (oko 1–2 m/s). Brzinu koraka
+  menja `rate` u `animation.moves.layup`, `layupJumper` i `runningFloater`.
+
+## Dvokorak uz osnovnu liniju
+
+Uz držan ili zaključan sprint (R1 ×2 na telefonu), sa loptom, iz mesta ili iz posta (leđima
+okrenut košu, leva palica ne mora da se pomera), RS zadržan levo ili desno od koša je dvokorak
+u tu stranu, paralelno sa osnovnom linijom:
+
+- Levo od koša (kako ga igrač vidi, isto kao na ekranu kada je ispred koša) ide snimak leve
+  ruke `shaq_layup_left`, desno `shaq_layup_right`. Ispred koša levo je +z.
+- Ako stoji pored koša, pa levo i desno od koša nisu uz osnovnu liniju (`baseline.beside`),
+  koraci idu ka košu.
+- Prvi korak ide pravo uz osnovnu liniju. Na početku se telo za `baseline.turnTime` (0,3 s)
+  okrene u pravac koraka.
+- Od `baseline.bendFrom` (2,5 s, desna noga na podu) drugi korak se savija ka košu, tako da u
+  trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš. Ugao se računa
+  unapred iz putanje kukova, u tri prolaza.
+- Od zelenog polja do kraja ramena drže pravac koša: telo se u vazduhu ne okreće dalje sa
+  snimkom, pa pri šutu ramena gledaju u koš (test: najviše 10° odstupanja kroz celo zeleno
+  polje).
+- U reketu je to polaganje, van reketa dva koraka u klasičan šut. U dometu zakucavanja ostaje
+  polaganje.
+- Bez sprinta RS levo ili desno ostaje hook.
+
+Chuck nema snimljene poteze: iz sprinta je i dalje klasičan šut. CPU ne trči sa loptom, pa ni
+ne ulazi u dvokorak. Tastatura nema dugme za sprint.
+
+## Finta šuta
+
+Ako □/X ili RS pustiš pre zelenog polja, to je finta: lopta krene gore, vrati se u ruke i
+ništa se ne šutira. Kratak dodir □/X kraći od `shots.minHold` i dalje nije ništa, a tri brza
+dodira su smash. Od zelenog polja dalje šut ide, kasno puštanje samo bez bonusa. CPU branilac
+bliže od 2,6 m može da „kupi“ fintu kao jab: uz šansu `handling.biteChance` stoji
+zamrznut `handling.jabBite` sekundi.
+
+Ako RS pustiš tokom koraka step-backa, koraci se završe, a igrač zadrži loptu bez šuta.
+
+Testovi: `tests/stick-shot.test.ts` (ulaz, potezi, finta), `tests/layup.test.ts` (dvokorak
+iz sprinta: dugme i RS, obe ruke, zakucavanje, puštanje tokom koraka, floater iz trka i iz
+mesta, dvokorak uz osnovnu liniju iz posta sa ramenima ka košu i upola niži luk) i
+`tests/imported-move.test.ts` (ogledalo, lopta kod čela u zelenom, lopta u snimljenim
+dlanovima, i preko ruku hooka i klasičnog šuta, kukovi i noge).

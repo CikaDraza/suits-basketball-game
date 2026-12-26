@@ -1,14 +1,25 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Bone, Quaternion, Texture } from 'three';
+import { Bone, Quaternion, Texture, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ANIMATION_PATHS, MODEL_PATHS } from '../src/game/assets/manifest';
+import { config } from '../src/game/data/gameConfig';
 import { createImportedDefense } from '../src/game/entities/importedDefense';
 import { isolateWalkingCharacter } from '../src/game/entities/importedWalk';
 
-test('real defense clip blends from the visible pose, holds once, yields to gait/ball and resets consistently at 20–120 Hz', async (context) => {
+const frames = config.animation.importedDefense.arms;
+
+/** Hands relative to the hips: x out to his left, y height above them. */
+function hands(model: Object3D) {
+  model.updateWorldMatrix(true, true);
+  const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
+  const hips = at('mixamorigHips');
+  return { left: at('mixamorigLeftHand').sub(hips), right: at('mixamorigRightHand').sub(hips) };
+}
+
+test('real defense clip blends from the visible pose, ends spread after the raised hands, yields to gait/ball and resets consistently at 20–120 Hz', async (context) => {
   const loader = new GLTFLoader();
   const textures: Texture[] = [];
   loader.register(() => ({
@@ -52,14 +63,30 @@ test('real defense clip blends from the visible pose, holds once, yields to gait
       arm.quaternion.angleTo(previousWalk) < 1e-6,
       'entry must start at the visible walk pose',
     );
-    for (let frame = 0; frame < rate * 6; frame++) {
+    const phases = new Set<string>();
+    let latest = 0;
+    let raised = Infinity;
+    for (let frame = 0; frame < rate * 7.5; frame++) {
       defense.step(1 / rate, true, true, false, false);
       defense.resetPose();
       defense.apply();
+      phases.add(defense.debug.phase);
+      latest = Math.max(latest, defense.debug.time);
+      if (defense.debug.time === defense.debug.duration) {
+        const { left, right } = hands(model);
+        raised = Math.min(raised, left.y, right.y);
+      }
       assert.ok(bones.every((bone) => bone.quaternion.toArray().every(Number.isFinite)));
     }
+    // Both hands go up at the end, then come down the way they went up and stay spread.
+    assert.equal(latest, defense.debug.duration);
+    assert.ok(raised > 1.2, `hands ${raised} m over the hips at the end`);
+    assert.ok(phases.has('return'));
     assert.equal(defense.debug.phase, 'hold');
-    assert.equal(defense.debug.time, defense.debug.duration);
+    assert.equal(defense.debug.time, frames.spreadTime);
+    const spread = hands(model);
+    assert.ok(spread.left.x - spread.right.x > 1.5, 'the arms are spread out to the sides');
+    assert.ok(spread.left.y < raised - 0.4 && spread.right.y < raised - 0.4);
     assert.equal(defense.debug.armOwner, 'imported-defense');
     assert.equal(defense.debug.applied, 65);
     assert.equal(defense.debug.appliedLower, 11);
@@ -120,42 +147,151 @@ test('real defense clip blends from the visible pose, holds once, yields to gait
     assert.equal(defense.debug.time, 0, 'reset never resumes a stale part of the sequence');
     assert.equal(defense.debug.armsOwned, false, 'new stance entry restores the full clip');
 
-    for (const command of ['LS', 'RS']) {
-      const entryTime = command === 'LS' ? 0.15 : defense.debug.duration;
-      defense.step(entryTime, true, true, false, true);
+    // LS during the entry walks the legs on the gait; the clip keeps the shoulders and arms.
+    defense.step(0.15, true, true, false, true);
+    defense.resetPose();
+    defense.apply();
+    assert.equal(defense.debug.phase, 'enter');
+    const enteredAt: number = defense.debug.time;
+    for (let frame = 0; frame < rate; frame++) {
+      defense.step(1 / rate, true, true, true, false, false, true, false);
       defense.resetPose();
+      leg.quaternion.copy(previousWalk); // stand-in for this frame's foot IK result
+      arm.quaternion.copy(previousWalk); // the procedural arm the clip must cover
       defense.apply();
-      assert.equal(defense.debug.phase, command === 'LS' ? 'enter' : 'hold');
-      assert.equal(defense.debug.armsOwned, false, command);
-      const visibleArm = arm.quaternion.clone();
-      const time: number = defense.debug.time;
-      const moving = command === 'LS';
-      defense.step(0, true, true, moving, false, command === 'RS', moving, true);
-      defense.resetPose();
-      defense.apply();
-      assert.equal(defense.debug.phase, 'interrupted', command);
-      assert.ok(arm.quaternion.angleTo(visibleArm) < 1e-6, command);
-      // Neutral on the following frames leaves the stance with procedural legs and hands.
-      for (let frame = 0; frame < rate; frame++) {
-        defense.step(1 / rate, true, true, false, false);
-        defense.resetPose();
-        leg.quaternion.copy(previousWalk);
-        arm.quaternion.copy(previousWalk);
-        defense.apply();
-      }
-      assert.equal(defense.debug.requested, true, command);
-      assert.equal(defense.debug.time, time, command);
-      assert.equal(defense.debug.applied, 0, command);
-      assert.equal(defense.debug.armOwner, 'defensive-arm-ik', command);
-      assert.equal(defense.debug.feetOwned, true, command);
-      assert.ok(arm.quaternion.angleTo(previousWalk) < 1e-6, command);
-      assert.ok(leg.quaternion.angleTo(previousWalk) < 1e-6, command);
-      defense.step(1 / rate, false, true, false, false);
-      assert.equal(defense.debug.phase, 'inactive');
-      defense.step(0, true, true, false, false);
-      assert.equal(defense.debug.phase, 'enter');
-      assert.equal(defense.debug.time, 0);
     }
+    assert.equal(defense.debug.phase, 'playing', 'LS');
+    assert.ok(defense.debug.time > enteredAt + 0.9, 'the stance keeps playing while walking');
+    assert.equal(defense.debug.armOwner, 'imported-defense', 'LS');
+    assert.equal(defense.debug.feetOwned, true, 'LS');
+    assert.equal(defense.debug.appliedLower, 0, 'LS');
+    assert.ok(leg.quaternion.angleTo(previousWalk) < 1e-6, 'the gait owns the walking legs');
+    assert.ok(arm.quaternion.angleTo(previousWalk) > 0.05, 'the arms stay in the stance');
+    defense.step(1 / rate, false, true, false, false);
+    for (let frame = 0; frame < rate; frame++) defense.step(1 / rate, false, true, false, false);
+    assert.equal(defense.debug.phase, 'inactive');
+
+    // RS takes the arms over; neutral then leaves procedural legs and hands.
+    defense.step(defense.debug.duration, true, true, false, true);
+    defense.resetPose();
+    defense.apply();
+    assert.equal(defense.debug.phase, 'return');
+    assert.equal(defense.debug.armsOwned, false);
+    const visibleArm = arm.quaternion.clone();
+    const time: number = defense.debug.time;
+    defense.step(0, true, true, false, false, true, false, true);
+    defense.resetPose();
+    defense.apply();
+    assert.equal(defense.debug.phase, 'interrupted');
+    assert.ok(arm.quaternion.angleTo(visibleArm) < 1e-6);
+    for (let frame = 0; frame < rate; frame++) {
+      defense.step(1 / rate, true, true, false, false);
+      defense.resetPose();
+      leg.quaternion.copy(previousWalk);
+      arm.quaternion.copy(previousWalk);
+      defense.apply();
+    }
+    assert.equal(defense.debug.requested, true);
+    assert.equal(defense.debug.time, time);
+    assert.equal(defense.debug.applied, 0);
+    assert.equal(defense.debug.armOwner, 'defensive-arm-ik');
+    assert.equal(defense.debug.feetOwned, true);
+    assert.ok(arm.quaternion.angleTo(previousWalk) < 1e-6);
+    assert.ok(leg.quaternion.angleTo(previousWalk) < 1e-6);
+    defense.step(1 / rate, false, true, false, false);
+    assert.equal(defense.debug.phase, 'inactive');
+    defense.step(0, true, true, false, false);
+    assert.equal(defense.debug.phase, 'enter');
+    assert.equal(defense.debug.time, 0);
   }
   for (const pose of endPoses.slice(1)) assert.deepEqual(pose, endPoses[0]);
+});
+
+test('once RS has the arms they hold filmed stance frames: spread at rest, overhead, or one spread', async (context) => {
+  const loader = new GLTFLoader();
+  const textures: Texture[] = [];
+  loader.register(() => ({
+    name: 'CPUDefenseTextures',
+    loadTexture: async () => {
+      const texture = new Texture();
+      textures.push(texture);
+      return texture;
+    },
+  }));
+  context.after(() => textures.forEach((texture) => texture.dispose()));
+  const load = async (path: string) => {
+    const bytes = await readFile(new URL(`../public/${path}`, import.meta.url));
+    return loader.parseAsync(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      '',
+    );
+  };
+  const [active, source] = await Promise.all([
+    load(MODEL_PATHS.shaq),
+    load(ANIMATION_PATHS.shaq.defense),
+  ]);
+  const model = clone(active.scene);
+  isolateWalkingCharacter(model);
+  const defense = createImportedDefense(model, source.scene, source.animations);
+  const dt = 1 / 60;
+  const play = (
+    seconds: number,
+    poses: readonly ['spread' | 'overhead' | null, 'spread' | 'overhead' | null],
+    interrupt = false,
+    stance = true,
+  ) => {
+    for (let frame = 0; frame < Math.round(seconds / dt); frame++) {
+      defense.step(dt, stance, true, false, false, false, false, interrupt && frame === 0);
+      defense.poseArms(dt, poses);
+      defense.resetPose();
+      defense.apply();
+      defense.applyArms();
+    }
+    return hands(model);
+  };
+  defense.step(0, true, true, false, true);
+  // While the clip plays the arms itself, nothing else poses them.
+  play(1, ['overhead', 'overhead']);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => arm.weight),
+    [0, 0],
+  );
+  // RS takes them: at rest both stay spread out to the sides.
+  const spread = play(0.6, ['spread', 'spread'], true);
+  assert.equal(defense.debug.armsOwned, true);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => [arm.pose, arm.weight, arm.time]),
+    [
+      ['spread', 1, frames.spreadTime],
+      ['spread', 1, frames.spreadTime],
+    ],
+  );
+  assert.ok(spread.left.x - spread.right.x > 1.5, 'spread wide');
+  // RS away from the man: both hands go up along the filmed rise.
+  const up = play((frames.overheadTime - frames.spreadTime) / frames.gestureRate + 0.05, [
+    'overhead',
+    'overhead',
+  ]);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => arm.time),
+    [frames.overheadTime, frames.overheadTime],
+  );
+  assert.ok(up.left.y > spread.left.y + 0.4 && up.right.y > spread.right.y + 0.4, 'overhead');
+  assert.ok(up.left.x - up.right.x < 1, 'hands together over the head');
+  // RS to his left: that arm goes to the solver, the other one comes back down spread.
+  const side = play(1, [null, 'spread']);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => [arm.pose, arm.weight]),
+    [
+      [null, 0],
+      ['spread', 1],
+    ],
+  );
+  assert.ok(Math.abs(side.right.y - spread.right.y) < 0.02, 'the other arm is spread again');
+  // Leaving the stance lets the arms go.
+  play(0.4, ['spread', 'spread'], false, false);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => arm.weight),
+    [0, 0],
+  );
 });

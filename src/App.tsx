@@ -1,7 +1,8 @@
 import { GameCanvas } from './game/GameCanvas';
 import { useGameControls, unlockGame } from './game/input/useGameControls';
 import { useGameStore } from './game/state/gameStore';
-import { HUD, PauseMenu, GameOver, WinScreen } from './components/game-ui';
+import { sceneLoaderVisible, useSceneStore } from './game/state/sceneStore';
+import { HUD, PauseMenu, GameOver, WinScreen, SceneLoader } from './components/game-ui';
 import { TouchOverlay } from './components/touch-overlay';
 import { RotateDevice } from './components/game-ui/RotateDevice';
 import { GameplayDebugOverlay } from './game/harness/GameplayDebugOverlay';
@@ -13,9 +14,12 @@ function MatchResult({ won }: { readonly won: boolean }) {
 
 function GameOverlay() {
   const screen = useGameStore((state) => state.screen);
+  const ready = useSceneStore((state) => state.ready);
 
   switch (screen) {
     case 'playing':
+      // Entered before the players and the ball were drawn: the ring waits with the court.
+      if (sceneLoaderVisible(screen, ready)) return <SceneLoader />;
       return (
         <>
           <HUD />

@@ -26,7 +26,9 @@ async function readPlayer(page: Page, slot: number) {
     slot,
   );
 }
-async function direction(page: Page, slot: number, hands: DefensiveHands) {
+/** RS toward a side, ahead, or away from where he faces: away raises both hands, like ahead. */
+type Stick = DefensiveHands | 'away';
+async function direction(page: Page, slot: number, hands: Stick) {
   await page.evaluate(
     ({ slot, hands }) => {
       const seam = window.__TEST__!;
@@ -36,7 +38,7 @@ async function direction(page: Page, slot: number, hands: DefensiveHands) {
         return;
       }
       const side = hands === 'left' || hands === 'right';
-      const sign = hands === 'right' || hands === 'brace' ? -1 : 1;
+      const sign = hands === 'right' || hands === 'away' ? -1 : 1;
       const center = seam.project!([p.x, 1.3, p.z]);
       const target = seam.project!([p.x + Math.sin(p.angle), 1.3, p.z + Math.cos(p.angle)]);
       const dx = target.x - center.x,
@@ -54,48 +56,28 @@ async function direction(page: Page, slot: number, hands: DefensiveHands) {
           requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
         }),
     );
-  await expect.poll(async () => (await readPlayer(page, slot)).defenseHands).toBe(hands);
+  await expect
+    .poll(async () => (await readPlayer(page, slot)).defenseHands)
+    .toBe(hands === 'away' ? 'up' : hands);
 }
 
-async function doubleFlick(page: Page, slot: 0 | 1, kind: 'up' | 'brace') {
+/** The two-hand shove: the stance button held while sprint is pressed twice. */
+async function shove(page: Page) {
+  await page.evaluate(() => {
+    const seam = window.__TEST__!;
+    seam.setInput({ actionB: true });
+    for (let press = 0; press < 2; press++) {
+      seam.setInput({ sprint: true });
+      seam.setInput({ sprint: false });
+    }
+  });
   await page.evaluate(
-    async ({ slot, kind }) => {
-      const seam = window.__TEST__!;
-      const player = () => seam.getState()[slot === 0 ? 'player' : 'opponent'] as Player;
-      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const stick = (active: boolean) => {
-        if (!active) {
-          window.__defenseAxes[slot] = [0, 0, 0, 0];
-          return;
-        }
-        const p = player(),
-          sign = kind === 'up' ? 1 : -1;
-        const center = seam.project!([p.x, 1.3, p.z]);
-        const target = seam.project!([
-          p.x + sign * Math.sin(p.angle),
-          1.3,
-          p.z + sign * Math.cos(p.angle),
-        ]);
-        const dx = target.x - center.x,
-          dy = target.y - center.y,
-          length = Math.hypot(dx, dy);
-        window.__defenseAxes[slot] = [0, 0, dx / length, dy / length];
-      };
-      stick(false);
-      await frame();
-      await frame();
-      stick(true);
-      // Alone the first forward flick pushes a near opponent with one forearm.
-      const first = kind === 'up' ? ['up', 'forearm'] : [kind];
-      for (let n = 0; n < 30 && !first.includes(player().defenseHands); n++) await frame();
-      stick(false);
-      for (let n = 0; n < 30 && player().defenseHands !== 'none'; n++) await frame();
-      stick(true);
-      await frame();
-      await frame();
-    },
-    { slot, kind },
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
   );
+  await page.evaluate(() => window.__TEST__!.setInput({ actionB: false }));
 }
 
 for (const legend of ['shaq', 'chuck'] as const) {
@@ -148,7 +130,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
         window.__TEST__!.teleport('player', [6, 0.95, 0]);
         window.__TEST__!.teleport('opponent', [9, 0.95, 2]);
       });
-      for (const [index, hands] of (['left', 'right', 'up', 'brace'] as const).entries()) {
+      for (const [index, hands] of (['left', 'right', 'up', 'away'] as const).entries()) {
         await direction(page, slot, 'none');
         await page.evaluate(({ slot, angle }) => window.__TEST__!.setFacing!(slot, angle), {
           slot,
@@ -190,21 +172,11 @@ for (const legend of ['shaq', 'chuck'] as const) {
           expect(
             normal.x * Math.sin(before.angle) + normal.z * Math.cos(before.angle),
           ).toBeGreaterThan(0.85);
-        } else if (hands === 'brace') {
-          const contact = await page.evaluate(
-            (slot) => window.__TEST__!.getLocomotion!(slot)!.contact!,
-            slot,
-          );
-          const active = contact.selectedArm === 'left' ? 0 : 1;
-          expect(pose.defensiveArms[active].elbowFlex).toBeGreaterThan(75);
-          expect(pose.defensiveArms[active].elbowFlex).toBeLessThan(110);
-          expect(Math.abs(pose.defensiveArms[active].foreDirection.y)).toBeLessThan(0.35);
-          expect(pose.defensiveArms[1 - active].elbowFlex).toBeLessThan(18);
         } else {
           for (const [i, arm] of pose.defensiveArms.entries()) {
             expect(arm.elbowPlaneError).toBeLessThan(1);
             expect(pose.hands[i].palm.y - pose.joints.Head.y).toBeGreaterThan(0.4);
-            if (hands === 'up') {
+            if (hands === 'up' || hands === 'away') {
               expect(arm.elbowFlex).toBeLessThan(12);
               expect(
                 (pose.hands[i].palm.y - arm.shoulder.y) /
@@ -236,19 +208,20 @@ for (const legend of ['shaq', 'chuck'] as const) {
     expect((await readPlayer(page, 0)).defenseHands).toBe('none');
     await direction(page, 0, 'none');
     await direction(page, 0, 'left');
-    // Forearm contact: a held rear pose cannot shove; a double forward flick commits one physical push.
+    // RS away from him holds both hands up and never shoves; the stance button held with two
+    // sprint presses commits one physical two-hand push.
     await direction(page, 0, 'none');
     await page.evaluate(() => {
       window.__TEST__!.teleport('player', [6, 0.95, 0]);
       window.__TEST__!.teleport('opponent', [6, 0.95, 0.85]);
       window.__TEST__!.setFacing!(0, 0);
     });
-    await direction(page, 0, 'brace');
+    await direction(page, 0, 'away');
     await page.waitForTimeout(450);
     expect((await page.evaluate(() => window.__TEST__!.getState())).defensePushes).toBe(0);
     await page.screenshot({ path: info.outputPath('forearm-check.png') });
     await direction(page, 0, 'none');
-    await doubleFlick(page, 0, 'up');
+    await shove(page);
     await page.waitForTimeout(700);
     await writeFile(
       info.outputPath('push-contact.json'),

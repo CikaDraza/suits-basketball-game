@@ -1,13 +1,18 @@
 # Shaq — dodatne GLB animacije i defense preview
 
 Nove animacije za Shaqa i Chucka čuvaju se u `public/models/animations/`.
-`shaq_defense_sequence_clean.glb` premešten je iz `public/models/` bez promene
+Snimak odbrambenog stava čuva se kao `shaq_defense_sequence.glb`, bez promene
 sadržaja. SHA-256: `e5e1928fce643197e96fd8cfe8dadfb3939c6709cb0ad6fa676b2ccfba910d26`.
+Do 2026-12-26 igra je učitavala baš taj fajl pod imenom `shaq_defense_sequence_clean.glb`,
+sa celim Shaqovim telom (12,86 MB). Sada `scripts/prepare-shaq-defense.mjs` od njega pravi
+`shaq_defense_sequence_clean.glb` od 0,29 MB: isti kostur iz snimka i isti klip sa svih 195
+position/quaternion/scale putanja i 161 ključem, bez mesh-eva. Skripta proverava da je svaki
+ključ ostao isti i da se klip vezuje za aktivni kostur kao i pre.
 
 `ANIMATION_PATHS` u `src/game/assets/manifest.ts` vodi dodatne animacije,
-odvojeno od `MODEL_PATHS`. Za Shaqa su registrovani `defense`, `smallJump` i
-[guranja](defense-1.md) `pushForearm`, `pushBoth` i `pushBoth45`;
-`chuck` je prazan dok ne stignu njegovi izvozi. Budući dribble/shoot/post-up
+odvojeno od `MODEL_PATHS`. Za Shaqa su registrovani `defense`, `smallJump`,
+[`shot`](shaq-shot.md) i [guranja](defense-1.md) `pushForearm`, `pushBoth` i `pushBoth45`;
+`chuck` je prazan dok ne stignu njegovi izvozi. Budući dribble/post-up
 fajlovi nisu dodati kao prazni placeholder-i.
 
 Aktivni modeli i postojeći hod ostaju isti:

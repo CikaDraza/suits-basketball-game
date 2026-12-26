@@ -17,7 +17,12 @@ import {
   type MotionWarning,
 } from './rules';
 import { motionRecorder as recorder } from './recorder';
-import { gameplayCommands, matchesGameplayPose, posesDefensiveArms } from './gameplayCommands';
+import {
+  STANCE_FRAMES,
+  gameplayCommands,
+  matchesGameplayPose,
+  posesDefensiveArms,
+} from './gameplayCommands';
 import { pushEvidence } from '../simulation/defensivePush';
 import { defensiveStanceYaw } from '../entities/defensiveFacing';
 import {
@@ -549,7 +554,9 @@ export const motionAudit = {
         evidence:
           observation.layers.arms === 'defensive-arm-ik'
             ? 'final-defensive-arm-ik'
-            : 'final-imported-push',
+            : observation.layers.arms.startsWith(STANCE_FRAMES)
+              ? 'final-stance-frames'
+              : 'final-imported-push',
         layer: observation.layers.arms,
       });
     if (runtime)

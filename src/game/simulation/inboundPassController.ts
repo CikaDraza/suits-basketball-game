@@ -9,6 +9,7 @@ import {
   isOnCourt,
   planInboundPass,
   sweptDistanceSquared,
+  type PassCall,
   type PassCourt,
   type PassPoint,
 } from './tacticalPass';
@@ -19,7 +20,9 @@ interface InboundPassOptions {
   config: GameConfig;
   court: PassCourt;
   source: PassPoint;
-  getCatchTarget: (slot: PlayerSlot) => PassPoint;
+  getCatchTarget: (slot: PlayerSlot, call: PassCall | null) => PassPoint;
+  /** The hand the receiver is showing, or showed a moment ago. */
+  getPassCall?: (slot: PlayerSlot) => PassCall | null;
   onPossession: (slot: PlayerSlot, intercepted: boolean) => void;
   onMessage: (text: string) => void;
   onOutOfBounds: () => void;
@@ -88,15 +91,23 @@ export function createInboundPassController(options: InboundPassOptions) {
     const defender = (1 - receiver) as PlayerSlot;
     const receiverPosition = position(receiver);
     const defenderPosition = position(defender);
+    // A hand shown out over the sideline falls back to the chest.
+    let call = options.getPassCall?.(receiver) ?? null;
+    let hands = getCatchTarget(receiver, call);
+    if (call && !isOnCourt(hands, court)) {
+      call = null;
+      hands = getCatchTarget(receiver, null);
+    }
     const plan = planInboundPass(
       options.source,
       receiverPosition,
-      getCatchTarget(receiver),
+      hands,
       defenderPosition,
       config.player[runtime.players[defender].legend].height,
       gravity,
       court,
       settings,
+      call,
     );
     if (!plan) {
       options.onMessage('Get both feet and your hands on the court before the pass.');
@@ -107,7 +118,7 @@ export function createInboundPassController(options: InboundPassOptions) {
       receiver,
       elapsed: 0,
       previousBall: { ...plan.source },
-      previousReceiver: getCatchTarget(receiver),
+      previousReceiver: hands,
       previousDefender: defenderPosition,
       lastVelocity: { ...plan.velocity },
       enteredCourt: false,
@@ -115,6 +126,7 @@ export function createInboundPassController(options: InboundPassOptions) {
       contact: null,
     };
     runtime.ballState = 'pass';
+    runtime.players[receiver].passCall = null;
     runtime.owner = -1;
     runtime.lastTouch = receiver;
     runtime.passes++;
@@ -128,11 +140,17 @@ export function createInboundPassController(options: InboundPassOptions) {
     ball.setLinvel(plan.velocity, true);
     options.onLaunch?.();
     options.onMessage(
-      plan.type === 'chest'
-        ? 'CHEST PASS. Meet the ball.'
-        : plan.risky
-          ? 'TIGHT TO THE GLASS. Risky lob!'
-          : 'LOB PASS. Go get it.',
+      plan.call === 'up' && !plan.risky
+        ? 'OVER THE TOP. Hands up.'
+        : plan.call === 'left' || plan.call === 'right'
+          ? `TO THE ${plan.call.toUpperCase()} HAND. Meet it.`
+          : plan.type === 'chest'
+            ? 'CHEST PASS. Meet the ball.'
+            : plan.risky
+              ? 'TIGHT TO THE GLASS. Risky lob!'
+              : plan.overSpotGuard
+                ? 'BIG LOB over the top. Go get it.'
+                : 'LOB PASS. Go get it.',
     );
     return true;
   }
@@ -180,7 +198,20 @@ export function createInboundPassController(options: InboundPassOptions) {
     const defender = (1 - flight.receiver) as PlayerSlot;
     const guard = runtime.players[defender];
     const defenderPosition = position(defender);
+    const hands = getCatchTarget(flight.receiver, flight.call);
+    // The imaginary inbounder throws over and around the defense from up high. Only near
+    // the receiver, where the ball comes down to his hands, can a defender take it: one at
+    // his side, or one who read the hand he showed and got there first.
+    const nearReceiver =
+      Math.min(
+        Math.hypot(current.x - hands.x, current.z - hands.z),
+        Math.hypot(current.x - flight.target.x, current.z - flight.target.z),
+      ) <= settings.interceptZone;
+    // A lob over a defender at the ball goes up over his head: only its way down is contested.
+    const overHead = flight.overSpotGuard && velocity.y > 0;
     if (
+      nearReceiver &&
+      !overHead &&
       guard.prevR &&
       guard.interceptUntil >= runtime.time &&
       available(guard.mode) &&
@@ -207,7 +238,6 @@ export function createInboundPassController(options: InboundPassOptions) {
       return;
     }
 
-    const hands = getCatchTarget(flight.receiver);
     const receiverPosition = position(flight.receiver);
     flight.risky ||=
       flight.type === 'lob' &&

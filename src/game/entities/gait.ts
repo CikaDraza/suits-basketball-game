@@ -194,6 +194,11 @@ export interface GaitInput {
   /** body position (world, horizontal) */
   bodyX: number;
   bodyZ: number;
+  /**
+   * a turn on one planted foot (0 left, 1 right): it keeps its spot and turns on it, the body
+   * swings round it and the other foot settles where it lands, without a walk starting
+   */
+  pivot?: 0 | 1 | null;
 }
 
 const _landing = new Vector3(),
@@ -235,9 +240,12 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
   // not start a walk); stop as soon as the measured speed drops (no lingering steps)
   const net = input.netSpeed ?? speed;
   const away = Math.hypot(input.bodyX - state.anchorX, input.bodyZ - state.anchorZ);
-  state.moving = state.moving
-    ? speed > tuning.stopSpeed
-    : speed > tuning.startSpeed && net > tuning.startSpeed && away > tuning.startDistance;
+  const pivot = input.pivot ?? null;
+  state.moving =
+    pivot === null &&
+    (state.moving
+      ? speed > tuning.stopSpeed
+      : speed > tuning.startSpeed && net > tuning.startSpeed && away > tuning.startDistance);
   if (!state.moving) {
     if (wasMoving || away > tuning.startDistance * 3) {
       // re-anchor where the body came to rest (or drifted to, without ever walking)
@@ -318,7 +326,7 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
     pickScore = -1;
   for (let i = 0; i < 2; i++) {
     const f = state.feet[i];
-    if (f.swinging) continue;
+    if (f.swinging || i === pivot) continue;
     const lp = legPhase(i);
     const wantsSwing = state.moving && lp >= 0.5 && f.cycle !== cycleOf(i);
     const ahead = Math.hypot(
@@ -378,9 +386,10 @@ export function stepGait(state: GaitState, input: GaitInput, tuning: GaitTuning)
     placeSwing(i);
   }
 
-  // pass 3: planted feet hold their world point
+  // pass 3: planted feet hold their world point; a pivot foot turns on it with the body
   for (const [i, f] of state.feet.entries()) {
     if (f.swinging) continue;
+    if (i === pivot) f.plantedYaw = angle;
     // The capsule settles from spawn height onto the court after the first pose.
     // Preserve planted X/Z and yaw, but follow the measured support plane in Y.
     f.planted.y = neutral[i].y;

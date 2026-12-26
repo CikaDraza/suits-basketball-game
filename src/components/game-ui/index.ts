@@ -6,3 +6,4 @@ export { HelpScreen } from './HelpScreen';
 export { GameOver } from './GameOver';
 export { WinScreen } from './WinScreen';
 export { DmdBranding } from './DmdBranding';
+export { SceneLoader } from './SceneLoader';

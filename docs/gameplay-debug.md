@@ -27,12 +27,12 @@ dok se panel skroluje:
 LS se crta u ravni kretanja, a RS onako kako ga kamera prikazuje, uključujući
 nagib. To su isti proračuni kojima igra bira komandu. Ispod piše pravac prema telu
 i prema protivniku, npr. `0.92 left, left of opponent`, a `RS flick` pokazuje
-poslednji potez i vreme od prethodnog. Dva poteza napred su odgurivanje obema rukama
-ako je drugi počeo najviše 0,3 s posle prvog.
+poslednji potez i vreme od prethodnog. RS više ne gura obema rukama: to radi dugme za
+stav (L1) držano dok se sprint (R1) pritisne dvaput u roku od 0,35 s.
 
 ## Poređenje dva snimka guranja
 
-**Shaq RS ×2** bira koji snimak igra pri odgurivanju obema rukama: 90° (podrazumevano,
+**Shaq L1 + R1 ×2** bira koji snimak igra pri odgurivanju obema rukama: 90° (podrazumevano,
 jedini u produkciji) ili 45°. Izbor važi do osvežavanja stranice i ne menja snagu ni
 domet. Koji je klip igrao piše u redu `Push clip` i u izvezenom JSON-u.
 

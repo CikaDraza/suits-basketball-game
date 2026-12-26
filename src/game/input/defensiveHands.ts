@@ -11,7 +11,11 @@ export type DefensiveHands =
   'none' | 'left' | 'right' | 'wide' | 'up' | 'wave' | 'brace' | 'forearm' | 'push';
 export type DefensiveArmMode = DefensiveHands | 'ready' | 'charge';
 
-/** Neutral releases an accepted action; held input preserves its anatomical side. */
+/**
+ * Neutral releases an accepted action; held input preserves its anatomical side.
+ * Toward the opponent ahead is the forearm (or raised hands out of reach), away from him
+ * both hands go up, and a side stretches that arm out.
+ */
 export function readDefensiveHands(
   vector: SkillVector,
   facing: number,
@@ -31,22 +35,18 @@ export function readDefensiveHands(
   if (previous !== 'none') return previous;
   const direction = resolveSkillDirection(vector, facing, cameraAngle, verticalScale);
   if (!direction) return 'none';
-  return direction.kind === 'front'
+  return direction.kind === 'front' || direction.kind === 'behind'
     ? 'up'
-    : direction.kind === 'behind'
-      ? 'brace'
-      : direction.hand === 1
-        ? 'left'
-        : 'right';
+    : direction.hand === 1
+      ? 'left'
+      : 'right';
 }
 
-export function createDefensiveHandInput(doubleWindow: number, observe?: GestureObserver) {
+/** The two-hand shove is not on RS: it is the stance button held with two sprint presses. */
+export function createDefensiveHandInput(observe?: GestureObserver) {
   const gesture = createSkillGesture(0);
   let identity = '',
-    lastKind = '',
-    lastAt = -Infinity,
     previousTime = -Infinity;
-  let pending: { facing: number; time: number } | null = null;
   const debug = {
     locked: 'none' as DefensiveHands,
     facing: null as number | null,
@@ -60,9 +60,7 @@ export function createDefensiveHandInput(doubleWindow: number, observe?: Gesture
     debug.facing = debug.cameraAngle = null;
     debug.phase = 'neutral-required';
     debug.last = null;
-    lastKind = '';
-    lastAt = previousTime = -Infinity;
-    pending = null;
+    previousTime = -Infinity;
   };
   return {
     reset: clear,
@@ -106,45 +104,34 @@ export function createDefensiveHandInput(doubleWindow: number, observe?: Gesture
       if (Math.hypot(sample.vector.x, sample.vector.z) <= SKILL_GESTURE_DEFAULTS.release) {
         debug.locked = 'none';
         debug.facing = debug.cameraAngle = null;
-      } else if (debug.locked === 'up' && sample.opponentNear && debug.last && !pending) {
-        // Walking into the opponent with the stick still held turns raised hands into the push.
-        // Never the other way: a push that makes room must not throw the hands up. A two-hand
-        // shove still waiting for its tick goes first.
+      } else if (debug.locked === 'up' && debug.last?.kind === 'front' && sample.opponentNear) {
+        // Walking into the opponent with the stick still held toward him turns raised hands
+        // into the push. Never the other way: a push that makes room must not throw the hands up.
         debug.locked = 'forearm';
         const gesture = { ...debug.last };
         observe?.({ stage: 'requested', gesture, action: 'defense_forearm', held: true });
         observe?.({ stage: 'accepted', gesture, action: 'defense_forearm', held: true });
       }
       if (event) {
-        const double = event.kind === lastKind && sample.time - lastAt <= doubleWindow;
         debug.locked =
           event.kind === 'front'
-            ? // After a two-hand shove the held stick decides again, once he is where it left him.
-              sample.opponentNear && !double
+            ? sample.opponentNear
               ? 'forearm'
               : 'up'
             : event.kind === 'behind'
-              ? 'brace'
+              ? 'up'
               : event.hand === 1
                 ? 'left'
                 : 'right';
-        const action = `defense_${double && event.kind === 'front' ? 'push' : debug.locked}`;
+        const action = `defense_${debug.locked}`;
         observe?.({ stage: 'requested', gesture: event, action });
         observe?.({ stage: 'accepted', gesture: event, action });
         debug.facing = event.facing;
         debug.cameraAngle = sample.cameraAngle;
         debug.last = event;
-        if (double && event.kind === 'front') pending = { facing: event.facing, time: sample.time };
-        lastKind = double ? '' : event.kind;
-        lastAt = double ? -Infinity : sample.time;
       }
       debug.phase = debug.locked !== 'none' ? 'held' : gesture.armed ? 'armed' : 'neutral-required';
       return debug.locked;
-    },
-    takePush(time: number) {
-      const event = pending;
-      pending = null;
-      return event && time >= event.time && time - event.time <= doubleWindow ? event : null;
     },
   };
 }

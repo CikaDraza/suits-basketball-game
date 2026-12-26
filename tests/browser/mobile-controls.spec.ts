@@ -42,6 +42,24 @@ async function box(locator: Locator) {
   return bounds!;
 }
 
+/**
+ * Shaq's arms once RS has taken them from his stance clip: filmed frames, both spread out to
+ * the sides or both overhead. Read from the frames he holds and from his real joints.
+ */
+const stanceArms = (page: Page) =>
+  page.evaluate(() => {
+    const seam = window.__TEST__!;
+    const frames = seam.getLocomotion!(0)?.importedDefense?.arms ?? [];
+    const joints = seam.getCharacterPose!(0)?.joints;
+    if (!joints) return null;
+    const { LeftHand: l, RightHand: r, LeftArm: ls, RightArm: rs, Head: head } = joints;
+    return {
+      poses: frames.map((arm) => (arm.weight === 1 ? arm.pose : null)),
+      overhead: l.y > head.y && r.y > head.y,
+      spread: Math.hypot(l.x - r.x, l.z - r.z) > 2.5 * Math.hypot(ls.x - rs.x, ls.z - rs.z),
+    };
+  });
+
 async function center(locator: Locator, id: number) {
   const { x, y, width, height } = await box(locator);
   return { x: x + width / 2, y: y + height / 2, id };
@@ -145,10 +163,11 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
     await page.screenshot({ path: info.outputPath(`touch-landscape-${width}.png`) });
   }
   await page.evaluate(() => window.__TEST__!.reset(42, 'inbound'));
-  const inbound = page.getByRole('button', { name: 'Pass inbound' });
+  // The pass is called on the touch ✕ itself, which pulses red; there is no separate button.
+  const inbound = page.getByRole('button', { name: 'Cross: pass inbound' });
   await expect(inbound).toBeVisible({ timeout: 25_000 });
-  const inboundBox = await box(inbound);
-  for (const control of look) expectSeparate(inboundBox, await box(control));
+  await expect(inbound).toHaveClass(/touch-inbound-pulse/);
+  await expect(page.locator('.inbound-prompt')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.rotate-device')).toBeVisible();
   await expect.poll(async () => (await snapshot(page)).screen).toBe('paused');
@@ -199,14 +218,24 @@ test('landscape brand fits over L1 and mobile pause portraits retain their card 
       expect(brand.x).toBeGreaterThanOrEqual(safeLeft);
       expect(Math.abs(brand.x - Math.max(l1Box.x, safeLeft))).toBeLessThan(1);
       expect(brand.y).toBeGreaterThanOrEqual(scoreboard.y + scoreboard.height);
+      // The brand hangs 10 px under the scoreboard (3 px when browser bars squeeze the screen).
+      expect(brand.y - scoreboard.y - scoreboard.height).toBeCloseTo(height > 300 ? 10 : 3, 0);
       expect(brand.y + brand.height).toBeLessThanOrEqual(l1Box.y);
-      expect(l1Box.y - brand.y - brand.height).toBeLessThan(8);
       await expect(heading.locator('span').first()).toHaveText('THE LAST DANCE');
       await expect(heading.getByRole('heading')).toHaveText('SUITS.');
       await expect(heading.locator('p')).toHaveText('ALL BUSINESS. NO FOULS.');
-      const quote = await box(heading.locator('.trash-talk'));
-      expect(quote.x).toBeCloseTo(brand.x, 0);
-      expect(quote.y + quote.height).toBeLessThanOrEqual(l1Box.y);
+      const quote = heading.locator('.trash-talk');
+      const quoteBox = await box(quote);
+      expect(quoteBox.x).toBeCloseTo(brand.x, 0);
+      expect(quoteBox.y + quoteBox.height).toBeLessThanOrEqual(l1Box.y);
+      // Trash talk grows down from the name: the name keeps its place with or without a line.
+      const title = heading.getByRole('heading');
+      const titleTop = (await box(title)).y;
+      await quote.evaluate((el) => {
+        el.style.display = 'none';
+      });
+      expect((await box(title)).y).toBeCloseTo(titleTop, 0);
+      await quote.evaluate((el) => el.style.removeProperty('display'));
       await page.screenshot({ path: info.outputPath(`brand-${width}x${height}.png`) });
     }
     for (const [width, height] of [
@@ -585,6 +614,66 @@ async function shortSprintTap(
   });
 }
 
+test('during the inbound the touch ✕ pulses red and a tap on it throws the ball in', async ({
+  page,
+}) => {
+  await bootGame(page);
+  await page.evaluate(() => window.__TEST__!.reset(42, 'inbound'));
+  const inbound = page.getByRole('button', { name: 'Cross: pass inbound' });
+  await expect(inbound).toBeVisible({ timeout: 25_000 });
+  await expect(inbound).toHaveClass(/touch-inbound-pulse/);
+  await expect(page.locator('.inbound-prompt')).toHaveCount(0);
+  // A tap on a phone also goes fullscreen, so this test leaves the window size alone.
+  await inbound.tap();
+  await expect
+    .poll(async () => ((await snapshot(page)).ball as { state: string }).state)
+    .not.toBe('inbound');
+  await expect(page.getByRole('button', { name: 'Cross: pass inbound' })).toHaveCount(0);
+  await expect(button(page, 'Cross')).not.toHaveClass(/touch-inbound-pulse/);
+});
+
+test('holding L1, two quick R1 taps push once and never lock the run; without L1 they lock it', async ({
+  page,
+}) => {
+  await bootGame(page);
+  // The inbound receiver without the ball: he may seal and push off.
+  await page.evaluate(() => window.__TEST__!.reset(42, 'inbound'));
+  await expect.poll(async () => (await snapshot(page)).inbound).toMatchObject({ owner: 0 });
+  const stance = await center(l1(page), 1);
+  const sprint = await center(r1(page), 2);
+  const client = await page.context().newCDPSession(page);
+  try {
+    const before = (await fighter(page)).defensePushAt;
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stance] });
+    await expect.poll(async () => (await fighter(page)).mode).toBe('post');
+    // A real double tap takes about 0.2 s. Here every CDP round trip costs a few frames, so the
+    // clock waits while both taps arrive and the next tick reads them together.
+    await page.evaluate(() => {
+      window.__PAUSED__ = true;
+    });
+    const timestamp = doubleTapStart();
+    await shortSprintTap(client, timestamp, sprint, stance);
+    await shortSprintTap(client, timestamp + 2 * tapPhaseSeconds, sprint, stance);
+    await page.evaluate(() => {
+      window.__PAUSED__ = false;
+    });
+    await expect.poll(async () => (await fighter(page)).defensePushAt).toBeGreaterThan(before);
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'false');
+    expect((await readInput(page)).sprintLatchedControl).toBeNull();
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => readInput(page)).toMatchObject({ actionB: false, sprint: false });
+    expect((await fighter(page)).mode).toBe('post');
+
+    const later = doubleTapStart();
+    await shortSprintTap(client, later, sprint);
+    await shortSprintTap(client, later + 2 * tapPhaseSeconds, sprint);
+    await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => readInput(page)).toMatchObject({ sprintLatchedControl: 'r1' });
+  } finally {
+    await client.detach();
+  }
+});
+
 test('remapped Sprint latch leaves LS and RS independent and clears on cancel, blur, restart and context remap', async ({
   page,
 }) => {
@@ -857,19 +946,28 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
     });
     await send('touchStart', left);
     await send('touchMove', toward);
+    // LS walks the legs on the gait; the stance keeps its shoulders and arms.
     await expect.poll(gait).toMatchObject({
       posture: 'post',
       moving: true,
-      importedDefense: { phase: 'interrupted', feetOwned: true, appliedLower: 0 },
+      importedDefense: {
+        requested: true,
+        armsOwned: false,
+        armOwner: 'imported-defense',
+        feetOwned: true,
+        appliedLower: 0,
+      },
     });
     const lsEntry = (await gait())!.importedDefense!;
     expect(lsEntry.time).toBeLessThan(lsEntry.duration);
+    expect(lsEntry.phase).not.toBe('interrupted');
     await send('touchEnd');
     await expect.poll(gait).toMatchObject({
       posture: 'post',
       moving: false,
-      importedDefense: { phase: 'interrupted', time: lsEntry.time },
+      importedDefense: { armsOwned: false, armOwner: 'imported-defense' },
     });
+    expect((await gait())!.importedDefense!.time).toBeGreaterThan(lsEntry.time);
     await l1(page).tap();
     await expect.poll(async () => (await gait())?.posture).toBe('upright');
 
@@ -895,17 +993,10 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
       posture: 'post',
       importedDefense: { phase: 'interrupted', armOwner: 'defensive-arm-ik' },
     });
+    // Both hands go up on the filmed frame from the end of his stance clip.
     await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const arms = window.__TEST__!.getCharacterPose!(0)!.defensiveArms;
-          return (
-            arms.length === 2 &&
-            arms.every((arm) => arm.mode === 'up' && arm.wrist.y > arm.shoulder.y)
-          );
-        }),
-      )
-      .toBe(true);
+      .poll(() => stanceArms(page))
+      .toMatchObject({ poses: ['overhead', 'overhead'], overhead: true });
     const rsEntry = (await gait())!.importedDefense!;
     expect(rsEntry.time).toBeLessThan(rsEntry.duration);
     await send('touchEnd');
@@ -976,26 +1067,6 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
     seam.teleport('opponent', [6 - x * 5, 0.95, -z * 5]);
   }, retreat);
   const gait = () => page.evaluate(() => window.__TEST__!.getLocomotion!(0));
-  const readyHands = () =>
-    page.evaluate(() => {
-      const seam = window.__TEST__!;
-      const pose = seam.getCharacterPose!(0);
-      const { angle } = seam.getState().player as Fighter;
-      if (pose?.defensiveArms.length !== 2) return false;
-      return pose.defensiveArms.every((arm, i) => {
-        const { palm, normal } = pose.hands[i];
-        const hip = pose.joints[i === 0 ? 'LeftUpLeg' : 'RightUpLeg'];
-        const side = (palm.x - hip.x) * Math.cos(angle) - (palm.z - hip.z) * Math.sin(angle);
-        return (
-          arm.mode === 'ready' &&
-          arm.weight > 0.97 &&
-          arm.wrist.y < arm.elbow.y - 0.15 &&
-          Math.abs(side * (i === 0 ? 1 : -1) - 0.2) < 0.06 &&
-          normal.x * Math.sin(angle) + normal.z * Math.cos(angle) > 0.85
-        );
-      });
-    });
-
   const left = await center(ls(page), 1);
   const sprint = await center(r1(page), 2);
   const right = await center(rs(page), 3);
@@ -1035,7 +1106,9 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
     const normal = await measureMovement(page, 0.4, 0.18);
     expect(normal).toMatchObject({ posture: 'post', sprinting: false });
     expect(normal.speed).toBeGreaterThan(1);
-    await expect.poll(gait).toMatchObject({ importedDefense: { phase: 'interrupted' } });
+    await expect.poll(gait).toMatchObject({
+      importedDefense: { armOwner: 'imported-defense', feetOwned: true },
+    });
 
     await send('touchStart', stepRight, sprint);
     await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sliding: true });
@@ -1058,14 +1131,36 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
         return velocity.x * slide.x + velocity.z * slide.z;
       })
       .toBeLessThan(-2);
-    await send('touchStart', stepLeft, sprint, right);
+    // Sliding burns energy at twice the sprint rate, and a tired mover can stumble out of
+    // the stance at random. Refill in the stance first so the RS checks below run fresh.
+    await send('touchEnd');
+    await expect
+      .poll(async () => (await fighter(page)).energy, { timeout: 15_000 })
+      .toBeGreaterThan(95);
+    // The ball handler has moved meanwhile: slide across his current line, into open court.
+    const { player: me, opponent: him } = (await snapshot(page)) as {
+      player: Fighter;
+      opponent: Fighter;
+    };
+    const line = Math.hypot(him.x - me.x, him.z - me.z) || 1;
+    let across = { x: (him.z - me.z) / line, z: -(him.x - me.x) / line };
+    const { minX, maxX, minZ, maxZ } = level.bounds;
+    if (across.x * ((minX + maxX) / 2 - me.x) + across.z * ((minZ + maxZ) / 2 - me.z) < 0)
+      across = { x: -across.x, z: -across.z };
+    const acrossStick = movement.worldToStick(across.x, across.z);
+    const sideStep = { ...left, x: left.x + acrossStick.x * 60, y: left.y - acrossStick.z * 60 };
+    await send('touchStart', left);
+    await send('touchMove', sideStep);
+    await send('touchStart', sideStep, sprint);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sliding: true });
+    await send('touchStart', sideStep, sprint, right);
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)))
       .toMatchObject({ context: 'defense', device: 'Touch RS', phase: 'armed' });
     const direction = await page.evaluate(
       () => window.__TEST__!.getRightStickDebug!(0)!.screenForward,
     );
-    await send('touchMove', stepLeft, sprint, {
+    await send('touchMove', sideStep, sprint, {
       ...right,
       x: right.x + direction.x * 45,
       y: right.y - direction.z * 45,
@@ -1074,18 +1169,13 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
       .poll(() => fighter(page))
       .toMatchObject({ mode: 'post', sliding: true, defenseHands: 'up' });
     await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const arms = window.__TEST__!.getCharacterPose!(0)?.defensiveArms;
-          return (
-            arms?.length === 2 &&
-            arms.every((arm) => arm.mode === 'up' && arm.wrist.y > arm.shoulder.y)
-          );
-        }),
-      )
-      .toBe(true);
+      .poll(() => stanceArms(page))
+      .toMatchObject({ poses: ['overhead', 'overhead'], overhead: true });
+    // Let go, the arms spread out to the sides as filmed in his stance, while he slides on.
     await send('touchEnd', right);
-    await expect.poll(readyHands).toBe(true);
+    await expect
+      .poll(() => stanceArms(page))
+      .toMatchObject({ poses: ['spread', 'spread'], spread: true, overhead: false });
     expect(await fighter(page)).toMatchObject({
       mode: 'post',
       sliding: true,
@@ -1096,8 +1186,10 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
       .poll(() => fighter(page))
       .toMatchObject({ mode: 'post', sliding: false, moving: 0 });
     await expect.poll(gait).toMatchObject({ moving: false });
-    await expect.poll(readyHands).toBe(true);
-    await page.screenshot({ path: info.outputPath('low-ready-hands.png') });
+    await expect
+      .poll(() => stanceArms(page))
+      .toMatchObject({ poses: ['spread', 'spread'], spread: true, overhead: false });
+    await page.screenshot({ path: info.outputPath('spread-stance-arms.png') });
 
     // The wall keeps the attacker in pushing range even when the defender requests retreat.
     const gap = 2 * config.physics.radius + config.defense.hands.bodyContactSkin / 2;
