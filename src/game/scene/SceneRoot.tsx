@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { Physics } from '@react-three/rapier';
 import { Lighting } from './Lighting';
 import { CameraRig } from './CameraRig';
 import { Environment } from './Environment';
+import { SceneReadiness } from './SceneReadiness';
 import { Court, BasketballHoop } from '../court';
 import { DuelArena } from '../entities/DuelArena';
 import { FpsMonitor } from '../harness/FpsMonitor';
@@ -32,7 +34,11 @@ export function SceneRoot({ frozen = false }: SceneRootProps) {
       >
         <Court />
         <BasketballHoop />
-        <DuelArena />
+        {/* The court shows as soon as it is built; the players and the ball load behind it. */}
+        <Suspense fallback={null}>
+          <DuelArena />
+          <SceneReadiness />
+        </Suspense>
       </Physics>
     </>
   );

@@ -42,8 +42,9 @@ celu sekvencu (~5,33 s), pa ponovo Q i hod. Isti Q radi bez lopte u duelu.
 ## Redosled primene
 
 `createImportedDefense` prvo proverava kompatibilnost izvoza sa aktivnim
-kosturom preko `bindAnimationClip`. Prikazuje se samo aktivni Shaqov klon;
-mesh i kostur iz fajla animacije ostaju u loader kešu i nikada se ne montiraju.
+kosturom preko `bindAnimationClip`. Prikazuje se samo aktivni Shaqov klon.
+Fajl animacije nosi samo kostur i klip (0,29 MB umesto 12,86 MB, vidi
+[defense preview](shaq-defense-preview.md)); kostur ostaje u loader kešu i nikada se ne montira.
 
 Reprodukcija vezuje 65 quaternion putanja u postojećem Character `useFrame`
 prolazu. Klip animira ruke kroz završnu pozu. Proceduralni sloj preuzima ruke

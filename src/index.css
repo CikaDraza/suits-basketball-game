@@ -963,6 +963,65 @@ h2 span {
   color: #ff7564;
 }
 
+/* Entered before the players load: the court shows behind a big sideline-style ring. */
+.scene-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(circle, #0b111800 30%, #0b111880 85%);
+}
+.scene-loader__ring,
+.scene-loader__text {
+  grid-area: 1 / 1;
+}
+.scene-loader__ring {
+  width: min(58cqh, 46cqw, 300px);
+  aspect-ratio: 1;
+  animation: scene-loader-spin 7s linear infinite;
+  will-change: transform;
+}
+.scene-loader__ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.scene-loader__track,
+.scene-loader__arcs {
+  fill: none;
+  stroke: #ee5948;
+  stroke-width: 6;
+}
+.scene-loader__track {
+  opacity: 0.22;
+}
+/* Three arcs, each two thirds of its share of the ring, as on the parquet. */
+.scene-loader__arcs {
+  opacity: 0.9;
+  stroke-dasharray: 66.667 33.333;
+}
+.scene-loader__text {
+  max-width: min(40cqh, 34cqw, 210px);
+  padding: 4px 10px 5px;
+  border-radius: 4px;
+  background: #05080bd9;
+  border: 1px solid #ffffff2a;
+  color: #f0e8db;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: clamp(14px, 4.5cqh, 20px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1.15;
+  text-align: center;
+}
+@keyframes scene-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Control learning stays inside the pause surface; no extra playfield layer. */
 .controls-panel {
   justify-content: flex-start;

@@ -15,6 +15,7 @@ import { createMovementTransform } from '../../src/game/simulation/coordinates';
 import { useGameStore } from '../../src/game/state/gameStore';
 import { useHarnessStore } from '../../src/game/state/harnessStore';
 import { useInputStore } from '../../src/game/state/inputStore';
+import { useSceneStore } from '../../src/game/state/sceneStore';
 
 const initialized = RAPIER.init();
 export const dt = 1 / config.physics.timestep;
@@ -57,7 +58,10 @@ export async function court(t: TestContext, withOpponent = false) {
   );
   const previousGame = useGameStore.getState();
   const previousTestMode = useHarnessStore.getState().testMode;
+  const previousReady = useSceneStore.getState().ready;
   useHarnessStore.getState().setTestMode(true);
+  // Without a renderer the scene counts as drawn, so the simulation runs.
+  useSceneStore.setState({ ready: true });
   bodies.players[0] = player;
   bodies.players[1] = opponent;
   bodies.ball = ball;
@@ -67,6 +71,7 @@ export async function court(t: TestContext, withOpponent = false) {
     bodies.ball = null;
     useGameStore.setState(previousGame);
     useHarnessStore.getState().setTestMode(previousTestMode);
+    useSceneStore.setState({ ready: previousReady });
     input().flush();
     world.free();
   });
