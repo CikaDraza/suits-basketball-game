@@ -44,13 +44,17 @@ const playing = (clip: MoveClip, time: number): ShotMove => ({
   turn: 0,
   turnTime: 0,
   elapsed: 0,
+  bend: null,
+  pathTime: time,
+  pathX: 0,
+  pathZ: 0,
 });
 
 test('the left hand’s moves are the right hand’s in a mirror, and every shot meets the green at the forehead', () => {
   const pairs = [
     ['hookRight', 'hookLeft', true],
     ['layupRight', 'layupLeft', true],
-    ['layupFloaterRight', 'layupFloaterLeft', true],
+    ['runningFloaterRight', 'runningFloaterLeft', true],
     // The classic shot's arms are the same for either hand: only the two steps are mirrored.
     ['layupJumperRight', 'layupJumperLeft', false],
   ] as const;
@@ -68,6 +72,10 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
       assert.ok(Math.abs(left[i + 2] - right[i + 2]) < 1e-3, `travel ahead, ${at}`);
       assert.ok(Math.abs(left[i + 3] - right[i + 3]) < 1e-3 + lift, `hips height, ${at}`);
       if (!ball) continue;
+      // The shoulders turn the mirror way too (the classic shot's arms are not mirrored).
+      const frame = i / moveData.stride;
+      const shoulders = [rightClip, leftClip].map((clip) => moveData.moves[clip].shoulders[frame]);
+      assert.ok(Math.abs(shoulders[0] + shoulders[1]) < 0.02, `shoulders, ${at}`);
       assert.ok(Math.abs(left[i + 4] + right[i + 4]) < 0.02, `ball to his left, ${at}`);
       assert.ok(Math.abs(left[i + 5] - right[i + 5]) < 0.02, `ball height, ${at}`);
       assert.ok(Math.abs(left[i + 6] - right[i + 6]) < 0.02, `ball ahead, ${at}`);
@@ -83,8 +91,8 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
     'layupLeft',
     'layupJumperRight',
     'layupJumperLeft',
-    'layupFloaterRight',
-    'layupFloaterLeft',
+    'runningFloaterRight',
+    'runningFloaterLeft',
   ] as const) {
     const timing = moveTiming(clip);
     sampleMove(clip, timing.start + GREEN_START, sample);
@@ -107,7 +115,7 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
   sampleMove('stepBack', steps.end, sample);
   assert.ok(sample.ahead - from.ahead < -0.2, `${sample.ahead - from.ahead} m ahead`);
   // A layup's two steps take him in, ahead of where he faced, before the meter starts.
-  for (const clip of ['layupRight', 'layupJumperLeft', 'layupFloaterRight'] as const) {
+  for (const clip of ['layupRight', 'layupJumperLeft', 'runningFloaterRight'] as const) {
     const timing = moveTiming(clip);
     assert.equal(timing.from, tuning.layup.from);
     assert.ok(timing.start > timing.from + 0.2, `${clip} steps before the meter`);
@@ -162,9 +170,9 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
     { clip: 'layupLeft', time: 2.3, hand: null },
     { clip: 'layupLeft', time: 3.5, hand: 'Left' },
     // The running floater: its two steps' arms, then the hook's in the ball's hand.
-    { clip: 'layupFloaterRight', time: 2.3, hand: null },
-    { clip: 'layupFloaterRight', time: 3.3, hand: 'Right' },
-    { clip: 'layupFloaterLeft', time: 3.3, hand: 'Left' },
+    { clip: 'runningFloaterRight', time: 2.3, hand: null },
+    { clip: 'runningFloaterRight', time: 3.3, hand: 'Right' },
+    { clip: 'runningFloaterLeft', time: 3.3, hand: 'Left' },
   ] as const;
   for (const { clip, time, hand } of cases) {
     frame(null, true);

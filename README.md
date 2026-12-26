@@ -45,8 +45,12 @@ iza leđa i završavaju na suprotnoj ruci od početne. Vrati palicu u sredinu iz
 poteza. Palica zadržana 0,35 s u jednom smeru je šut, a smer se čita u odnosu na koš:
 ka košu klasičan šut, levo ili desno hook tom rukom, od koša floater u reketu ili
 dribling i dva koraka unazad van njega (Shaq; Chuck uvek klasičan šut). Uz dribling i
-držan sprint (R1), □/X ili zadržana palica je dvokorak: u reketu polaganje, van njega dva
-koraka pa klasičan šut sa obe ruke, a palica od koša floater jednom rukom u kojoj je lopta.
+držan sprint (R1), □/X ili palica zadržana ka košu je dvokorak: u reketu polaganje, van
+njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako je držanje
+počelo van reketa, floater iz trka jednom rukom u kojoj je lopta, a u reketu floater iz
+mesta. Uz držan ili zaključan sprint palica levo ili desno od koša je dvokorak u tu stranu,
+paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: drugi korak ga okrene, pa
+pri šutu ramenima gleda u koš. Polaganje ide upola nižim lukom.
 Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.

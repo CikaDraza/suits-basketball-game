@@ -15,13 +15,13 @@ import { isStepBack, moveArms, moveFloor, recordedClipName } from '../simulation
 import type { MoveClip, ShotMove } from '../simulation/types';
 
 /**
- * The filmed moves' clips: the right hook and its mirror image for the left hand, the layup's
- * two steps (also the floater) and its mirror image.
+ * The filmed moves' clips: the right hook and its mirror image for the left hand, the right-hand
+ * layup's two steps (also the floater) and their mirror image, the left-hand layup.
  */
 export const SHAQ_MOVE_CLIPS = [
   'shaq_hook',
   'shaq_hook_left',
-  'shaq_layup',
+  'shaq_layup_right',
   'shaq_layup_left',
 ] as const;
 const LEGS = /(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase|Toe_End)$/;

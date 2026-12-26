@@ -110,6 +110,11 @@ export interface Fighter {
   shotPivot: ShotPivot | null;
   /** The shot he is getting up, chosen when its button or stick hold began. */
   shotKind: ShotKind;
+  /**
+   * A layup's two steps along the baseline, to the rim's left (+1) or right (−1) as he looks at
+   * it, where the right stick asked for them; 0 straight in, the hand with the ball picking them.
+   */
+  layupSide: -1 | 0 | 1;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */
@@ -120,8 +125,8 @@ export interface Fighter {
 
 /**
  * The classic shot, the hooks and the floater; the step-back ends in the classic shot. Off a
- * sprint: the layup's two steps, the two steps into the classic shot outside the paint, and the
- * running floater, one hand up as on a hook.
+ * sprint, on the layup's two steps: the layup, the two steps into the classic shot outside the
+ * paint, and the running floater, one hand up as on a hook.
  */
 export type ShotKind =
   | 'jumper'
@@ -131,9 +136,9 @@ export type ShotKind =
   | 'stepBack'
   | 'layup'
   | 'layupJumper'
-  | 'layupFloater';
-/** The two steps of a layup, with the hand that holds the ball: the left one is the mirror image. */
-export type LayupClip = `${'layup' | 'layupJumper' | 'layupFloater'}${'Left' | 'Right'}`;
+  | 'runningFloater';
+/** The layup's two steps under a shot, by hand: the left one is the mirror image. */
+export type LayupClip = `${'layup' | 'layupJumper' | 'runningFloater'}${'Left' | 'Right'}`;
 /** Filmed moves: the step-back is the right hook recording's two steps back, right foot first. */
 export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack' | LayupClip;
 
@@ -160,6 +165,17 @@ export interface ShotMove {
   turnTime: number;
   /** Seconds since the move began. */
   elapsed: number;
+  /**
+   * A layup along the baseline: the turn its way forward takes on from `frame` over his second
+   * step, so his shoulders face the rim at the green and hold it from there. Null: the recording
+   * plays straight from `frame`.
+   */
+  bend: number | null;
+  /** That layup's hips path laid on the court: up to recording second `pathTime`, this far
+   * from `x`/`z`. */
+  pathTime: number;
+  pathX: number;
+  pathZ: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */

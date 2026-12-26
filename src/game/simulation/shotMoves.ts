@@ -27,6 +27,8 @@ interface MoveRecording {
    * body in the frame the hips face then (the game keeps the hips over their rest spot).
    */
   readonly frames: readonly number[];
+  /** Per frame: which way his shoulders face, as the hips facing (rad from the first frame). */
+  readonly shoulders: readonly number[];
 }
 type Recording = Exclude<MoveClip, 'stepBack'>;
 const RECORDINGS: Record<Recording, MoveRecording> = moveData.moves;
@@ -35,18 +37,20 @@ const tuning = config.animation.moves;
 
 /** Which tuning of config.animation.moves a move takes. */
 export type MoveFamily = 'hook' | 'floater' | 'stepBack' | LayupKind;
-export type LayupKind = 'layup' | 'layupJumper' | 'layupFloater';
+/** The shots on the layup's two steps: the layup, the pull-up and the running floater. */
+export type LayupKind = 'layup' | 'layupJumper' | 'runningFloater';
 export function moveFamily(clip: MoveClip): MoveFamily {
   if (clip === 'stepBack' || clip === 'floater') return clip;
   if (clip === 'hookLeft' || clip === 'hookRight') return 'hook';
   return clip.startsWith('layupJumper')
     ? 'layupJumper'
-    : clip.startsWith('layupFloater')
-      ? 'layupFloater'
+    : clip.startsWith('runningFloater')
+      ? 'runningFloater'
       : 'layup';
 }
+/** The shot goes up off the layup's two steps. */
 export const isLayup = (kind: ShotKind | MoveFamily): kind is LayupKind =>
-  kind === 'layup' || kind === 'layupJumper' || kind === 'layupFloater';
+  kind === 'layup' || kind === 'layupJumper' || kind === 'runningFloater';
 /** A layup's recording for the hand that holds the ball: the left hand plays the mirror image. */
 export const layupClip = (kind: LayupKind, hand: number): LayupClip =>
   `${kind}${hand > 0 ? 'Left' : 'Right'}`;
@@ -64,7 +68,7 @@ export const moveFloor = (clip: MoveClip) => RECORDINGS[recordingOf(clip)].floor
 export function moveArms(clip: MoveClip) {
   const arms = RECORDINGS[recordingOf(clip)].arms;
   return arms
-    ? { clip: arms, from: tuning.layupFloater.armsFrom, blend: tuning.layupFloater.armsBlend }
+    ? { clip: arms, from: tuning.runningFloater.armsFrom, blend: tuning.runningFloater.armsBlend }
     : null;
 }
 /** Only Shaq's moves are filmed; anyone else takes the classic shot. */
@@ -112,6 +116,8 @@ export const releaseRate = (clip: MoveClip) => {
 
 export interface MoveSample {
   yaw: number;
+  /** Which way his shoulders face, as `yaw`. */
+  shoulders: number;
   left: number;
   ahead: number;
   hipsY: number;
@@ -120,6 +126,7 @@ export interface MoveSample {
 }
 export const createMoveSample = (): MoveSample => ({
   yaw: 0,
+  shoulders: 0,
   left: 0,
   ahead: 0,
   hipsY: 0,
@@ -137,6 +144,8 @@ export function sampleMove(clip: MoveClip, time: number, out: MoveSample): MoveS
   const value = (k: number) =>
     frames[i * STRIDE + k] + (frames[(i + 1) * STRIDE + k] - frames[i * STRIDE + k]) * f;
   out.yaw = value(0);
+  out.shoulders =
+    recording.shoulders[i] + (recording.shoulders[i + 1] - recording.shoulders[i]) * f;
   out.left = value(1);
   out.ahead = value(2);
   out.hipsY = value(3) + recording.floor;
@@ -158,24 +167,90 @@ function onCourt(heading: number, left: number, ahead: number, out: { x: number;
 const first = createMoveSample(),
   release = createMoveSample(),
   now = createMoveSample(),
-  step = { x: 0, z: 0 };
+  pathFrom = createMoveSample(),
+  pathTo = createMoveSample(),
+  squared = createMoveSample(),
+  step = { x: 0, z: 0 },
+  piece = { x: 0, z: 0 };
+
+/** The recording second his shoulders square up to the rim on a layup along the baseline. */
+const greenTime = (clip: MoveClip) => RECORDINGS[recordingOf(clip)].foreheadTime;
+
+/**
+ * The court heading the recording's way forward has at recording second `time`: the move's
+ * frame. A layup along the baseline bends it toward the rim over his second step, so his
+ * shoulders face the rim at the green; from there they hold it, the recording's own turn in the
+ * air taken back.
+ */
+function headingAt(move: ShotMove, time: number) {
+  if (move.bend === null) return move.frame;
+  const green = greenTime(move.clip),
+    from = tuning.baseline.bendFrom;
+  if (time < green)
+    return (
+      move.frame + move.bend * smooth(Math.min(1, Math.max(0, (time - from) / (green - from))))
+    );
+  const atGreen = sampleMove(move.clip, green, squared).shoulders;
+  return move.frame + move.bend + atGreen - sampleMove(move.clip, time, squared).shoulders;
+}
+
+/**
+ * Lays a bent layup's hips path on the court up to recording second `time`, a frame at a time,
+ * each piece along the heading he walked it in, so his feet go where he faces.
+ */
+function advancePath(move: ShotMove, time: number) {
+  while (move.pathTime < time - 1e-9) {
+    const to = Math.min(time, move.pathTime + 1 / moveData.fps);
+    sampleMove(move.clip, move.pathTime, pathFrom);
+    sampleMove(move.clip, to, pathTo);
+    onCourt(
+      headingAt(move, (move.pathTime + to) / 2),
+      pathTo.left - pathFrom.left,
+      pathTo.ahead - pathFrom.ahead,
+      piece,
+    );
+    move.pathX += piece.x;
+    move.pathZ += piece.z;
+    move.pathTime = to;
+  }
+}
 
 /**
  * Start `clip` on `p`. The recording plays as filmed from the way he faces. A shot that would
  * then leave his hand more than the move's `offAim` from the rim turns him by the rest as he
  * goes, so a hook goes up side-on to the rim and a floater faces it; a layup's two steps bend
  * toward the rim the same way. The step-back starts square to the rim, so its two steps take
- * him away from it.
+ * him away from it. A layup given a `baseline` heading takes its two steps that way, parallel to
+ * the baseline, and turns over the second one to face the rim with his shoulders at the green.
  */
-export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: number }): ShotMove {
+export function startMove(
+  p: Fighter,
+  clip: MoveClip,
+  rim: { x: number; z: number },
+  baseline: number | null = null,
+): ShotMove {
   const timing = moveTiming(clip);
   const family = moveFamily(clip);
   sampleMove(clip, timing.from, first);
   const filmed = p.angle - first.yaw;
   let frame = filmed;
   let turnTime: number = tuning.stepBack.turnTime;
+  let bend: number | null = null;
   if (family === 'stepBack') frame = Math.atan2(rim.x - p.x, rim.z - p.z) - first.yaw;
-  else {
+  else if (baseline !== null && isLayup(family)) {
+    frame = baseline - first.yaw;
+    turnTime = tuning.baseline.turnTime;
+    // Where his second step takes him decides the turn, and the turn bends where it goes.
+    const green = greenTime(clip);
+    const shoulders = sampleMove(clip, green, release).shoulders;
+    bend = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      const probe = newMove(clip, timing, p, frame, 0, turnTime, bend);
+      advancePath(probe, green);
+      const toRim = Math.atan2(rim.x - p.x - probe.pathX, rim.z - p.z - probe.pathZ);
+      bend = wrap(toRim - frame - shoulders);
+    }
+  } else {
     const recording = RECORDINGS[recordingOf(clip)];
     const shot = tuning[family];
     turnTime = shot.turnTime;
@@ -189,20 +264,34 @@ export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: numbe
       frame = filmed + Math.sign(off) * Math.max(0, Math.abs(off) - tolerance);
     }
   }
-  return {
-    clip,
-    time: timing.from,
-    phase: timing.from < timing.start ? 'steps' : 'raise',
-    origin: timing.from,
-    x: p.x,
-    z: p.z,
-    start: timing.start,
-    frame,
-    turn: wrap(p.angle - frame - first.yaw),
-    turnTime,
-    elapsed: 0,
-  };
+  return newMove(clip, timing, p, frame, wrap(p.angle - frame - first.yaw), turnTime, bend);
 }
+
+const newMove = (
+  clip: MoveClip,
+  timing: ReturnType<typeof moveTiming>,
+  p: Fighter,
+  frame: number,
+  turn: number,
+  turnTime: number,
+  bend: number | null,
+): ShotMove => ({
+  clip,
+  time: timing.from,
+  phase: timing.from < timing.start ? 'steps' : 'raise',
+  origin: timing.from,
+  x: p.x,
+  z: p.z,
+  start: timing.start,
+  frame,
+  turn,
+  turnTime,
+  elapsed: 0,
+  bend,
+  pathTime: timing.from,
+  pathX: 0,
+  pathZ: 0,
+});
 
 /**
  * One tick of a move: he faces where the recording's hips face and `out` is the body velocity
@@ -210,11 +299,18 @@ export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: numbe
  */
 export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: number; z: number }) {
   move.elapsed += dt;
-  sampleMove(move.clip, move.origin, first);
-  sampleMove(move.clip, move.time, now);
   const settle = smooth(Math.min(1, move.elapsed / Math.max(move.turnTime, 1e-6)));
-  p.angle = move.frame + now.yaw + move.turn * (1 - settle);
-  onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
+  const heading = headingAt(move, move.time);
+  sampleMove(move.clip, move.time, now);
+  p.angle = heading + now.yaw + move.turn * (1 - settle);
+  if (move.bend === null) {
+    sampleMove(move.clip, move.origin, first);
+    onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
+  } else {
+    advancePath(move, move.time);
+    step.x = move.pathX;
+    step.z = move.pathZ;
+  }
   const vx = (move.x + step.x - p.x) / dt,
     vz = (move.z + step.z - p.z) / dt;
   const limit = Math.min(1, tuning.maxSpeed / Math.max(Math.hypot(vx, vz), 1e-6));

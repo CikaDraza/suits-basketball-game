@@ -311,6 +311,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         time: duel.time,
         enabled: enabled && !armsRole,
         eligible: shotEligible,
+        at: player,
       });
     };
     if (touch && touchSamples.length) {
@@ -486,8 +487,8 @@ function stepShotPivot(p: Fighter, dt: number, out: { x: number; z: number }) {
 }
 /**
  * The paint, up to the free-throw line and between the lane lines: there the stick held away
- * from the rim is a floater and a layup is filmed; further out a step-back, and the two steps
- * go into the classic shot.
+ * from the rim is a floater and a layup is filmed; further out a step-back, the two steps go
+ * into the classic shot, and off a sprint into the running floater.
  */
 const inPaint = (p: PointXZ) =>
   p.x <= COURT.KEY_DEPTH && Math.abs(p.z - rim.z) <= COURT.KEY_HALF_WIDTH;
@@ -518,37 +519,83 @@ function layupKind(p: Fighter): ShotKind {
 const buttonShotKind = (p: Fighter, input: Input): ShotKind =>
   layupReady(p, input) ? layupKind(p) : 'jumper';
 /**
+ * On a held or locked sprint with the ball, standing or backing down in the post, the right
+ * stick held to the rim's left or right is a layup's two steps that way along the baseline. His
+ * back may be to the rim: the second step turns him to it.
+ */
+const baselineReady = (p: Fighter, input: Input) =>
+  hasFilmedMoves(p.legend) && Boolean(input.sprint) && (p.mode === 'idle' || p.mode === 'post');
+/**
  * The shot a held right stick asks for, against the rim: toward it the classic shot, to its
  * left or right a hook with that hand, away from it a floater in the paint or a step-back from
- * further out. Off a sprint it is a layup's two steps, and away from the rim the running
- * floater. Only Shaq's moves are filmed: anyone else takes the classic shot.
+ * further out. On a sprint, to the rim's left or right it is a layup along the baseline that
+ * way (`side`); driving at the rim, toward it the layup, and away from it the running floater
+ * when the stick began to hold outside the paint (inside it, the floater). Only Shaq's moves
+ * are filmed: anyone else takes the classic shot.
  */
-function stickShotKind(p: Fighter, direction: StickShotDirection, input: Input): ShotKind {
-  if (!hasFilmedMoves(p.legend)) return 'jumper';
-  if (layupReady(p, input)) return direction === 'back' ? 'layupFloater' : layupKind(p);
-  if (direction === 'toward') return 'jumper';
-  if (direction === 'left') return 'hookLeft';
-  if (direction === 'right') return 'hookRight';
-  return inPaint(p) ? 'floater' : 'stepBack';
+function stickShotFor(
+  i: number,
+  direction: StickShotDirection,
+  input: Input,
+): { kind: ShotKind; side: -1 | 0 | 1 } {
+  const p = duel.players[i];
+  const plain = (kind: ShotKind) => ({ kind, side: 0 as const });
+  if (!hasFilmedMoves(p.legend)) return plain('jumper');
+  if ((direction === 'left' || direction === 'right') && baselineReady(p, input))
+    return { kind: inPaint(p) ? 'layup' : 'layupJumper', side: direction === 'left' ? 1 : -1 };
+  if (layupReady(p, input)) {
+    if (direction !== 'back') return plain(layupKind(p));
+    return plain(inPaint(stickShots[i].from ?? p) ? 'floater' : 'runningFloater');
+  }
+  if (direction === 'toward') return plain('jumper');
+  if (direction === 'left') return plain('hookLeft');
+  if (direction === 'right') return plain('hookRight');
+  return plain(inPaint(p) ? 'floater' : 'stepBack');
+}
+/**
+ * The two steps of a layup along the baseline go to the rim's left (+1) or right (−1) as he
+ * looks at it, whichever way along the baseline that is. Beside the rim, its left and right
+ * point off the baseline: there they go toward it.
+ */
+function baselineHeading(p: Fighter, side: 1 | -1) {
+  const toRim = facing(p, rim.x, rim.z);
+  // The rim's left as he faces it is (cos, −sin) of that heading: its way along the baseline.
+  const along = -side * Math.sin(toRim);
+  const way =
+    Math.abs(along) >= c.animation.moves.baseline.beside
+      ? Math.sign(along)
+      : Math.sign(rim.z - p.z) || side;
+  return way > 0 ? 0 : Math.PI;
 }
 /** A shot begins on the shot button or a held right stick, before any turn or meter. */
-function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick') {
+function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -1 | 0 | 1 = 0) {
   const p = duel.players[i];
   p.charge = 0;
   p.shotHold = 0;
   p.shotInput = input;
   p.shotKind = kind;
+  p.layupSide = side;
   p.move = null;
 }
-/** The recording of a move takes him: a hook, the floater or a layup's two steps with the ball
- * in his hands (the hand that has it picks the layup's), the step-back on one bounce of it. */
+/**
+ * The recording of a move takes him: a hook, the floater or a layup's two steps with the ball
+ * in his hands, the step-back on one bounce of it. A layup straight in plays the recording of
+ * the hand with the ball; one along the baseline the hand on that side of the rim, its left
+ * hand to the rim's left.
+ */
 function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
   const p = duel.players[i];
-  const hand = duel.ballControl.owner === i ? duel.ballControl.hand : p.hand;
+  const side = isLayup(kind) ? p.layupSide : 0;
+  const hand = side || (duel.ballControl.owner === i ? duel.ballControl.hand : p.hand);
   if (duel.ballControl.owner === i) cancelDribbleSkill(duel.ballControl);
   if (p.mode === 'post') p.mode = 'idle';
   p.jab = 0;
-  p.move = startMove(p, isLayup(kind) ? layupClip(kind, hand) : kind, rim);
+  p.move = startMove(
+    p,
+    isLayup(kind) ? layupClip(kind, hand) : kind,
+    rim,
+    side ? baselineHeading(p, side) : null,
+  );
   if (kind !== 'stepBack') {
     p.handling = 'hold';
     return;
@@ -1129,11 +1176,12 @@ function shoot(i: number) {
     duration: dunk ? c.shots.dunkJump : c.shots.flightDuration,
     arc: dunk
       ? c.shots.dunkArc
-      : p.shotKind === 'floater' || p.shotKind === 'layupFloater'
+      : p.shotKind === 'floater' || p.shotKind === 'runningFloater'
         ? c.shots.floaterArc
-        : isHook(p.shotKind) || distance < c.shots.hookRange
-          ? c.shots.hookArc
-          : c.shots.arcHeight,
+        : // A layup's ball goes up half as high.
+          (isHook(p.shotKind) || distance < c.shots.hookRange
+            ? c.shots.hookArc
+            : c.shots.arcHeight) * (p.shotKind === 'layup' ? c.shots.layupArcScale : 1),
     made,
     points: isThree(p) && !dunk ? c.score.outside : c.score.inside,
     shooter: i,
@@ -1162,7 +1210,7 @@ function shoot(i: number) {
               ? 'Floater. Soft touch, hard bargain.'
               : p.shotKind === 'layup'
                 ? 'Layup. Two steps, one signature.'
-                : p.shotKind === 'layupFloater'
+                : p.shotKind === 'runningFloater'
                   ? 'Running floater. Golden parachute.'
                   : p.shotKind === 'layupJumper'
                     ? 'Two steps and a pull-up. Board approved.'
@@ -1906,7 +1954,10 @@ export function tickDuel(delta: number) {
       const stickShot = input.stickShot ?? null;
       if (stickShot && !p.prevStickShot) {
         const ready = owner && p.shotInput === null && p.charge === 0 && !p.shotPivot && !p.move;
-        if (ready) beginShot(i, stickShotKind(p, stickShot, input), 'stick');
+        if (ready) {
+          const shot = stickShotFor(i, stickShot, input);
+          beginShot(i, shot.kind, 'stick', shot.side);
+        }
         if (import.meta.env?.DEV) {
           const id = motionAudit.request(i, 'stick_shot', { direction: stickShot });
           motionAudit.decision(

@@ -164,9 +164,11 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                     Desna palica prati položaj tela i pogled kamere: bočno dribling ili crossover,
                     napred brzi crossoveri, nazad iza leđa. Zadržana palica je šut, smer u odnosu na
                     koš: ka košu klasičan, levo ili desno hook, od koša floater u reketu ili
-                    step-back van njega. Uz dribling i držan sprint □ ili zadržana palica je
-                    dvokorak: u reketu polaganje, van njega dva koraka pa klasičan šut, a palica od
-                    koša floater jednom rukom. Za smerove dodeli samo Axis.
+                    step-back van njega. Uz dribling i držan sprint □ ili palica ka košu je
+                    dvokorak: u reketu polaganje, van njega dva koraka pa klasičan šut. Palica od
+                    koša je floater, iz trka ako je krenuo van reketa. Uz sprint palica levo ili
+                    desno je dvokorak u tu stranu uz osnovnu liniju, i iz posta. Za smerove dodeli
+                    samo Axis.
                   </p>
                 )}
                 {device === 'gamepad' && context === 'defense' && (

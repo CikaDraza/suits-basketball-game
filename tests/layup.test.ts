@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { COURT } from '../src/game/court/constants';
 import { config, level, type Legend } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
 import { resolveSkillFrame, type SkillVector } from '../src/game/input/skillGesture';
 import { stickShotDirection, type StickShotDirection } from '../src/game/input/stickShot';
-import { GREEN_START } from '../src/game/simulation/shotMotion';
+import { GREEN_END, GREEN_START } from '../src/game/simulation/shotMotion';
 import {
   classicArms,
   createMoveSample,
@@ -25,6 +26,8 @@ const PRESS = Math.ceil(config.shots.minHold / dt) + 1;
 const GREEN = Math.ceil(GREEN_START / dt) + 2;
 const distanceToRim = (p: Fighter) => Math.hypot(p.x - rim.x, p.z - rim.z);
 const rimHeading = (p: Fighter) => Math.atan2(rim.x - p.x, rim.z - p.z);
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const degrees = (angle: number) => ((angle * 180) / Math.PI).toFixed(1);
 
 /** The right stick toward, away from or beside the rim, as the screen shows it. */
 function stickFor(heading: number, side: StickShotDirection): SkillVector {
@@ -168,7 +171,7 @@ test('off a sprint outside the paint the two steps go into the classic shot', as
   }
 });
 
-test('off a sprint the right stick takes the layup; held away from the rim, the running floater in the ball’s hand', async (t) => {
+test('off a sprint the right stick takes the layup; held away from the rim outside the paint, the running floater in the ball’s hand', async (t) => {
   for (const hand of [-1, 1] as const) {
     const side = hand > 0 ? 'Left' : 'Right';
     const floater = await drive(t, { x: 7.2, z: 0.4 }, { hand });
@@ -177,8 +180,8 @@ test('off a sprint the right stick takes the layup; held away from the rim, the 
     assert.equal(floater.p.shotInput, 'stick');
     twoSteps(
       floater,
-      'layupFloater',
-      `layupFloater${duel.ballControl.hand > 0 ? 'Left' : 'Right'}`,
+      'runningFloater',
+      `runningFloater${duel.ballControl.hand > 0 ? 'Left' : 'Right'}`,
     );
     floater.step(GREEN);
     floater.letGo();
@@ -192,7 +195,27 @@ test('off a sprint the right stick takes the layup; held away from the rim, the 
     layup.hold('toward');
     layup.step(HOLD);
     assert.equal(layup.p.shotKind, 'layup', side);
+    assert.equal(layup.p.layupSide, 0, 'straight in');
     assert.equal(layup.p.move?.phase, 'steps');
+    input().flush();
+
+    // The stick began to hold outside the paint: still the running floater once the sprint has
+    // carried him over the free-throw line.
+    const line = await drive(t, { x: 6.15, z: 0.4 }, { hand });
+    assert.ok(line.p.x > COURT.KEY_DEPTH, `${line.p.x} m: outside the paint`);
+    line.hold('back');
+    line.step(HOLD);
+    assert.ok(line.p.x < COURT.KEY_DEPTH, `${line.p.x} m: in the paint by now`);
+    assert.equal(line.p.shotKind, 'runningFloater', side);
+    input().flush();
+
+    // Held away from the rim from inside the paint: the floater, no steps first.
+    const inside = await drive(t, { x: 4.9, z: 0.6 }, { hand });
+    inside.hold('back');
+    inside.step(HOLD);
+    assert.equal(inside.p.shotKind, 'floater', side);
+    assert.equal(inside.p.move?.clip, 'floater');
+    assert.equal(inside.p.move?.phase, 'raise');
     input().flush();
   }
 });
@@ -262,4 +285,141 @@ test('near the rim the sprint still dunks; at a walk, for Chuck or with the rim 
   away.step(1 + PRESS);
   assert.equal(away.p.shotKind, 'jumper');
   assert.equal(away.p.move, null);
+});
+
+/**
+ * Shaq at `at` with the ball, backing down in the post (his back to the rim) on a locked sprint,
+ * the left stick let go.
+ */
+async function post(t: TestContext, at: { x: number; z: number }, { sprint = true } = {}) {
+  const harness = await court(t, true);
+  const p = harness.setup('shaq', 'live');
+  harness.opponent!.setTranslation({ x: 12, y: restY, z: 6 }, true);
+  harness.player.setTranslation({ x: at.x, y: restY, z: at.z }, true);
+  harness.step(30);
+  input().setSkillAxis(0, 0, 'down');
+  input().setAction('actionB', true);
+  harness.step(1);
+  input().setAction('actionB', false);
+  for (let tick = 0; tick < 60 && Math.abs(wrap(rimHeading(p) - p.angle)) < 3; tick++)
+    harness.step(1);
+  assert.equal(p.mode, 'post');
+  assert.ok(Math.abs(wrap(rimHeading(p) - p.angle)) > 2.5, 'his back to the rim');
+  input().setAction('sprint', sprint);
+  harness.step(2);
+  const hold = (side: StickShotDirection) => {
+    const vector = stickFor(rimHeading(p), side);
+    input().setSkillAxis(vector.x, vector.z, 'change');
+  };
+  const letGo = () => input().setSkillAxis(0, 0, 'up');
+  return { ...harness, p, hold, letGo };
+}
+
+/** Where his shoulders face on the court, from the recording at the move's second. */
+function shouldersOff(p: Fighter) {
+  const sample = sampleMove(p.move!.clip, p.move!.time, createMoveSample());
+  return wrap(rimHeading(p) - (p.angle + sample.shoulders - sample.yaw));
+}
+
+/**
+ * The stick held to the rim's `side`: two steps that way along the baseline (in front of the
+ * rim, its left is +z), then through the green his shoulders face the rim within 10°.
+ */
+function alongTheBaseline(
+  { p, step }: Awaited<ReturnType<typeof post>>,
+  side: 'left' | 'right',
+  kind: ShotKind,
+) {
+  const hand = side === 'left' ? 'Left' : 'Right';
+  assert.equal(p.shotKind, kind);
+  assert.equal(p.layupSide, side === 'left' ? 1 : -1);
+  assert.equal(p.move?.clip, `${kind}${hand}`, 'that side’s hand');
+  assert.equal(p.move?.phase, 'steps');
+  assert.notEqual(p.move?.bend, null);
+  const way = Math.sign(-(side === 'left' ? 1 : -1) * Math.sin(rimHeading(p)));
+  const from = { x: p.x, z: p.z };
+  for (let tick = 0; tick < 60 && p.move?.phase === 'steps'; tick++) step(1);
+  assert.equal(p.move?.phase, 'raise');
+  const dz = p.z - from.z,
+    dx = p.x - from.x;
+  assert.ok(dz * way > 0.2, `${dz.toFixed(2)} m along the baseline`);
+  assert.ok(Math.abs(dx) < 0.25 * Math.abs(dz), `${dx.toFixed(2)} m off it`);
+  let checked = 0;
+  for (let tick = 0; tick < 90 && p.charge < GREEN_END - dt; tick++) {
+    step(1);
+    if (p.charge < GREEN_START) continue;
+    const off = shouldersOff(p);
+    assert.ok(Math.abs(off) <= (10 * Math.PI) / 180, `shoulders ${degrees(off)}° off the rim`);
+    checked++;
+  }
+  assert.ok(checked > 10, `${checked} ticks in the green`);
+  assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.8, 'the two steps carried him');
+}
+
+for (const side of ['left', 'right'] as const) {
+  test(`in the post on a locked sprint, the right stick held to the rim’s ${side} takes the layup’s two steps that way along the baseline, shoulders to the rim at the green and half the arc`, async (t) => {
+    const play = await post(t, { x: 3.8, z: 0.3 });
+    play.hold(side);
+    play.step(HOLD);
+    assert.equal(play.p.shotInput, 'stick');
+    alongTheBaseline(play, side, 'layup');
+    play.letGo();
+    play.step(1);
+    assert.equal(duel.shots, 1);
+    assert.equal(duel.fakes, 0);
+    assert.equal(duel.flight.dunk, false);
+    assert.equal(play.p.move?.phase, 'release');
+    assert.ok(distanceToRim(play.p) < config.shots.hookRange);
+    assert.equal(duel.flight.arc, config.shots.hookArc * config.shots.layupArcScale);
+    // Played out, he lands still square to the rim.
+    for (let tick = 0; tick < 60 && play.p.move; tick++) {
+      assert.ok(Math.abs(shouldersOff(play.p)) <= (10 * Math.PI) / 180);
+      play.step(1);
+    }
+    assert.equal(play.p.move, null);
+  });
+}
+
+test('along the baseline from outside the paint the two steps go into the classic shot, shoulders square to the rim', async (t) => {
+  for (const side of ['left', 'right'] as const) {
+    const play = await post(t, { x: 6.4, z: -0.4 });
+    play.hold(side);
+    play.step(HOLD);
+    alongTheBaseline(play, side, 'layupJumper');
+    assert.ok(classicArms(play.p.shotKind));
+    play.letGo();
+    play.step(1);
+    assert.equal(duel.shots, 1);
+    // The classic shot's arc: only the layup's goes up half as high.
+    const distance = distanceToRim(play.p);
+    assert.equal(
+      duel.flight.arc,
+      distance < config.shots.hookRange ? config.shots.hookArc : config.shots.arcHeight,
+    );
+    input().flush();
+  }
+});
+
+test('the straight-in layup off the button goes up half as high as before', async (t) => {
+  const play = await drive(t, { x: 4.9, z: 0.6 });
+  input().setAction('actionA', true);
+  play.step(1 + PRESS);
+  twoSteps(play, 'layup', 'layupRight');
+  play.step(GREEN);
+  input().setAction('actionA', false);
+  play.step(1);
+  assert.equal(duel.shots, 1);
+  const distance = distanceToRim(play.p);
+  const full = distance < config.shots.hookRange ? config.shots.hookArc : config.shots.arcHeight;
+  assert.equal(duel.flight.arc, full * config.shots.layupArcScale);
+  assert.equal(config.shots.layupArcScale, 0.5);
+});
+
+test('without the sprint the stick held beside the rim in the post is still the hook', async (t) => {
+  const play = await post(t, { x: 3.8, z: 0.3 }, { sprint: false });
+  play.hold('left');
+  play.step(HOLD);
+  assert.equal(play.p.shotKind, 'hookLeft');
+  assert.equal(play.p.layupSide, 0);
+  assert.equal(play.p.move?.clip, 'hookLeft');
 });

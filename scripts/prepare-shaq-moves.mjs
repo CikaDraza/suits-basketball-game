@@ -5,12 +5,14 @@
 //    - public/models/animations/shaq_hook.glb: in the post, two steps back (right foot, left
 //      foot), a turn on the left foot and a right-hand hook. The left-hand hook is its mirror
 //      image (scripts/lib/mirror-clip.mjs), written beside it as `shaq_hook_left`.
-//    - public/models/animations/shaq_layup.glb: the layup's two steps in, off the left foot, the
-//      right knee up and the ball up with the right hand: off a sprint the layup, and also the
-//      one-hand floater. Its mirror image, `shaq_layup_left`, is the left-hand layup.
+//    - public/models/animations/shaq_layup.glb, clip `shaq_layup_right`: the layup's two steps
+//      in, off the left foot, the right knee up and the ball up with the right hand: off a
+//      sprint the layup, and also the one-hand floater. Its mirror image, `shaq_layup_left`, is
+//      the left-hand layup.
 // 2. Measures each move on the game's Shaq, whole body, frame by frame: where his hips go and
-//    which way they face (the game moves his body along it), how high they ride, and where the
-//    ball is: between his palms while both hold it, then on the shooting palm. The simulation
+//    which way they face (the game moves his body along it), how high they ride, which way his
+//    shoulders face, and where the ball is: between his palms while both hold it, then on the
+//    shooting palm. The simulation
 //    and the renderer play the same frames from src/game/data/shaq-moves.json; which frames
 //    each shot uses is config.animation.moves.
 //    Two of the layup's moves take their arms from another recording over its two steps:
@@ -55,13 +57,13 @@ const layup = (clip, hand, extra = {}) => ({
 const MOVES = {
   hookRight: { file: HOOK, clip: 'shaq_hook', hand: 'Right', from: 1.5, to: 3.767 },
   hookLeft: { file: HOOK, clip: 'shaq_hook_left', hand: 'Left', from: 1.5, to: 3.767 },
-  floater: { file: LAYUP, clip: 'shaq_layup', hand: 'Right', from: 2.4, to: 3.6 },
-  layupRight: layup('shaq_layup', 'Right'),
+  floater: { file: LAYUP, clip: 'shaq_layup_right', hand: 'Right', from: 2.4, to: 3.6 },
+  layupRight: layup('shaq_layup_right', 'Right'),
   layupLeft: layup('shaq_layup_left', 'Left'),
-  layupJumperRight: layup('shaq_layup', 'Right', { shot: PULL_UP }),
+  layupJumperRight: layup('shaq_layup_right', 'Right', { shot: PULL_UP }),
   layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP }),
-  layupFloaterRight: layup('shaq_layup', 'Right', { arms: 'shaq_hook' }),
-  layupFloaterLeft: layup('shaq_layup_left', 'Left', { arms: 'shaq_hook_left' }),
+  runningFloaterRight: layup('shaq_layup_right', 'Right', { arms: 'shaq_hook' }),
+  runningFloaterLeft: layup('shaq_layup_left', 'Left', { arms: 'shaq_hook_left' }),
 };
 /**
  * The ball is between both palms up to `both`, on the shooting palm from `palm`, and handed
@@ -88,8 +90,8 @@ const BALL = {
   layupLeft: LAYUP_BALL,
   layupJumperRight: PULL_UP_BALL,
   layupJumperLeft: PULL_UP_BALL,
-  layupFloaterRight: FLOATER_BALL,
-  layupFloaterLeft: FLOATER_BALL,
+  runningFloaterRight: FLOATER_BALL,
+  runningFloaterLeft: FLOATER_BALL,
 };
 
 const reports = [
@@ -100,7 +102,7 @@ const reports = [
     derive: (skeleton, clip) => [mirrorClip(skeleton, clip, 'shaq_hook_left')],
   }),
   await compactShaqClip({
-    clip: 'shaq_layup',
+    clip: 'shaq_layup_right',
     input: 'public/models/animations/shaq_layup.glb',
     output: LAYUP,
     derive: (skeleton, clip) => [mirrorClip(skeleton, clip, 'shaq_layup_left')],
@@ -163,8 +165,9 @@ function measure(name, move) {
   const turn = new Quaternion(),
     facing = new Vector3(),
     point = new Vector3(),
-    normal = new Vector3();
-  const armsTuning = tuning.layupFloater;
+    normal = new Vector3(),
+    across = new Vector3();
+  const armsTuning = tuning.runningFloater;
   const blendIn = config.animation.importedShot.blendIn;
   const sampled = new Quaternion();
   const pose = (time) => {
@@ -195,8 +198,14 @@ function measure(name, move) {
     }
     model.updateWorldMatrix(true, true);
     facing.set(0, 0, 1).applyQuaternion(bones.Hips.getWorldQuaternion(turn).multiply(restInverse));
+    // His chest: square to the line from his left shoulder to his right one, level.
+    across.subVectors(
+      bones.RightArm.getWorldPosition(point),
+      bones.LeftArm.getWorldPosition(new Vector3()),
+    );
     return {
       yaw: Math.atan2(facing.x, facing.z),
+      shoulders: Math.atan2(across.z, -across.x),
       hips: bones.Hips.getWorldPosition(new Vector3()),
     };
   };
@@ -212,6 +221,7 @@ function measure(name, move) {
     for (const track of upper) track.from.copy(track.bone.quaternion);
   }
   const frames = [];
+  const shoulders = [];
   const balls = [];
   let start,
     previousYaw,
@@ -220,12 +230,14 @@ function measure(name, move) {
     sink = 0;
   for (let frame = Math.round(move.from * FPS); frame <= Math.round(move.to * FPS); frame++) {
     const time = Math.min(clip.duration, frame / FPS);
-    const { yaw, hips } = pose(time);
+    const { yaw, shoulders: chest, hips } = pose(time);
     if (!start) {
       start = { yaw, x: hips.x, z: hips.z };
       unwrapped = 0;
     } else unwrapped += wrap(yaw - previousYaw);
     previousYaw = yaw;
+    // Which way his shoulders face, from the same start: the twist above his hips added.
+    shoulders.push(unwrapped + wrap(chest - yaw));
     const both = palmBall('Left').add(palmBall('Right')).multiplyScalar(0.5);
     const held = both.lerp(
       palmBall(move.hand),
@@ -285,6 +297,7 @@ function measure(name, move) {
     floor: round(Math.max(0, -sink)),
     ...(move.arms ? { arms: move.arms } : {}),
     frames: frames.map(round),
+    shoulders: shoulders.map(round),
     measuredForehead: round(measured),
   };
 }

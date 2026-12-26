@@ -16,6 +16,8 @@ export interface StickShotSample {
   enabled: boolean;
   /** He has the ball in his hands and could go up with it. */
   eligible: boolean;
+  /** Where he stands on the court. */
+  at?: { x: number; z: number };
 }
 
 /**
@@ -46,11 +48,18 @@ export function createStickShot(hold: number) {
   let armed = false;
   let direction: StickShotDirection | null = null;
   let since = 0;
+  let from: { x: number; z: number } | null = null;
   let active: StickShotDirection | null = null;
   const clear = () => {
     armed = false;
     direction = null;
     active = null;
+    from = null;
+  };
+  const begin = (sample: StickShotSample, now: StickShotDirection) => {
+    direction = now;
+    since = sample.time;
+    from = sample.at ? { x: sample.at.x, z: sample.at.z } : null;
   };
   return {
     /** The shot the stick holds, from the moment the hold counts until neutral. */
@@ -60,6 +69,10 @@ export function createStickShot(hold: number) {
     /** A direction held but not yet long enough to shoot. */
     get pending() {
       return active ? null : direction;
+    },
+    /** Where he stood when the stick began to hold that direction. */
+    get from() {
+      return direction ? from : null;
     },
     reset: clear,
     sample(sample: StickShotSample) {
@@ -74,13 +87,13 @@ export function createStickShot(hold: number) {
       }
       const magnitude = Math.hypot(sample.vector.x, sample.vector.z);
       if (!Number.isFinite(magnitude) || magnitude <= SKILL_GESTURE_DEFAULTS.release) {
-        direction = active = null;
+        direction = active = from = null;
         armed = true;
         return;
       }
       if (active) return;
       if (!sample.eligible) {
-        direction = null;
+        direction = from = null;
         armed = false;
         return;
       }
@@ -93,12 +106,10 @@ export function createStickShot(hold: number) {
       if (!direction) {
         if (!armed || !now || magnitude < SKILL_GESTURE_DEFAULTS.activate) return;
         armed = false;
-        direction = now;
-        since = sample.time;
+        begin(sample, now);
       } else if (now && now !== direction) {
         // Swung to another side before the hold counted: that side starts its own hold.
-        direction = now;
-        since = sample.time;
+        begin(sample, now);
       }
       if (sample.time - since >= hold - 1e-9) active = direction;
     },

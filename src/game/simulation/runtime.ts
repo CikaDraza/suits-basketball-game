@@ -89,6 +89,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     shotHold: 0,
     shotPivot: null,
     shotKind: 'jumper',
+    layupSide: 0,
     shotInput: null,
     prevStickShot: false,
     move: null,

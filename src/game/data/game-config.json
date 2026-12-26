@@ -103,7 +103,7 @@
         "offAim": 8,
         "turnTime": 0.25
       },
-      "layupFloater": {
+      "runningFloater": {
         "from": 2.2,
         "rate": 1,
         "set": 3.4,
@@ -114,6 +114,7 @@
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
+      "baseline": { "bendFrom": 2.5, "turnTime": 0.3, "beside": 0.5 },
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3
@@ -303,6 +304,7 @@
     "dunkContestMultiplier": 0.5,
     "hookRange": 3,
     "hookArc": 1.6,
+    "layupArcScale": 0.5,
     "dunkArc": 0.35,
     "releaseOffset": 0.15,
     "cornerThree": 6.6,
