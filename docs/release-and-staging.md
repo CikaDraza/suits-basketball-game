@@ -58,6 +58,17 @@ tima je vratila 403 zbog nedovoljnog scope pristupa, pa postojeći Production
 Branch Tracking i status deployment-a nisu potvrđeni tim alatom. Vercel
 konfiguracija nije menjana; GitHub grane i commit proveravaju se zasebno.
 
+## Domeni
+
+2026-12-26. Korisnik je kupio `suits-basketball-game.app` preko Vercel-a, pa DNS vodi Vercel.
+
+- Production (`main`): `https://www.suits-basketball-game.app`. Adresa bez `www`
+  preusmerava na nju (308), a `suits-basketball-game.vercel.app` i dalje radi.
+- Staging (`staging`): `https://staging.suits-basketball-game.app`. U Vercel projektu je
+  domen vezan za Git granu `staging`, pa uvek pokazuje poslednji uspešan deploy te grane.
+- Projekat ima Vercel Standard Protection (`all_except_custom_domains`): staging adresa
+  traži prijavu na Vercel nalog tima, a produkcijske adrese su javne.
+
 ## Provera release-a
 
 Prvi puni browser prolaz: 46/48. Obe Shaq locomotion probe (default/20 Hz)
