@@ -801,18 +801,19 @@ h2 span {
     inset: auto;
     margin: max(20px, env(safe-area-inset-top)) 4% 0;
   }
+  /* The brand hangs 10 px under the scoreboard; trash talk grows down from it, so the name never moves. */
   .court-heading-space {
     display: block;
     position: relative;
     container: court-brand / size;
-    margin: 3px max(4%, env(safe-area-inset-right)) 0
+    margin: 10px max(4%, env(safe-area-inset-right)) 0
       max(
         var(--touch-left),
         calc(var(--touch-left) + var(--touch-stick-size) / 2 - var(--touch-face-size) * 0.775)
       );
   }
   .court-heading {
-    inset: auto auto 0 0;
+    inset: 0 auto auto 0;
     width: min(48cqw, 300px);
     line-height: 1;
   }
@@ -870,6 +871,13 @@ h2 span {
   .hud-header {
     margin: max(8px, env(safe-area-inset-top)) calc(max(4%, env(safe-area-inset-right)) + 52px) 0
       max(4%, env(safe-area-inset-left));
+  }
+}
+
+/* Very short screens (browser bars still showing): the brand needs those pixels to clear L1. */
+@media (max-height: 300px) and (orientation: landscape) and (pointer: coarse) {
+  .court-heading-space {
+    margin-top: 3px;
   }
 }
 

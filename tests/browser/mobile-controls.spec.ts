@@ -218,14 +218,24 @@ test('landscape brand fits over L1 and mobile pause portraits retain their card 
       expect(brand.x).toBeGreaterThanOrEqual(safeLeft);
       expect(Math.abs(brand.x - Math.max(l1Box.x, safeLeft))).toBeLessThan(1);
       expect(brand.y).toBeGreaterThanOrEqual(scoreboard.y + scoreboard.height);
+      // The brand hangs 10 px under the scoreboard (3 px when browser bars squeeze the screen).
+      expect(brand.y - scoreboard.y - scoreboard.height).toBeCloseTo(height > 300 ? 10 : 3, 0);
       expect(brand.y + brand.height).toBeLessThanOrEqual(l1Box.y);
-      expect(l1Box.y - brand.y - brand.height).toBeLessThan(8);
       await expect(heading.locator('span').first()).toHaveText('THE LAST DANCE');
       await expect(heading.getByRole('heading')).toHaveText('SUITS.');
       await expect(heading.locator('p')).toHaveText('ALL BUSINESS. NO FOULS.');
-      const quote = await box(heading.locator('.trash-talk'));
-      expect(quote.x).toBeCloseTo(brand.x, 0);
-      expect(quote.y + quote.height).toBeLessThanOrEqual(l1Box.y);
+      const quote = heading.locator('.trash-talk');
+      const quoteBox = await box(quote);
+      expect(quoteBox.x).toBeCloseTo(brand.x, 0);
+      expect(quoteBox.y + quoteBox.height).toBeLessThanOrEqual(l1Box.y);
+      // Trash talk grows down from the name: the name keeps its place with or without a line.
+      const title = heading.getByRole('heading');
+      const titleTop = (await box(title)).y;
+      await quote.evaluate((el) => {
+        el.style.display = 'none';
+      });
+      expect((await box(title)).y).toBeCloseTo(titleTop, 0);
+      await quote.evaluate((el) => el.style.removeProperty('display'));
       await page.screenshot({ path: info.outputPath(`brand-${width}x${height}.png`) });
     }
     for (const [width, height] of [
