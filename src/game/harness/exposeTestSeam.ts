@@ -44,6 +44,7 @@ export type TestSeam = {
       handLeft: boolean;
       handRight: boolean;
       pause: boolean;
+      sprint: boolean;
     }>,
   ) => void;
   press: (action: string, frames?: number) => Promise<void>;
@@ -102,6 +103,7 @@ function createDefaultTestSeam(): TestSeam {
       if (input.handLeft !== undefined) state.setAction('handLeft', input.handLeft);
       if (input.handRight !== undefined) state.setAction('handRight', input.handRight);
       if (input.pause !== undefined) state.setAction('pause', input.pause);
+      if (input.sprint !== undefined) state.setAction('sprint', input.sprint);
     },
 
     press: async () => {

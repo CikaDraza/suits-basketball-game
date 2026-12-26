@@ -166,9 +166,9 @@ test('gesture audit reports the actual queue/reject/cancel policy without changi
   assert.equal(events.at(-1)?.stage, 'cancelled');
   assert.equal(buffer.take(), null);
 });
-test('defensive audit correlates accepted body-relative hands and distinguishes a double forward push', () => {
+test('defensive audit correlates accepted body-relative hands; RS has no shove of its own', () => {
   const events: GestureAudit[] = [];
-  const buffer = createDefensiveHandInput(0.32, (e) => events.push(e));
+  const buffer = createDefensiveHandInput((e) => events.push(e));
   const sample = (time: number, vector = { x: 0, z: 0 }) =>
     buffer.sample({
       time,
@@ -187,8 +187,11 @@ test('defensive audit correlates accepted body-relative hands and distinguishes 
   sample(2.05, { x: 0, z: -1 });
   sample(2.1);
   sample(2.15, { x: 0, z: -1 });
-  assert.equal(events.at(-1)?.action, 'defense_push');
-  assert.notEqual(buffer.takePush(2.16), null);
+  // Two forward flicks are hands up twice: the shove is the stance button held with R1 twice.
+  assert.deepEqual(
+    events.filter((e) => e.stage === 'accepted').map((e) => e.action),
+    ['defense_left', 'defense_up', 'defense_up'],
+  );
 });
 test('measured anatomy thresholds ignore unsettled blending and report exact units/limits', () => {
   const arm = {

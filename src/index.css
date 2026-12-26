@@ -267,25 +267,30 @@ h2 span {
   font-size: 7px;
   letter-spacing: 1.5px;
 }
-.inbound-prompt {
-  pointer-events: auto;
-  position: absolute;
-  bottom: calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-gap));
-  left: var(--touch-inbound-left);
-  height: var(--touch-inbound-size);
-  width: var(--touch-inbound-size);
-  border-radius: 50%;
-  border: 2px solid #ee5948;
-  color: #ff7564;
-  background: #3b171bc9;
-  font-size: 30px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+/* ✕ in the touch controls during an inbound pass window: the old prompt's red, pulsing. */
+.touch-inbound-pulse {
+  animation: touch-inbound-pulse 1.2s ease-out infinite;
 }
-.inbound-prompt span {
-  font-size: 9px;
+@keyframes touch-inbound-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 #ee5948d9,
+      0 4px 10px #00000059;
+  }
+  70%,
+  100% {
+    box-shadow:
+      0 0 0 calc(var(--touch-face-size) * 0.32) #ee594800,
+      0 4px 10px #00000059;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-inbound-pulse {
+    animation: none;
+    box-shadow:
+      0 0 0 3px #ee5948b3,
+      0 4px 10px #00000059;
+  }
 }
 .full-panel {
   position: absolute;

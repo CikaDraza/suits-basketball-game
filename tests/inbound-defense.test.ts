@@ -260,6 +260,44 @@ test('the CPU receiver shows the hand away from his defender before he asks for 
   assert.equal(duel.owner, 1);
 });
 
+test('the CPU receiver plants his feet before he asks, so the throw stays in his hands', async (t) => {
+  const { player, opponent, setup, step } = await court(t, true);
+  setup('shaq');
+  resetDuel(1200, 'inbound-cpu');
+  opponent!.setTranslation({ x: 5, y: restY, z: 1.5 }, true);
+  player.setTranslation({ x: 2, y: restY, z: -2 }, true);
+  step(Math.ceil(config.inbound.positionTime / dt) + 2);
+  assert.equal(duel.inboundStage, 'pass');
+  // He sets off for his spot and is due to ask for the ball while still on his way.
+  duel.aiPassAt = config.inbound.passWindow - duel.inboundClock + 0.3;
+  useHarnessStore.getState().setTestMode(false);
+  const cpu = duel.players[1];
+  const ballState = (): string => duel.ballState;
+  let walked = 0;
+  for (let tick = 0; ballState() === 'inbound' && tick < 200; tick++) {
+    step(1);
+    walked = Math.max(walked, speed(1));
+  }
+  assert.ok(walked > 1, `He was walking (${walked} m/s).`);
+  assert.equal(ballState(), 'pass');
+  assert.ok(speed(1) <= config.inbound.aiPlantSpeed, `Planted at the throw: ${speed(1)} m/s.`);
+  const pass = duel.inboundPass!;
+  const hands = () =>
+    inboundCatchTarget(cpu.legend, bodies.players[1]!.translation(), cpu.angle, false, pass.call, {
+      x: 0,
+      y: 0,
+      z: 0,
+    });
+  let drift = 0;
+  for (let tick = 0; ballState() === 'pass' && tick < 180; tick++) {
+    step(1);
+    drift = Math.max(drift, distance(hands(), pass.target));
+  }
+  assert.equal(pass.outcome, 'caught');
+  assert.equal(duel.owner, 1);
+  assert.ok(drift < config.inbound.passing.catchRadius / 2, `Hands stayed put: ${drift} m.`);
+});
+
 test('the CPU defender reads a hand shown too long and steps in front of it', async (t) => {
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq');
@@ -311,4 +349,31 @@ test('the CPU defender reads a hand shown too long and steps in front of it', as
   step(Math.ceil(0.15 / dt));
   assert.ok(Math.abs(turn(steering(), toward(readPoint(call)))) < 0.05);
   input().setSkillAxis(0, 0, 'up');
+});
+
+test('the inbound ball waits on the floor at the spot and is thrown in from overhead', async (t) => {
+  const { player, opponent, setup, step } = await court(t, true);
+  setup('shaq');
+  player.setTranslation({ x: 6, y: restY, z: 3 }, true);
+  opponent!.setTranslation({ x: 10, y: restY, z: -3 }, true);
+  step(2);
+  assert.equal(duel.ballState, 'inbound');
+  assert.equal(level.inbound.y, config.ball.radius, 'resting on the parquet');
+  const parked = () => {
+    const ball = bodies.ball!.translation();
+    assert.ok(distance(ball, level.inbound) < 1e-4 && Math.abs(ball.y - level.inbound.y) < 1e-4);
+  };
+  parked();
+  step(Math.ceil(config.inbound.positionTime / dt) + 2);
+  assert.equal(duel.inboundStage, 'pass');
+  parked();
+  input().setAction('inbound', true);
+  step(1);
+  input().setAction('inbound', false);
+  assert.equal(duel.ballState, 'pass');
+  assert.deepEqual(duel.inboundPass!.source, {
+    x: level.inbound.x,
+    y: config.inbound.passing.releaseHeight,
+    z: level.inbound.z,
+  });
 });

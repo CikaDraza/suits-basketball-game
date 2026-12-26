@@ -80,7 +80,7 @@ export function GameplayDebugOverlay() {
               </select>
             </label>
             <div className="push-take" role="group" aria-label="Shaq two-hand push recording">
-              Shaq RS ×2
+              Shaq L1 + R1 ×2
               {(['90', '45'] as const).map((take) => (
                 <button
                   key={take}

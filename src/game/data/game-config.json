@@ -63,7 +63,13 @@
     "contactReach": 0.55,
     "importedDefense": {
       "blendDuration": 0.3,
-      "lowerBlendRate": 12
+      "lowerBlendRate": 12,
+      "arms": {
+        "spreadTime": 3.55,
+        "overheadTime": 4.95,
+        "returnRate": 1,
+        "gestureRate": 3
+      }
     },
     "importedPush": {
       "blendIn": 0.14,
@@ -318,11 +324,14 @@
     "getOpenSpread": 1.6,
     "denyDistance": 0.95,
     "aiCallTell": 0.6,
+    "aiPlantSpeed": 0.2,
+    "aiLastCall": 0.3,
     "aiCallRange": 3,
     "aiCallFront": 0.35,
     "aiReadDelay": 0.45,
     "aiReadGap": 0.45,
     "passing": {
+      "releaseHeight": 2.3,
       "chestSpeed": 17,
       "minChestTime": 0.18,
       "maxChestTime": 0.85,
@@ -443,7 +452,7 @@
     "hands": {
       "waveRate": 2.5,
       "waveAmplitude": 0.3,
-      "doubleFlickWindow": 0.3,
+      "pushComboWindow": 0.35,
       "pushDuration": 0.72,
       "pushPreparation": 0.2,
       "pushExtension": 0.2,

@@ -32,7 +32,8 @@ test('defensive actions use equal visible sectors and preserve accepted anatomic
         const angle = Math.atan2(forward.y, forward.x);
         for (const [offset, expected] of [
           [0, 'up'],
-          [Math.PI, 'brace'],
+          // Away from the man both hands go up, as at the end of the filmed stance.
+          [Math.PI, 'up'],
           [Math.PI / 2, 'left'],
           [-Math.PI / 2, 'right'],
         ] as const) {
@@ -47,7 +48,7 @@ test('defensive actions use equal visible sectors and preserve accepted anatomic
 });
 
 test('accepted defense locks direction, side and facing until neutral and rejects held input after lifecycle changes', () => {
-  const input = createDefensiveHandInput(0.32);
+  const input = createDefensiveHandInput();
   const base = {
     device: 'pad',
     version: 0,
@@ -90,13 +91,16 @@ test('accepted defense locks direction, side and facing until neutral and reject
   }
 });
 
-test('two forward flicks buffer exactly one shove and two rear flicks only brace', () => {
-  const input = createDefensiveHandInput(config.defense.hands.doubleFlickWindow);
-  const sample = (z: number, time: number, enabled = true, version = 0) =>
+test('RS never shoves: two quick flicks either way are two plain hand commands', () => {
+  const events: string[] = [];
+  const input = createDefensiveHandInput(({ stage, action }) => {
+    if (stage === 'accepted') events.push(action ?? '');
+  });
+  const sample = (z: number, time: number) =>
     input.sample({
       device: 'pad',
-      version,
-      enabled,
+      version: 0,
+      enabled: true,
       time,
       vector: { x: 0, z },
       facing: 0,
@@ -107,40 +111,19 @@ test('two forward flicks buffer exactly one shove and two rear flicks only brace
   assert.equal(sample(-1, 0.1), 'up');
   sample(0, 0.15);
   assert.equal(sample(-1, 0.22), 'up');
-  assert.ok(input.takePush(0.23));
-  assert.equal(input.takePush(0.24), null);
-  assert.equal(sample(-1, 1), 'up');
-  sample(0, 1.1);
-  assert.equal(sample(1, 1.2), 'brace');
-  assert.equal(sample(1, 1.3), 'brace');
-  assert.equal(input.takePush(1.3), null, 'a held first rear never shoves');
-  sample(0, 1.35);
-  assert.equal(sample(1, 1.4), 'brace');
-  assert.equal(input.takePush(1.41), null);
-  assert.equal(input.takePush(1.42), null);
-  sample(1, 1.5);
-  assert.equal(input.takePush(1.5), null, 'holding cannot repeat the shove');
-  sample(0, 1.6);
-  sample(-1, 1.7);
-  sample(0, 1.8);
-  assert.equal(sample(-1, 2.2), 'up', 'late flick is a new ordinary hands-up');
-  sample(0, 2.3);
-  sample(1, 2.4);
-  sample(0, 2.45);
-  sample(1, 2.5, false);
-  assert.equal(input.takePush(2.51), null, 'pause/possession loss clears pending commands');
-  sample(1, 2.6, true, 1);
-  assert.equal(input.takePush(2.6), null, 'reset while held cannot produce a shove');
+  sample(0, 0.3);
+  assert.equal(sample(1, 0.4), 'up', 'away from the man: both hands up');
+  sample(0, 0.45);
+  assert.equal(sample(1, 0.5), 'up');
+  assert.deepEqual(events, ['defense_up', 'defense_up', 'defense_up', 'defense_up']);
+  assert.equal('takePush' in input, false, 'the two-hand shove is L1 held with R1 twice');
 });
 
 test('a held forward stick pushes an opponent within reach, raises both hands otherwise and stays one command', () => {
   const events: string[] = [];
-  const input = createDefensiveHandInput(
-    config.defense.hands.doubleFlickWindow,
-    ({ stage, action, held }) => {
-      if (stage === 'accepted') events.push(`${action}${held ? ' held' : ''}`);
-    },
-  );
+  const input = createDefensiveHandInput(({ stage, action, held }) => {
+    if (stage === 'accepted') events.push(`${action}${held ? ' held' : ''}`);
+  });
   const sample = (x: number, z: number, time: number, opponentNear: boolean) =>
     input.sample({
       device: 'pad',
@@ -161,8 +144,8 @@ test('a held forward stick pushes an opponent within reach, raises both hands ot
   assert.equal(sample(0, 1, 2.1, true), 'forearm', 'hands come down into the push on arrival');
   assert.equal(sample(0, 1, 2.2, false), 'forearm');
   sample(0, 0, 2.3, true);
-  // Only a forward stick depends on the distance.
-  assert.equal(sample(0, -1, 3, true), 'brace');
+  // Only a forward stick depends on the distance; away from him both hands go up.
+  assert.equal(sample(0, -1, 3, true), 'up');
   sample(0, 0, 3.1, true);
   assert.notEqual(sample(1, 0, 4, true), 'forearm');
   sample(0, 0, 4.1, true);
@@ -170,19 +153,20 @@ test('a held forward stick pushes an opponent within reach, raises both hands ot
     'defense_forearm',
     'defense_up',
     'defense_forearm held',
-    'defense_brace',
+    'defense_up',
     'defense_right',
   ]);
 
-  // The stick can be read more than once before the game takes the shove.
-  sample(0, 1, 5, true);
-  sample(0, 0, 5.05, true);
-  assert.equal(sample(0, 1, 5.15, true), 'up');
-  assert.equal(sample(0, 1, 5.16, true), 'up');
-  assert.deepEqual(events.splice(0), ['defense_forearm', 'defense_push']);
-  assert.ok(input.takePush(5.17));
-  assert.equal(sample(0, 1, 5.9, true), 'forearm', 'still held after the shove');
-  assert.deepEqual(events, ['defense_forearm held']);
+  // Hands raised away from him stay up when he walks into the man: only a stick held toward
+  // him turns into the forearm.
+  sample(0, -1, 5, false);
+  assert.equal(sample(0, -1, 5.1, true), 'up');
+  sample(0, 0, 5.2, true);
+  // Two quick flicks toward him are the forearm twice, never a shove.
+  assert.equal(sample(0, 1, 6, true), 'forearm');
+  sample(0, 0, 6.05, true);
+  assert.equal(sample(0, 1, 6.15, true), 'forearm');
+  assert.deepEqual(events, ['defense_up', 'defense_forearm', 'defense_forearm']);
 });
 
 test('forearm shove reaches only a nearby opponent ahead and respects relative mass', () => {

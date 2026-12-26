@@ -85,6 +85,15 @@ test('pose matching requires the final active owner, measured movement and actua
   assert.equal(matchesGameplayPose(commands.view(0)[0], pose, state), false, 'another pose');
   pose.defense = 'forearm';
   assert.equal(matchesGameplayPose(commands.view(0)[0], pose, state), true, 'filmed arms count');
+  const up = recorder.event('command.requested', {}, { slot: 0, action: 'defense_up' });
+  recorder.event('command.executed', {}, { slot: 0, commandId: up });
+  pose.defense = 'up';
+  pose.layers.arms = 'imported-defense-frames:SHAQ_DEFENSE_SEQUENCE_V01';
+  assert.equal(
+    matchesGameplayPose(commands.view(0)[0], pose, state),
+    true,
+    'both arms held on filmed stance frames count',
+  );
   const shot = recorder.event('command.requested', {}, { slot: 0, action: 'shoot_charge' });
   recorder.event('command.executed', {}, { slot: 0, commandId: shot });
   pose.layers.arms = 'ball-hand-ik';

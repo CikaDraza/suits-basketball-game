@@ -3,18 +3,25 @@
 ## Ponašanje
 
 Svaki koš, aut i prekršaj vremena vraća loptu na postojeću levu aut liniju
-`{ x: 5.2, y: 2.3, z: 7.85 }`. Loptu iza linije drži zamišljeni igrač, iznad
-glave, pa svako dodavanje kreće odozgo, a ne od poda. Ostaje 5 sekundi za
-pozicioniranje, zatim 5 sekundi za zahtev za dodavanje preko E / ✕ (A) / touch
-dugmeta. Rani pritisak se ne čuva za kasniji prozor; pritisak u otvorenom prozoru
+`{ x: 5.2, z: 7.85 }`. Dok se čeka, lopta leži na parketu (`y` 0.13, poluprečnik
+lopte) u crvenom prstenu koji se polako okreće, sa odbrojavanjem iznad nje. Zamišljeni
+igrač je pri dodavanju ubacuje iznad glave, sa `inbound.passing.releaseHeight`
+(2.3 m), pa svako dodavanje kreće odozgo, a ne od poda. Igrači za to vreme gledaju u
+tu visinu, a ne u loptu na podu. Ostaje 5 sekundi za pozicioniranje, zatim 5 sekundi
+za zahtev za dodavanje preko E / ✕ (A). Na telefonu u tom prozoru pulsira ✕ u
+kontrolama, u crvenoj boji nekadašnjeg zasebnog dugmeta, kog više nema. Rani pritisak se ne čuva za kasniji prozor; pritisak u otvorenom prozoru
 odmah traži dodavanje.
 
 Bez stava oba igrača hodaju i trče uspravno, okrenuti u pravcu kretanja, a RS
 pomera ruke oba igrača, uključujući primaoca. L1, Q/J ili dugme za stav na
 telefonu uključuje stav. Primalac tada zagrađuje. Ljudski branilac ulazi u isti niski stav
 kao u igri: grudi ka protivniku, R1 bočno klizi, a R se bori za loptu bez
-izlaska iz stava. Guranja preko RS rade za oba igrača. CPU branilac i dalje sam
-zatvara liniju u spuštenom stavu.
+izlaska iz stava. Oba igrača guraju isto: jednom podlakticom kad RS drže ka
+protivniku, a obema rukama kad drže dugme za stav i dvaput brzo pritisnu R1.
+Primalac bez lopte tako zagrađuje i odguruje branioca; za vreme guranja okrene grudi
+ka njemu. Ako branilac u trenutku kontakta ostane u dometu, guranje mu prekine korak
+(`pushRecovery`, 0.42 s bez kontrole). Ako se na vreme izmakne, guranje promaši. CPU
+branilac i dalje sam zatvara liniju u spuštenom stavu.
 
 Dodavanje uzima stvarni položaj tela iz Rapiera i poslednji animirani položaj
 šaka, preveden na trenutni položaj tela. Primalac i šake moraju biti unutar
@@ -33,7 +40,8 @@ pravo u nju, dodavanjem u grudi, i kad odbrana zatvara liniju. Napred podiže ob
 ruke iznad glave. Lopta tada ide lobom preko vrha. Pokazana ruka važi još 1 s
 (`callMemory`) posle puštanja palice. Za to vreme ostaje podignuta i na modelu, a
 nova strana je zamenjuje. Kad dodavanje krene, ruka je potrošena. Ako bi pokazana
-ruka bila van terena, lopta ide u grudi. Nazad (podlaktica) ne pokazuje ništa.
+ruka bila van terena, lopta ide u grudi. Nazad, od linije, takođe podiže obe ruke i
+traži lob preko vrha.
 
 Tačke prijema su izmerene na dlanovima oba riga, kao udeo visine igrača:
 
@@ -81,7 +89,10 @@ biti do 2.2 m (`interceptZone`) od šake u koju ide ili od cilja izbačaja. Kod 
 linije i na sredini putanje lopta je odozgo izvan igre. Preseći može branilac
 uz primaoca ili onaj koji je pročitao pokazanu ruku i stigao do nje pre lopte.
 
-CPU primalac pokazuje ruku 0.6 s (`aiCallTell`) pre nego što zatraži loptu. Ako
+CPU primalac pokazuje ruku 0.6 s (`aiCallTell`) pre nego što zatraži loptu. Pre
+zahteva stane: loptu traži tek kad mu brzina padne na 0.2 m/s (`aiPlantSpeed`), jer
+lopta ide tamo gde su mu šake u trenutku izbačaja, a zalet bi ih odneo dalje. Ako ne
+stigne da stane, uzima je kad ostane 0.3 s (`aiLastCall`) do prekršaja. Ako
 mu je branilac bliže od 3 m, pokazuje ruku na strani dalje od njega. Ako branilac
 stoji pravo ispred njega, podiže obe ruke. Igrač zato može da pročita ruku i da
 stane ispred nje. CPU branilac čita ruku u stranu tek kada je primalac drži bar

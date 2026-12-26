@@ -122,6 +122,8 @@ export function createDefensiveArmContact(
     shoulderRotation = new Quaternion();
   const transform = (local: Vector3, world: Vector3) => world.copy(local).applyQuaternion(yaw);
   let mode: DefensiveArmMode = 'none';
+  /** An arm is aiming at a pose now, not only fading out or handed to another layer. */
+  let engaged = false;
   let contactSide: -1 | 1 = 1;
   const contactPoint = new Vector3(),
     forearm = new Vector3(),
@@ -144,6 +146,9 @@ export function createDefensiveArmContact(
     get active() {
       return memory.some((m) => m.weight > 0.001);
     },
+    get engaged() {
+      return engaged;
+    },
     update(
       hands: DefensiveArmMode,
       floor: Vector3,
@@ -157,8 +162,11 @@ export function createDefensiveArmContact(
       share = 1,
       /** Arm that keeps a held push until the stick returns; 0 follows the opponent's side. */
       pushSide: -1 | 0 | 1 = 0,
+      /** Arms another layer poses (left first): each fades out of the solver smoothly. */
+      yieldArms: readonly [boolean, boolean] = [false, false],
     ) {
       mode = enabled ? hands : 'none';
+      engaged = mode !== 'none' && yieldArms.some((yielded) => !yielded);
       yaw.setFromAxisAngle(up, angle);
       left.set(Math.cos(angle), 0, -Math.sin(angle));
       forward.set(Math.sin(angle), 0, Math.cos(angle));
@@ -202,7 +210,8 @@ export function createDefensiveArmContact(
           solver.reset();
           continue;
         }
-        const active = mode !== 'none';
+        const yielded = yieldArms[i];
+        const active = mode !== 'none' && !yielded;
         m.weight += (Number(active) - m.weight) * blend;
         if (m.weight < 0.001) {
           m.weight = 0;
@@ -350,7 +359,8 @@ export function createDefensiveArmContact(
           .addScaledVector(m.up, m.elevation)
           .normalize();
         shoulderRotation.setFromUnitVectors(m.restDirection, desiredClavicle).multiply(m.rest);
-        m.shoulder.quaternion.slerp(shoulderRotation, share);
+        // A yielding arm hands its clavicle back with the rest of the arm, not at the end.
+        m.shoulder.quaternion.slerp(shoulderRotation, share * (yielded ? m.weight : 1));
         m.shoulder.updateWorldMatrix(true, true);
         solver.arm.upper.getWorldPosition(shoulder);
         transform(m.direction, direction);

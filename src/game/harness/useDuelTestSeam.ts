@@ -122,6 +122,8 @@ export function useDuelTestSeam(): void {
         interceptions: duel.interceptions,
         rim: duel.rim,
         time: duel.time,
+        /** The session revision the simulation runs; it trails the store's until the next frame. */
+        duelRevision: duel.revision,
       }),
       getEntities: () => [
         { id: 'player', type: 'player', position: bodies.players[0]?.translation() },

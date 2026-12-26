@@ -114,7 +114,12 @@ export function useInputBridge() {
             const bindings = useControlSettingsStore.getState().profile[hudControlContext(game)];
             if (phase === 'down') {
               if (bindings.mobile[slot] !== 'SPRINT') return;
-              if (!sources.has(key)) sprintLatch.down(slot, timeStamp ?? performance.now());
+              if (held.get('actionB')?.size) {
+                // The stance button is held: two quick taps are the two-hand push, never the
+                // run lock. A locked run is let go first, so this press still reaches the game.
+                sprintLatch.clear();
+                useInputStore.getState().setAction('sprint', false);
+              } else if (!sources.has(key)) sprintLatch.down(slot, timeStamp ?? performance.now());
             } else if (phase === 'up' && sources.has(key)) {
               sprintLatch.up(slot, timeStamp ?? performance.now());
             } else if (phase === 'cancel') sprintLatch.clear();

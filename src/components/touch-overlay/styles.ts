@@ -87,6 +87,7 @@ export const styles: Record<string, CSSProperties> = {
   left: { left: 0, top: '50%', transform: 'translateY(-50%)' },
   right: { right: 0, top: '50%', transform: 'translateY(-50%)' },
   sprintLatched: { background: '#a52731', borderColor: '#ff9f9e' },
+  inboundPulse: { background: '#3b171bc9', border: '2px solid #ee5948', color: '#ff7564' },
   sprintMark: { position: 'absolute', top: '13%', right: '12%', fontSize: '0.55em' },
   disabled: { opacity: 0.32, pointerEvents: 'none', boxShadow: 'none' },
 };

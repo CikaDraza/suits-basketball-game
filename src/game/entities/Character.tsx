@@ -36,7 +36,8 @@ import { createGaitState, stepGait, takeOverFeet, type GaitTuning } from './gait
 import { deriveStates, type CallForPassFallback } from './posture';
 import { locomotionDebug, movementRequests } from './locomotionDebug';
 import { createImportedWalk, isolateWalkingCharacter } from './importedWalk';
-import { createImportedDefense } from './importedDefense';
+import { createImportedDefense, type StanceArms } from './importedDefense';
+import type { DefensiveArmMode } from '../input/defensiveHands';
 import { defensivePushPose } from './defensivePushPose';
 import {
   chestTarget,
@@ -58,6 +59,21 @@ const SHAQ_ASSETS = [
 ];
 useGLTF.preload(SHAQ_ASSETS);
 useGLTF.preload(MODEL_PATHS.chuck);
+
+/**
+ * Shaq's stance arms once RS has taken them from the clip: frames filmed in the stance itself.
+ * The arm stretched out on RS is the solver's (null); the other one stays spread. Contact and
+ * everything else stays with the solvers.
+ */
+const STANCE_ARMS: Partial<Record<DefensiveArmMode, StanceArms>> = {
+  none: ['spread', 'spread'],
+  ready: ['spread', 'spread'],
+  up: ['overhead', 'overhead'],
+  left: [null, 'spread'],
+  right: ['spread', null],
+};
+const SOLVER_ARMS: StanceArms = [null, null];
+const NO_YIELD = [false, false] as const;
 
 const BONES = [
   'Hips',
@@ -730,7 +746,9 @@ export function Character({ index, legend }: CharacterProps) {
       (along > 0 ? 0.1 * mv : -0.04 * mv) * sprintScale(G.sprint.leanScale) +
       Math.sin(t * (exhausted ? 7 : 3)) * (exhausted ? 0.04 : 0.012);
 
-    // look at the ball (head yaw in local frame); chest follows within anatomical limits
+    // look at the ball (head yaw in local frame); chest follows within anatomical limits.
+    // At an inbound the ball waits on the floor; the players watch the inbounder's hands.
+    const ballY = duel.ballState === 'inbound' ? config.inbound.passing.releaseHeight : duel.ball.y;
     const bx = duel.ballState === 'inactive' ? 0 : duel.ball.x - p.x,
       bz = duel.ballState === 'inactive' ? 0 : duel.ball.z - p.z;
     const ballLocalX = bx * Math.cos(p.angle) - bz * Math.sin(p.angle),
@@ -745,7 +763,7 @@ export function Character({ index, legend }: CharacterProps) {
     if (reset) st.ballLook = Number(trackBall);
     const ballSide = ballLocalX >= 0 ? 1 : -1; // +1 = ball on the character's left
     target.headYaw = trackBall ? clamp(lookFull * 0.7, -0.95, 0.95) : clamp(look * 0.55, -0.7, 0.7);
-    const ballRise = duel.ballState === 'inactive' ? 0 : duel.ball.y - rig.headY;
+    const ballRise = duel.ballState === 'inactive' ? 0 : ballY - rig.headY;
     target.headPitch = clamp(
       trackBall
         ? -Math.atan2(ballRise, Math.max(0.35, Math.hypot(bx, bz))) * 0.7
@@ -1193,6 +1211,12 @@ export function Character({ index, legend }: CharacterProps) {
       // The capsule remains authoritative. Hand IK below sees the final grounded torso.
       groundFeet?.(groundPoint.y);
     }
+    defense?.poseArms(
+      frameDt,
+      defensiveArmsEnabled && preview === null
+        ? (STANCE_ARMS[defensiveHands] ?? SOLVER_ARMS)
+        : SOLVER_ARMS,
+    );
     const importedDefenseActive =
       defense != null &&
       defense.debug.phase !== 'inactive' &&
@@ -1222,6 +1246,10 @@ export function Character({ index, legend }: CharacterProps) {
         }
         model.updateWorldMatrix(true, true);
       }
+    }
+    if (defense && (defense.debug.arms[0].weight > 0 || defense.debug.arms[1].weight > 0)) {
+      defense.applyArms();
+      model.updateWorldMatrix(true, true);
     }
     if (jumpLayer && jumpLayer.debug.weight > 0) {
       jumpLayer.apply(controlled || receiving);
@@ -1359,6 +1387,10 @@ export function Character({ index, legend }: CharacterProps) {
       // A recorded push starts from the arms as last rendered, so it owns them from its first frame.
       !pushLayer ? 1 : pushLayer.debug.phase === 'push' ? 0 : 1 - pushLayer.debug.weight,
       st.pushSide,
+      // An arm holding a filmed stance frame is left to it.
+      defense
+        ? [defense.debug.arms[0].pose !== null, defense.debug.arms[1].pose !== null]
+        : NO_YIELD,
     );
     const blockTarget =
       jumpActive &&
@@ -1447,7 +1479,7 @@ export function Character({ index, legend }: CharacterProps) {
     st.blink = Math.max(0, st.blink - dt * 7);
     const blink = p.mode === 'down' || p.mode === 'stun' ? 0.7 : Math.sin(st.blink * Math.PI);
     st.gx += (clamp(look * 1.4, -1, 1) - st.gx) * dampingFactor(10, dt);
-    st.gy += (clamp((duel.ball.y - rig.headY) * 0.6, -1, 1) - st.gy) * dampingFactor(10, dt);
+    st.gy += (clamp((ballY - rig.headY) * 0.6, -1, 1) - st.gy) * dampingFactor(10, dt);
     const talking =
       duel.speaker === index && t < duel.messageUntil - config.effects.textDuration + 1.2;
     const jawTarget =
@@ -1508,21 +1540,26 @@ export function Character({ index, legend }: CharacterProps) {
             arms:
               pushLayer && pushLayer.debug.phase === 'push'
                 ? `imported-push:${pushLayer.debug.clip}`
-                : defensiveArmsEnabled && defenseArms.active
-                  ? 'defensive-arm-ik'
-                  : controlled || incoming
-                    ? 'ball-hand-ik'
-                    : blockTarget && p.jump.phase === 'airborne'
-                      ? 'jump-block-ik'
-                      : jumpLayer && jumpLayer.debug.weight > 0
-                        ? `imported-jump:${jumpLayer.debug.clip}`
-                        : jumpActive
-                          ? 'procedural-small-jump'
-                          : importedDefenseActive
-                            ? `imported-defense:${defense.debug.clip}`
-                            : walk && walk.debug.appliedArms > 0
-                              ? `imported-walk:${walk.debug.clip}`
-                              : 'procedural-fk',
+                : defensiveArmsEnabled &&
+                    defense &&
+                    !defenseArms.engaged &&
+                    (defense.debug.arms[0].weight > 0 || defense.debug.arms[1].weight > 0)
+                  ? `imported-defense-frames:${defense.debug.clip}`
+                  : defensiveArmsEnabled && defenseArms.active
+                    ? 'defensive-arm-ik'
+                    : controlled || incoming
+                      ? 'ball-hand-ik'
+                      : blockTarget && p.jump.phase === 'airborne'
+                        ? 'jump-block-ik'
+                        : jumpLayer && jumpLayer.debug.weight > 0
+                          ? `imported-jump:${jumpLayer.debug.clip}`
+                          : jumpActive
+                            ? 'procedural-small-jump'
+                            : importedDefenseActive
+                              ? `imported-defense:${defense.debug.clip}`
+                              : walk && walk.debug.appliedArms > 0
+                                ? `imported-walk:${walk.debug.clip}`
+                                : 'procedural-fk',
             head:
               jumpLayer && jumpLayer.debug.appliedUpper > 0
                 ? 'imported-jump'

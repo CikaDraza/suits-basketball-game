@@ -6,8 +6,12 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
 
 ## Ponašanje
 
-- **Shaq bez lopte: Q ili L1** odigrava celu odbrambenu sekvencu jednom i
-  zadržava završnu pozu sa obe ruke iznad glave. Ponovni pritisak izlazi iz stava.
+- **Shaq bez lopte: Q ili L1** odigrava celu odbrambenu sekvencu jednom. Kad
+  podigne obe ruke iznad glave, isti snimljeni pokret pušta unazad (`returnRate`,
+  1×) do raširenih ruku (`spreadTime`, 3,55 s) i tu ostaje: spušten stav, ruke
+  levo i desno od tela. Ponovni pritisak izlazi iz stava kad se dugme pusti; ako
+  je dok je držano došlo do guranja obema rukama (drži stav + dvaput R1), stav
+  ostaje.
 - **Shaq sa loptom: Q** zadržava postojeći post-up, kontrolu lopte i hand IK.
   Novi defense klip se tada ne primenjuje.
 - **Kretanje u stavu:** LS predaje samo noge hodu: ramena i ruke nastavljaju klip i
@@ -16,9 +20,13 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   R1 u mestu, držan ili zaključan, ostavlja klip ili završnu pozu aktivnim.
   Bočni LS uz R1 daje brzo klizanje. Napred ili nazad uz R1 može da pređe u trk
   kad nema aktivnog guranja.
-- **Komande za ruke:** postojeći RS gestovi koriste defensive arm IK. Posle
-  prekida klipa, neutralni RS vraća otvorene šake u visinu kukova, oko 20 cm
-  bočno od njih, sa dlanovima prema protivniku.
+- **Komande za ruke:** posle prekida klipa ruke uzimaju kadrove iz samog klipa
+  (`importedDefense.arms`), a ne ručno podešene uglove. Neutralni RS drži obe ruke
+  raširene (kadar `spreadTime`). RS od protivnika, ka košu, podiže obe ruke (kadar
+  `overheadTime`, 4,95 s); prelaz ide snimljenim podizanjem, ubrzan
+  `gestureRate` (3×). RS levo ili desno ispruža tu ruku preko arm IK-a, a druga
+  ostaje raširena iz klipa. Podlaktica ka protivniku, guranje obema rukama i
+  charge ostaju na arm IK-u i snimljenim guranjima.
 - **Hvatanje, posed i posebni potezi:** odmah isključuju novi sloj. Čekanje
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
@@ -51,7 +59,13 @@ novi sloj primenjuje rotacije, zatim hand/defensive IK imaju poslednju reč.
 
 Podešavanja su u `src/game/data/game-config.json`, `animation.importedDefense`:
 `blendDuration` je trajanje ulaznog/izlaznog prelaza, a `lowerBlendRate` brzina
-mešanja uvezenih rotacija donjeg dela tela dok je sloj aktivan.
+mešanja uvezenih rotacija donjeg dela tela dok je sloj aktivan. `arms` bira kadrove
+klipa: `spreadTime` (raširene ruke, kraj mirnog dela 2,6–3,6 s), `overheadTime`
+(početak mirnog dela sa rukama gore, 4,95–5,33 s), `returnRate` (brzina spuštanja
+posle kraja klipa) i `gestureRate` (brzina prelaza između kadrova na RS).
+
+Ruka koja drži kadar iz klipa izlazi iz arm IK-a postepeno, zajedno sa ključnom
+kosti, pa nema skoka na kraju prelaza.
 
 ## Provere
 
@@ -59,12 +73,14 @@ Za EM proveru u lokalnom browseru, na mobilnim kontrolama izaberi Shaqa i pusti
 protivnika da preuzme loptu. Testiraj van kontakta:
 
 1. Dodirni L1 dok su obe palice u centru. Prati pokret obe ruke kroz sekvencu
-   (~5,33 s) i proveri da obe ostaju iznad glave kad se završi. Ponovi uz držan
-   R1 tokom sekvence i probaj dvostruki dodir R1 u završnoj pozi.
+   (~5,33 s): obe se podignu iznad glave, pa se istim pokretom spuste u raširene
+   ruke i tu ostanu. Ponovi uz držan R1 tokom sekvence i probaj dvostruki dodir R1
+   u završnoj pozi.
 2. Otključaj R1, pomeri samo LS i pusti ga. Shaq ostaje nisko i korača, a ramena
    i ruke nastavljaju sekvencu i ostaju u njenoj pozi i posle puštanja LS.
 3. Isključi pa ponovo uključi L1. Tokom sekvence pomeri samo RS levo, desno i
-   gore pa ga pusti. Proveri odgovarajuće gestove i povratak šaka uz kukove.
+   nazad (od protivnika) pa ga pusti. Levo/desno ispruža tu ruku, a druga ostaje
+   raširena; nazad podiže obe ruke. Posle puštanja obe ruke ostaju raširene.
 4. U novom ulazu drži R1 i pomeri LS bočno. Proveri da noge odmah započinju
    ubrzano bočno klizanje u niskom stavu, dok ruke nastavljaju sekvencu.
 

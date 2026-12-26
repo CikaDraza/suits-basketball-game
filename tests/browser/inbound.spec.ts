@@ -76,7 +76,8 @@ test('inbound still waits 5+5, then violates to the same left sideline; early E 
   const ball = state.ball as { x: number; y: number; z: number; state: string };
   expect(ball.state).toBe('inbound');
   expect(ball.x).toBeCloseTo(5.2, 5);
-  expect(ball.y).toBeCloseTo(2.3, 5);
+  // parked on the floor at the spot
+  expect(ball.y).toBeCloseTo(0.13, 5);
   expect(ball.z).toBeCloseTo(7.85, 5);
 });
 
@@ -190,7 +191,7 @@ test('R intercepts an incoming CPU pass when the player crosses its path near th
     },
     {
       forward: config.ballControl.chuck.holdForward,
-      source: level.inbound,
+      source: { ...level.inbound, y: config.inbound.passing.releaseHeight },
       gap: config.inbound.passing.denialReceiverDistance + 0.1,
     },
   );
@@ -255,7 +256,8 @@ test('the scorer keeps the left-sideline inbound, but last-touch out awards the 
     const ball = (await snapshot(page)).ball as { x: number; y: number; z: number; state: string };
     expect(ball.state).toBe('inbound');
     expect(ball.x).toBeCloseTo(5.2, 5);
-    expect(ball.y).toBeCloseTo(2.3, 5);
+    // parked on the floor at the spot
+    expect(ball.y).toBeCloseTo(0.13, 5);
     expect(ball.z).toBeCloseTo(7.85, 5);
   };
   await checkSpot();
@@ -300,7 +302,8 @@ test('production boot and New Duel both begin at the left-sideline inbound', asy
     expect(state.ball).toMatchObject({ state: 'inbound', owner: -1 });
     const ball = state.ball as { x: number; y: number; z: number };
     expect(ball.x).toBeCloseTo(5.2, 5);
-    expect(ball.y).toBeCloseTo(2.3, 5);
+    // parked on the floor at the spot
+    expect(ball.y).toBeCloseTo(0.13, 5);
     expect(ball.z).toBeCloseTo(7.85, 5);
     expect(state.score).toBe(0);
     expect(state.cpuScore).toBe(0);

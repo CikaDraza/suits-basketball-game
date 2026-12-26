@@ -52,6 +52,11 @@ export interface Fighter {
   jump: SmallJump;
   prevR: boolean;
   prevInbound: boolean;
+  prevSprint: boolean;
+  /** First sprint press of a two-hand push combo, made while the stance button was held. */
+  lastSprintPress: number;
+  /** The stance button was pressed in the stance: the stance ends when it is let go. */
+  stanceExitPending: boolean;
   interceptUntil: number;
   prevX: number;
   aiClock: number;

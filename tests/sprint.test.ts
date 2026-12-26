@@ -493,15 +493,15 @@ test('a defender in low stance steers, sprints and contests the pickup after an 
   const rsForward = rightStickDebug[0]!.screenForward;
   input().setSkillAxis(-rsForward.x, -rsForward.z, 'change');
   step(1);
-  assert.equal(p.defenseHands, 'brace');
+  assert.equal(p.defenseHands, 'up', 'RS away from the man raises both hands');
   assert.equal(p.sprinting, true);
   input().setSkillAxis(0, 0, 'up');
   step(1);
-  for (let flick = 0; flick < 2; flick++) {
-    const forward = rightStickDebug[0]!.screenForward;
-    input().setSkillAxis(forward.x, forward.z, 'down');
+  // The stance button is still held: sprint pressed twice more is the two-hand push.
+  for (let press = 0; press < 2; press++) {
+    input().setAction('sprint', false);
     step(1);
-    input().setSkillAxis(0, 0, 'up');
+    input().setAction('sprint', true);
     step(1);
   }
   assert.ok(duel.time - p.defensePushAt < config.defense.hands.pushContactTime);

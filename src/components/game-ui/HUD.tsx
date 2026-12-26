@@ -8,7 +8,6 @@ import {
   selectHandlingLabel,
   shotTargetStyle,
 } from './hudModel';
-import { useInboundPass } from './useInboundPass';
 
 function EnergyMeter({ slot }: { slot: PlayerSlot }) {
   const energy = useGameStore((state) => state.energies[slot]);
@@ -75,22 +74,6 @@ function ShotFeedback() {
   );
 }
 
-function InboundPassButton() {
-  const handlers = useInboundPass();
-  return (
-    <button type="button" className="inbound-prompt" aria-label="Pass inbound" {...handlers}>
-      ✕<span>E / ✕ / A</span>
-    </button>
-  );
-}
-
-function InboundPrompt() {
-  const visible = useGameStore(
-    (state) => state.inbound?.stage === 'PASS_WINDOW' && state.inbound.owner === 0,
-  );
-  return visible ? <InboundPassButton /> : null;
-}
-
 const pauseGame = () => useGameStore.getState().pause();
 
 /** Each changing HUD field owns its subscription; the layout has no store subscription. */
@@ -134,7 +117,6 @@ export function HUD() {
         <HandlingLabel />
         {movement ? <p>MOVE · STANCE · DEFENSIVE HANDS</p> : <ShotFeedback />}
       </div>
-      <InboundPrompt />
       <div className="control-legend">
         <span>MOVE</span>
         <span>{movement ? 'Q STANCE · F JUMP' : 'Q POST / SPIN · F JUMP'}</span>

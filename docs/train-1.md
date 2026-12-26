@@ -69,8 +69,9 @@ Training browser scenarios deliberately leave global `testMode` disabled. They
 exercise keyboard, a simulated standard gamepad, and CDP touch events through the
 existing input pipeline. Eight headings are reached by actual left-stick movement,
 without teleporting or forcing facing. Directions are checked against existing RS
-Debug and real skeleton joint data. Front/rear double flicks check wave/push, with
-no target or contact impulse. Restart while RS is held checks neutral rearming.
+Debug and real skeleton joint data. Front and rear double flicks only raise the hands;
+the stance button held with two sprint presses shows the shove, with no target or contact
+impulse. Restart while RS is held checks neutral rearming.
 
 ## Limits and acceptance
 

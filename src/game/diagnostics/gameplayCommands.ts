@@ -163,9 +163,13 @@ export function summarizeCommands(events: readonly DiagnosticEvent[]) {
     }));
 }
 
-/** Defensive arms come from the live solver or, in Shaq's pushes, from the filmed clip. */
+/** Arms held on filmed frames of Shaq's stance once RS has taken them from the clip. */
+export const STANCE_FRAMES = 'imported-defense-frames:';
+/** Defensive arms come from the live solver or, for Shaq, from filmed stance and push frames. */
 export const posesDefensiveArms = (owner: string) =>
-  owner === 'defensive-arm-ik' || owner.startsWith('imported-push:');
+  owner === 'defensive-arm-ik' ||
+  owner.startsWith('imported-push:') ||
+  owner.startsWith(STANCE_FRAMES);
 
 /** Correlate a gameplay effect with final pose evidence; acceptance alone never matches. */
 export function matchesGameplayPose(
@@ -202,7 +206,7 @@ export function matchesGameplayPose(
       (pose.mode === 'post' &&
         player.stanceContest &&
         pose.defense === 'up' &&
-        pose.layers.arms === 'defensive-arm-ik')
+        (pose.layers.arms === 'defensive-arm-ik' || pose.layers.arms.startsWith(STANCE_FRAMES)))
     );
   if (command.action === 'intercept_window') return pose.mode === 'contest';
   if (command.action === 'hand_change')

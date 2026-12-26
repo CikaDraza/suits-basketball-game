@@ -297,7 +297,8 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
     [0, 'forward, toward opponent', 'defense_up'],
     [90, 'left, left of opponent', 'defense_left'],
     [-90, 'right, right of opponent', 'defense_right'],
-    [180, 'back, away from opponent', 'defense_brace'],
+    // Away from him (toward the basket) raises both hands, the way the stance clip ends.
+    [180, 'back, away from opponent', 'defense_up'],
   ] as const) {
     await aim('right', degrees);
     await expect(rs).toHaveText(`RS 1.00 ${words}`);
@@ -308,7 +309,10 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
     await expect.poll(async () => (await command(page, action))?.finished !== null).toBe(true);
   }
   // The dials stay in view while the panel scrolls, on a desktop and on a phone.
-  const row = page.getByTestId('gameplay-command').filter({ hasText: 'defense_brace' }).first();
+  const row = page
+    .getByTestId('gameplay-command')
+    .filter({ hasText: 'back, away from opponent' })
+    .first();
   for (const viewport of [
     { width: 1100, height: 650 },
     { width: 812, height: 375 },
@@ -321,8 +325,9 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
     await page.screenshot({ path: info.outputPath(`dials-${viewport.width}.png`) });
   }
   await expect(row.getByTestId('command-control')).toHaveText('RS 1.00 back, away from opponent');
+  // In his stance Shaq holds both arms up on the filmed frame from the end of the clip.
   await expect(row.getByTestId('command-animation')).toHaveText(
-    /^\d+\.\d\d s · arms defensive-arm-ik · legs /,
+    /^\d+\.\d\d s · arms imported-defense-frames:SHAQ_DEFENSE_SEQUENCE_V01 · legs /,
   );
 
   const { actions, events } = await page.evaluate(() => {
@@ -336,14 +341,19 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
     'defense_up',
     'defense_left',
     'defense_right',
-    'defense_brace',
+    'defense_up',
   ]);
   expect(actions.every((row) => row.result === 'accepted' && row.animation)).toBe(true);
   expect(actions[0].control).toEqual({ LS: 'neutral', RS: 'neutral', buttons: ['STANCE'] });
   expect(actions[1].control!.LS).toMatch(/left, left of opponent$/);
   expect(actions[1].animation!.legs).toEqual(['procedural-gait']);
   expect(actions[5].control!.RS).toBe('1.00 back, away from opponent');
-  expect(actions[5].animation).toMatchObject({ defense: 'brace', arms: ['defensive-arm-ik'] });
+  expect(actions[5].animation).toMatchObject({
+    defense: 'up',
+    arms: ['imported-defense-frames:SHAQ_DEFENSE_SEQUENCE_V01'],
+  });
+  // A side stretches that arm on the live solver; the other one holds the filmed spread.
+  expect(actions[3].animation!.arms).toContain('defensive-arm-ik');
   expect(actions[5].animation!.seconds).toBeGreaterThan(0);
   // Each stick change is one event, never one per frame.
   expect(
@@ -353,7 +363,7 @@ test('LS and RS dials follow the body and the opponent, and a recording ties con
   ).toEqual(['LS', 'LS', ...Array.from({ length: 8 }, () => 'RS')]);
 });
 
-test('the RS ×2 switch plays the other recording of the two-hand shove', async ({ page }) => {
+test('the L1 + R1 ×2 switch plays the other recording of the two-hand shove', async ({ page }) => {
   await installPad(page);
   await bootGame(page);
   await giveOpponentBall(page, 'shaq');
@@ -367,24 +377,17 @@ test('the RS ×2 switch plays the other recording of the two-hand shove', async 
     const { played, shown } = await page.evaluate(async () => {
       const seam = window.__TEST__!;
       const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const hands = () => (seam.getState().player as { defenseHands: string }).defenseHands;
       const time = () => seam.getState().time as number;
       seam.teleport('player', [6, 0.95, 0]);
       seam.teleport('opponent', [6, 0.95, 0.95]);
       seam.setFacing!(0, 0);
       await frame();
       await frame();
-      const { x, z } = seam.getGameplayDebug!(0).sticks.right!.bodyForward;
-      const stick = (active: boolean) =>
-        window.__gameplayPad.axes.splice(2, 2, active ? x : 0, active ? -z : 0);
-      stick(true);
-      for (let n = 0; n < 30 && hands() === 'none'; n++) await frame();
-      stick(false);
-      for (let n = 0; n < 30 && hands() !== 'none'; n++) await frame();
-      stick(true);
-      await frame();
-      await frame();
-      stick(false);
+      // The stance button (L1) held while sprint (R1) is pressed twice.
+      for (const buttons of [[4], [4, 5], [4], [4, 5], [4], []]) {
+        window.__gameplayPad.buttons = buttons;
+        await frame();
+      }
       const played = new Set<string>(),
         shown = new Set<string>();
       // Long enough for the whole shove and its cooldown.

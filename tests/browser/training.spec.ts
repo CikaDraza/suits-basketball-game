@@ -73,17 +73,20 @@ async function neutral(page: Page) {
   await frames(page);
   await expect.poll(async () => (await player(page)).defenseHands).toBe('none');
 }
-async function direction(page: Page, hands: 'left' | 'right' | 'up' | 'brace') {
+/** RS to a side, ahead, or away from where he faces: away raises both hands, like ahead. */
+async function direction(page: Page, hands: 'left' | 'right' | 'up' | 'away') {
   await page.evaluate((hands) => {
     const d = window.__TEST__!.getRightStickDebug!(0)!;
     const { x, z } = d.screenForward;
     const side = hands === 'left' || hands === 'right';
-    const sign = hands === 'right' || hands === 'brace' ? -1 : 1;
+    const sign = hands === 'right' || hands === 'away' ? -1 : 1;
     // Physical axes, using the rendered heading observed by existing diagnostics.
     window.__trainingAxes[2] = sign * (side ? -z : x);
     window.__trainingAxes[3] = -sign * (side ? x : z);
   }, hands);
-  await expect.poll(async () => (await player(page)).defenseHands).toBe(hands);
+  await expect
+    .poll(async () => (await player(page)).defenseHands)
+    .toBe(hands === 'away' ? 'up' : hands);
 }
 
 test('production flow: keyboard/touch movement, pause/resume, restart, preferences, and New Duel', async ({
@@ -191,7 +194,7 @@ test('production flow: keyboard/touch movement, pause/resume, restart, preferenc
 });
 
 for (const legend of ['shaq', 'chuck'] as const) {
-  test(`${legend}: eight natural facings, defensive directions/rearm, double flicks without a contact target`, async ({
+  test(`${legend}: eight natural facings, defensive directions/rearm, the shove without a contact target`, async ({
     page,
   }, info) => {
     test.setTimeout(180_000);
@@ -228,12 +231,12 @@ for (const legend of ['shaq', 'chuck'] as const) {
       await expect
         .poll(async () => Math.hypot((await player(page)).moveVX, (await player(page)).moveVZ))
         .toBeLessThan(0.02);
-      for (const hands of ['left', 'right', 'up', 'brace'] as const) {
+      for (const hands of ['left', 'right', 'up', 'away'] as const) {
         await neutral(page);
         await direction(page, hands);
         const d = await page.evaluate(() => window.__TEST__!.getRightStickDebug!(0));
         expect(d?.context).toBe('defense');
-        expect(d?.selected).toBe(hands);
+        expect(d?.selected).toBe(hands === 'away' ? 'up' : hands);
         const pose = await page.evaluate(() => window.__TEST__!.getCharacterPose!(0));
         expect(pose).not.toBeNull();
         for (const point of Object.values(pose!.joints))
@@ -241,7 +244,8 @@ for (const legend of ['shaq', 'chuck'] as const) {
       }
     }
     await neutral(page);
-    // Double flicks are generated inside one browser task to keep their real timing window.
+    // RS flicked twice never shoves: ahead and away both raise the hands. The flicks run inside
+    // one browser task to keep their real timing window.
     const doubles = await page.evaluate(async () => {
       const seam = window.__TEST__!;
       const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -260,18 +264,29 @@ for (const legend of ['shaq', 'chuck'] as const) {
             await frame();
           }
         }
-        // Gesture sampling precedes fixed physics. Wait for the pending shove to
-        // reach that step instead of treating a render callback as a physics tick.
-        if (sign === 1) {
-          for (let i = 0; i < 30 && (seam.getState().player as Fighter).defensePushAt < 0; i++)
-            await frame();
-        }
+        for (let i = 0; i < 4; i++) await frame();
         const p = seam.getState().player as Fighter;
-        out.push(sign === -1 ? p.defenseHands : p.defensePushAt >= 0 ? 'push' : 'missing');
+        out.push(p.defensePushAt >= 0 ? 'push' : p.defenseHands);
       }
       return out;
     });
-    expect(doubles).toEqual(['push', 'brace']);
+    expect(doubles).toEqual(['up', 'up']);
+    await neutral(page);
+    // The shove is the stance button (L1) held while sprint (R1) is pressed twice on the pad.
+    const shoved = await page.evaluate(async () => {
+      const seam = window.__TEST__!;
+      const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+      for (const buttons of [[4], [4, 5], [4], [4, 5], [4]]) {
+        window.__trainingButtons = buttons;
+        await frame();
+      }
+      // Wait for the fixed step that takes the combo instead of one render callback.
+      for (let i = 0; i < 30 && (seam.getState().player as Fighter).defensePushAt < 0; i++)
+        await frame();
+      window.__trainingButtons = [];
+      return (seam.getState().player as Fighter).defensePushAt >= 0;
+    });
+    expect(shoved).toBe(true);
     await page.waitForTimeout(500);
     expect((await state(page)).defensePushes).toBe(0);
     expect(((await state(page)).opponent as Fighter).aiClock).toBe(0);
@@ -287,7 +302,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await frames(page, 4);
     expect((await player(page)).defensePushAt).toBe(-10);
     await neutral(page);
-    await direction(page, 'brace');
+    await direction(page, 'away');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'NEW DUEL', exact: true }).click();
     await expect
@@ -407,10 +422,13 @@ test('L1 toggles stance, Circle holds the low hand guard and a double tap falls 
   await expect.poll(async () => (await player(page)).mode).toBe('post');
   await press(null);
   await frames(page);
+  // Pressed inside the stance, L1 held only arms the shove; letting it go stands him up.
   await press(4);
+  await frames(page, 4);
+  expect((await player(page)).mode).toBe('post');
+  await press(null);
   await expect.poll(async () => (await player(page)).mode).toBe('idle');
   expect((await state(page)).flops).toBe(0);
-  await press(null);
   await frames(page);
   await page.evaluate(() => window.__TEST__!.inspectCharacter!('front'));
   await press(1);

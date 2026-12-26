@@ -121,7 +121,6 @@ export const skillInputs = [0, 1].map((slot) =>
 );
 const defensiveInputs = [0, 1].map((slot) =>
   createDefensiveHandInput(
-    c.defense.hands.doubleFlickWindow,
     import.meta.env?.DEV ? (event) => motionAudit.gesture(slot, 'defense', event) : undefined,
   ),
 );
@@ -181,12 +180,9 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       ? Math.abs(frame.camera.matrixWorld.elements[9])
       : skillVerticalScale;
     const armsRole = armsOnRightStick(slot);
-    const defenseEnabled =
-      enabled &&
-      armsRole &&
-      player.mode !== 'down' &&
-      player.mode !== 'stun' &&
-      player.mode !== 'dunk';
+    const armsFree =
+      armsRole && player.mode !== 'down' && player.mode !== 'stun' && player.mode !== 'dunk';
+    const defenseEnabled = enabled && armsFree;
     if (import.meta.env?.DEV && (!freeMovement() || slot === 0)) {
       const gate = !pad
         ? 'no-gamepad'
@@ -283,7 +279,6 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         if (cancelled) {
           skillInputs[slot].reset('touch-cancelled');
           defensiveInputs[slot].reset();
-          player.defensePushAt = -10;
         }
         sampleStick(processSkillAxes(next, settings.profile.deadzone));
       }
@@ -292,7 +287,9 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       if (resumePadStick) sampleStick({ x: 0, z: 0 });
       sampleStick(vector);
     }
-    if (!defenseEnabled) player.defensePushAt = -10;
+    // The shove comes from buttons, not RS: an idle stick or a phone without RS keeps it. Only a
+    // body that can no longer push (down, stunned, dunking, or with the ball) drops it.
+    if (!armsFree) player.defensePushAt = -10;
     if (import.meta.env?.DEV || useHarnessStore.getState().testMode) {
       const resolved = resolveSkillFrame(vector, player.angle, cameraAngle, verticalScale);
       const screenForward = resolved?.screenForward ??
@@ -635,11 +632,13 @@ function inbound(owner: number, reason: InboundReason) {
   else say(`${who} inbound. Get open.`);
   sound('whistle');
 }
+/** The ball waits on the floor at the spot; the inbounder throws it in from overhead. */
+const INBOUND_RELEASE = { ...level.inbound, y: c.inbound.passing.releaseHeight };
 const inboundPassController = createInboundPassController({
   runtime: duel,
   bodies,
   config: c,
-  source: level.inbound,
+  source: INBOUND_RELEASE,
   court: PASS_COURT,
   getCatchTarget: receiverCatchTarget,
   getPassCall: freshPassCall,
@@ -948,7 +947,8 @@ type Input = {
   inbound?: boolean;
   inboundPressed?: boolean;
   skill?: HandGesture | null;
-  defensePush?: { facing: number; time: number } | null;
+  /** Sprint presses this tick: a quick touch tap can begin and end between two ticks. */
+  sprintPresses?: number;
   heldFor?: number;
   releases?: readonly ReleasedMovement[];
   hand?: number;
@@ -971,7 +971,6 @@ function controls(i: number, dt: number): Input {
     neutral,
   );
   const stickSkill = skillInputs[i].take();
-  const defensePush = defensiveInputs[i].takePush(duel.time);
   if (i === 0) {
     let x = input.moveX + mapped.x,
       z = input.moveZ + mapped.z;
@@ -1000,7 +999,7 @@ function controls(i: number, dt: number): Input {
       inboundPressed: edges.some((e) => e.action === 'inbound' && e.active),
       hand,
       skill: edgeHand ? null : stickSkill,
-      defensePush,
+      sprintPresses: edges.filter((e) => e.action === 'sprint' && e.active).length,
       qPressed: edges.some((e) => e.action === 'actionB' && e.active),
       rPressed: edges.some((e) => e.action === 'actionA' && e.active),
       rReleased: edges.some((e) => e.action === 'actionA' && !e.active) && !mapped.r,
@@ -1020,14 +1019,13 @@ function controls(i: number, dt: number): Input {
       mapped.inbound ||
       mapped.hand ||
       stickSkill ||
-      defensePush ||
       Math.hypot(mapped.skill.x, mapped.skill.z) > 0)
   )
     duel.p2Human = true;
   if (!pad && duel.p2Human) {
     duel.p2Human = false;
   }
-  if (duel.p2Human) return { ...mapped, hand: 0, skill: stickSkill, defensePush };
+  if (duel.p2Human) return { ...mapped, hand: 0, skill: stickSkill };
   if (useHarnessStore.getState().testMode) return { x: 0, z: 0, q: false, r: false };
   return cpu(i, dt);
 }
@@ -1073,10 +1071,18 @@ function cpu(i: number, dt: number): Input {
       // Show the hand a moment before asking for the ball: a defender can read it.
       if (duel.inboundStage === 'pass' && intoWindow >= duel.aiPassAt - c.inbound.aiCallTell)
         showPassCall(i, p.passCall ?? cpuPassCall(p, o));
-      inbound =
+      if (
         useGameStore.getState().phase === 'INBOUND_PHASE' &&
         duel.inboundStage === 'pass' &&
-        intoWindow >= duel.aiPassAt;
+        intoWindow >= duel.aiPassAt
+      ) {
+        // Feet first, then the call: the ball is thrown to where his hands are, and a man
+        // still walking carries them off it. Late in the window he takes it anyway.
+        inbound =
+          Math.hypot(p.moveVX, p.moveVZ) <= c.inbound.aiPlantSpeed ||
+          duel.inboundClock <= c.inbound.aiLastCall;
+        return { x: 0, z: 0, q, r, inbound };
+      }
       return toward(tx, tz);
     }
     const rcv = duel.players[duel.inboundOwner];
@@ -1115,12 +1121,10 @@ function cpu(i: number, dt: number): Input {
     // Meet the release target. Chasing the ball's current floor projection would
     // pull the receiver back toward the sideline and away from a physical lob.
     const { target, call } = duel.inboundPass;
-    if (call) {
-      // Bring the hand he showed, not his chest, to where the ball is going.
-      const hand = receiverCatchTarget(i as PlayerSlot, call);
-      return toward(target.x - (hand.x - p.x), target.z - (hand.z - p.z));
-    }
-    return toward(target.x - p.gripOffset.x, target.z - p.gripOffset.z);
+    // Bring the hand he showed, or his chest, to where the ball is going: the same catch
+    // point the pass is checked against, not one read back from the rendered skeleton.
+    const hand = receiverCatchTarget(i as PlayerSlot, call);
+    return toward(target.x - (hand.x - p.x), target.z - (hand.z - p.z));
   }
   p.rest = p.energy < c.ai.restThreshold ? true : p.energy > c.ai.restUntil ? false : p.rest;
   if (p.rest)
@@ -1227,8 +1231,10 @@ export function tickDuel(delta: number) {
     if (p.inputResetVersion !== resetVersion) {
       cancelHeldMovement(p);
       p.charge = 0;
-      p.prevQ = p.prevR = p.prevInbound = false;
+      p.prevQ = p.prevR = p.prevInbound = p.prevSprint = false;
       p.prevJump = false;
+      p.lastSprintPress = -Infinity;
+      p.stanceExitPending = false;
       if (duel.ballControl.owner === i) {
         cancelDribbleSkill(duel.ballControl);
         p.hand = duel.ballControl.hand;
@@ -1248,6 +1254,35 @@ export function tickDuel(delta: number) {
       rDown = (input.r && !p.prevR) || input.rPressed,
       inboundDown = (input.inbound && !p.prevInbound) || input.inboundPressed,
       rUp = (!input.r && p.prevR) || input.rReleased;
+    // The stance button held while sprint is pressed twice: one two-hand push. Holding it is
+    // not the same as being in the stance: a press toggles the stance, a hold arms the push.
+    const sprintPresses = Math.max(
+      input.sprintPresses ?? 0,
+      Number(Boolean(input.sprint) && !p.prevSprint),
+    );
+    let pushCombo = false;
+    if (!input.q) p.lastSprintPress = -Infinity;
+    else if (sprintPresses) {
+      pushCombo =
+        sprintPresses > 1 || duel.time - p.lastSprintPress <= c.defense.hands.pushComboWindow;
+      p.lastSprintPress = pushCombo ? -Infinity : duel.time;
+    }
+    if (pushCombo) p.stanceExitPending = false;
+    else if (p.stanceExitPending && !input.q) {
+      p.stanceExitPending = false;
+      if (p.mode === 'post' && !(duel.owner === i && duel.ballState === 'held')) {
+        p.mode = 'idle';
+        p.defenseReleased = true;
+        p.defenseHands = 'none';
+        p.defensePushAt = -10;
+        defensiveInputs[i].reset();
+        sound('post');
+        say(
+          i === 0 ? 'Back down. Business is personal.' : 'Chuck: “You cannot move this office.”',
+          i,
+        );
+      }
+    }
     const o = duel.players[1 - i];
     p.timer = Math.max(0, p.timer - dt);
     p.grace = Math.max(0, p.grace - dt);
@@ -1357,47 +1392,46 @@ export function tickDuel(delta: number) {
       }
     }
     if (!disabled && !p.chargeStance && !staggering) {
-      if (
-        !owner &&
-        input.defensePush &&
-        duel.time >= p.defensePushCooldown &&
-        armsOnRightStick(i)
-      ) {
-        p.defensePushAt = duel.time;
-        p.defensePushApplied = false;
-        p.defensePushCooldown = duel.time + c.defense.hands.pushCooldown;
+      if (pushCombo) {
+        // The ball carrier has nothing to push with; the inbound receiver without it does.
+        const refused = owner
+          ? 'ball-owner'
+          : !armsOnRightStick(i)
+            ? 'offense'
+            : duel.time < p.defensePushCooldown
+              ? 'push-cooldown'
+              : null;
+        const auditId = import.meta.env?.DEV ? motionAudit.request(i, 'defense_push') : 0;
         if (import.meta.env?.DEV)
-          pushEvidence[i] = {
-            requestedAt: duel.time,
-            gestureAccepted: true,
-            animationPerformed: false,
-            withinRange: false,
-            contactEstablished: false,
-            impulseApplied: false,
-            target: bodies.players[1 - i] ? 1 - i : null,
-            origin: null,
-            displacement: 0,
-            velocityBefore: null,
-            measuredVelocity: null,
-            requestedDeltaVelocity: null,
-          };
-        if (import.meta.env?.DEV) {
-          const command = motionAudit.handCommand(i);
-          if (command)
-            motionAudit.executed(i, command.commandId, command.action, {
-              stage: 'push-preparation',
-            });
+          motionAudit.decision(
+            i,
+            auditId,
+            'defense_push',
+            refused ? 'rejected' : 'accepted',
+            refused ?? undefined,
+          );
+        if (!refused) {
+          p.defensePushAt = duel.time;
+          p.defensePushApplied = false;
+          p.defensePushCooldown = duel.time + c.defense.hands.pushCooldown;
+          if (import.meta.env?.DEV) {
+            pushEvidence[i] = {
+              requestedAt: duel.time,
+              gestureAccepted: true,
+              animationPerformed: false,
+              withinRange: false,
+              contactEstablished: false,
+              impulseApplied: false,
+              target: bodies.players[1 - i] ? 1 - i : null,
+              origin: null,
+              displacement: 0,
+              velocityBefore: null,
+              measuredVelocity: null,
+              requestedDeltaVelocity: null,
+            };
+            motionAudit.executed(i, auditId, 'defense_push', { stage: 'push-preparation' });
+          }
         }
-      }
-      if (
-        import.meta.env?.DEV &&
-        input.defensePush &&
-        duel.time < p.defensePushCooldown &&
-        p.defensePushAt !== duel.time
-      ) {
-        const command = motionAudit.handCommand(i);
-        if (command)
-          motionAudit.decision(i, command.commandId, command.action, 'rejected', 'push-cooldown');
       }
       if (inboundDown) {
         useGameStore.getState().requestInboundPass(i as PlayerSlot);
@@ -1420,16 +1454,13 @@ export function tickDuel(delta: number) {
           p.vz = ((rim.z - p.z) / d) * c.player.spinSpeed;
           say('Spin cycle. Dry-clean only.', i);
           impact(p);
+        } else if (!owner && p.mode === 'post') {
+          // Pressed in the stance he stands up when he lets go; held, it arms the push. When the
+          // press and both sprint taps land between two frames, the shove has already claimed it.
+          p.stanceExitPending = !pushCombo;
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
-          if (!owner) {
-            p.defenseReleased = p.mode === 'idle';
-            if (p.defenseReleased) {
-              p.defenseHands = 'none';
-              p.defensePushAt = -10;
-              defensiveInputs[i].reset();
-            }
-          }
+          if (!owner) p.defenseReleased = false;
           sound('post');
           say(
             i === 0 ? 'Back down. Business is personal.' : 'Chuck: “You cannot move this office.”',
@@ -1437,15 +1468,19 @@ export function tickDuel(delta: number) {
           );
         }
         if (import.meta.env?.DEV) {
-          const changed = p.mode !== auditMode;
+          const changed = p.mode !== auditMode || p.stanceExitPending;
           motionAudit.decision(
             i,
             auditId,
             'stance_or_special',
             changed ? 'accepted' : 'rejected',
-            changed ? undefined : 'cooldown-or-already-active',
+            changed ? undefined : pushCombo ? 'held-for-push' : 'cooldown-or-already-active',
           );
-          if (changed) motionAudit.executed(i, auditId, 'stance_or_special', { mode: p.mode });
+          if (changed)
+            motionAudit.executed(i, auditId, 'stance_or_special', {
+              mode: p.mode,
+              ...(p.stanceExitPending ? { exitOnRelease: true } : {}),
+            });
         }
       }
       if (rDown) {
@@ -1941,6 +1976,7 @@ export function tickDuel(delta: number) {
     p.prevJump = Boolean(input.jump);
     p.prevR = input.r;
     p.prevInbound = Boolean(input.inbound);
+    p.prevSprint = Boolean(input.sprint);
     p.prevX = input.x;
     if (import.meta.env?.DEV) {
       if (p.charge > 0)

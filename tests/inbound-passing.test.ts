@@ -22,7 +22,8 @@ const court = {
 };
 const gravity = { x: 0, y: config.physics.gravity[1], z: 0 };
 const settings = config.inbound.passing;
-const source = level.inbound;
+// The ball waits on the floor at the spot; the inbounder throws it from overhead.
+const source = { ...level.inbound, y: settings.releaseHeight };
 const receiver = { x: 5, y: 0.92, z: 1.5 };
 const hands = { ...receiver, y: 1.45 };
 const openDefender = { x: 3, y: 0.92, z: -1 };
