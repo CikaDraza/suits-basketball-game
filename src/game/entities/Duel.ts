@@ -2333,11 +2333,9 @@ export function tickDuel(delta: number) {
             useGameStore.getState().session.kind === 'duel' &&
             duel.score[f.shooter] >= c.score.winTarget
           ) {
-            useInputStore.getState().flush();
-            useGameStore.setState({
-              screen: f.shooter === 0 ? 'win' : 'gameover',
-              finalScore: duel.score[0],
-            });
+            // The winning basket plays out: the game runs on without an inbound, then ends.
+            duel.winner = f.shooter;
+            duel.finishTimer = c.score.finishDelay;
           }
         } else {
           duel.ballState = 'loose';
@@ -2382,7 +2380,7 @@ export function tickDuel(delta: number) {
       }
     } else if (duel.ballState === 'scored') {
       duel.resetTimer -= dt;
-      if (duel.resetTimer <= 0) inbound(duel.nextOwner, 'score');
+      if (duel.resetTimer <= 0 && duel.winner < 0) inbound(duel.nextOwner, 'score');
     }
     const v = ball.translation();
     duel.ball.x = v.x;
@@ -2401,6 +2399,19 @@ export function tickDuel(delta: number) {
       inbound(1 - duel.lastTouch, 'oob');
   }
   if (import.meta.env?.DEV) motionAudit.runtime(duel);
+  if (duel.winner >= 0) {
+    duel.finishTimer -= dt;
+    if (duel.finishTimer <= 0) {
+      const winner = duel.winner;
+      // Shown once: a finished match resumed from the menu goes on as before.
+      duel.winner = -1;
+      useInputStore.getState().flush();
+      useGameStore.setState({
+        screen: winner === 0 ? 'win' : 'gameover',
+        finalScore: duel.score[0],
+      });
+    }
+  }
   // ---- low-frequency HUD snapshot
   duel.hudTimer += dt;
   if (duel.hudTimer >= c.effects.hudInterval) {

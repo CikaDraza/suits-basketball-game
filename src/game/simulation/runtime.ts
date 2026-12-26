@@ -151,6 +151,10 @@ export function createDuelState(
     revision,
     resetTimer: 0,
     nextOwner: level.initialOwner,
+    /** Who scored the winning basket, while it plays out; -1 while the match goes on. */
+    winner: -1,
+    /** Seconds of play left after the winning basket before the result screen. */
+    finishTimer: 0,
     looseTimer: 0,
     inboundOwner: start === 'movement' ? -1 : level.initialOwner,
     inboundStage: 'position' as InboundStage,
