@@ -721,16 +721,20 @@ h2 span {
   .brand-footer {
     position: static;
   }
-  .pause-panel {
+  /* The match result fits a phone held sideways the same way the pause menu does. */
+  .pause-panel,
+  .end-panel {
     justify-content: safe center;
     padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
     padding-inline: max(6%, env(safe-area-inset-left)) max(6%, env(safe-area-inset-right));
     gap: 8px;
   }
-  .pause-panel > * {
+  .pause-panel > *,
+  .end-panel > * {
     flex-shrink: 0;
   }
-  .pause-panel h2 br {
+  .pause-panel h2 br,
+  .end-panel h2 br {
     display: none;
   }
   .pause-panel .roster {
@@ -745,9 +749,20 @@ h2 span {
   .pause-panel .matchup section > p {
     margin-top: 4px;
   }
-  .pause-panel .game-btn {
+  .pause-panel .game-btn,
+  .end-panel .game-btn {
     padding-block: 8px;
     min-height: 44px;
+  }
+  .end-panel .winner-portrait {
+    height: clamp(56px, 20cqh, 112px);
+  }
+  .end-panel .final-score {
+    font-size: clamp(32px, 11cqh, 54px);
+    line-height: 1;
+  }
+  .end-panel .panel-intro {
+    max-width: 440px;
   }
   .pause-panel .panel-actions {
     row-gap: 0;
@@ -768,7 +783,9 @@ h2 span {
 
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   .pause-panel > .eyebrow,
-  .pause-panel > .panel-intro {
+  .pause-panel > .panel-intro,
+  .end-panel > .eyebrow,
+  .end-panel > .panel-intro {
     display: none;
   }
 }
