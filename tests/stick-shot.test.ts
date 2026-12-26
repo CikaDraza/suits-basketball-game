@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { config, level, type Legend } from '../src/game/data/gameConfig';
+import { duel } from '../src/game/entities/Duel';
+import { resolveSkillFrame, type SkillVector } from '../src/game/input/skillGesture';
+import {
+  createStickShot,
+  stickShotDirection,
+  type StickShotDirection,
+} from '../src/game/input/stickShot';
+import { GREEN_START } from '../src/game/simulation/shotMotion';
+import type { Fighter } from '../src/game/simulation/types';
+import { court, dt, input, restY } from './helpers/court';
+
+const yaw = config.camera.inputAngle;
+const rise = config.camera.height - config.camera.target[1];
+const pitch = rise / Math.hypot(config.camera.horizontalDistance, rise);
+const rim = { x: level.hoop.x, z: level.hoop.z };
+const NEUTRAL = { x: 0, z: 0 };
+/** Ticks for a held stick to count as a shot, and for the meter to reach the green. */
+const HOLD = Math.ceil(config.shots.stickHold / dt) + 2;
+const GREEN = Math.ceil(GREEN_START / dt) + 2;
+
+/** The stick pointing toward, away from or beside the rim, as the screen shows it. */
+function stickFor(heading: number, side: StickShotDirection): SkillVector {
+  const ahead = resolveSkillFrame({ x: 1, z: 0 }, heading, yaw, pitch)!.screenForward;
+  const vector =
+    side === 'toward'
+      ? ahead
+      : side === 'back'
+        ? { x: -ahead.x, z: -ahead.z }
+        : side === 'left'
+          ? { x: -ahead.z, z: ahead.x }
+          : { x: ahead.z, z: -ahead.x };
+  assert.equal(stickShotDirection(vector, heading, yaw, pitch), side);
+  return vector;
+}
+const rimHeading = (p: Fighter) => Math.atan2(rim.x - p.x, rim.z - p.z);
+const distanceToRim = (p: Fighter) => Math.hypot(p.x - rim.x, p.z - rim.z);
+
+test('the stick reads against the rim on screen: toward it, away from it, its left and right', () => {
+  for (const heading of [0, 0.9, -1.4, Math.PI / 2, 2.8, -Math.PI + 0.2])
+    for (const side of ['toward', 'back', 'left', 'right'] as const) stickFor(heading, side);
+});
+
+test('a right stick held one way is a shot until it comes back; a flick or a stale hold is not', () => {
+  const shot = createStickShot(config.shots.stickHold);
+  const heading = 0.7;
+  const sample = (vector: SkillVector, time: number, eligible = true, device = 'touch:offense') =>
+    shot.sample({
+      device,
+      version: 1,
+      vector,
+      rim: heading,
+      cameraAngle: yaw,
+      verticalScale: pitch,
+      time,
+      enabled: true,
+      eligible,
+    });
+  const toward = stickFor(heading, 'toward'),
+    left = stickFor(heading, 'left');
+
+  // A flick back to neutral before the hold counts is a dribble move, never a shot.
+  sample(NEUTRAL, 0);
+  sample(left, 0.1);
+  sample(left, 0.3);
+  assert.equal(shot.pending, 'left');
+  sample(NEUTRAL, 0.35);
+  sample(NEUTRAL, 0.6);
+  assert.equal(shot.active, null);
+  assert.equal(shot.pending, null);
+
+  // Held for stickHold it is a shot, and stays one (eligible or not) until neutral.
+  sample(toward, 1);
+  sample(toward, 1 + config.shots.stickHold - 0.01);
+  assert.equal(shot.active, null);
+  sample(toward, 1 + config.shots.stickHold);
+  assert.equal(shot.active, 'toward');
+  sample(toward, 1.6, false);
+  assert.equal(shot.active, 'toward');
+  sample(NEUTRAL, 1.7);
+  assert.equal(shot.active, null);
+
+  // Swung to another side before the hold counted: that side starts its own hold.
+  sample(toward, 2);
+  sample(left, 2.2);
+  sample(left, 2 + config.shots.stickHold);
+  assert.equal(shot.active, null);
+  sample(left, 2.2 + config.shots.stickHold);
+  assert.equal(shot.active, 'left');
+  sample(NEUTRAL, 3);
+
+  // A stick already held when he gets the ball has to come back to neutral first.
+  sample(toward, 4, false);
+  sample(toward, 4.1);
+  sample(toward, 5);
+  assert.equal(shot.active, null);
+  sample(NEUTRAL, 5.1);
+  sample(toward, 5.2);
+  sample(toward, 5.2 + config.shots.stickHold);
+  assert.equal(shot.active, 'toward');
+
+  // Another device starts over.
+  sample(toward, 6, true, 'pad');
+  assert.equal(shot.active, null);
+});
+
+async function live(t: TestContext, legend: Legend = 'shaq', at?: { x: number; z: number }) {
+  const harness = await court(t, true);
+  const p = harness.setup(legend, 'live');
+  // The opponent stands out of the way unless a test brings him in.
+  harness.opponent!.setTranslation({ x: 12, y: restY, z: 6 }, true);
+  if (at) harness.player.setTranslation({ x: at.x, y: restY, z: at.z }, true);
+  harness.step(30);
+  // A touch stick starts at its centre.
+  input().setSkillAxis(0, 0, 'down');
+  harness.step(1);
+  const hold = (side: StickShotDirection) => {
+    const vector = stickFor(rimHeading(p), side);
+    input().setSkillAxis(vector.x, vector.z, 'change');
+  };
+  const letGo = () => input().setSkillAxis(0, 0, 'up');
+  return { ...harness, p, hold, letGo };
+}
+
+for (const [side, kind] of [
+  ['left', 'hookLeft'],
+  ['right', 'hookRight'],
+] as const)
+  test(`RS held to the ${side} of the rim is a ${kind}: the recording carries him, it goes up from the green`, async (t) => {
+    const { p, ball, step, hold, letGo } = await live(t);
+    hold(side);
+    step(HOLD);
+    assert.equal(p.shotKind, kind);
+    assert.equal(p.shotInput, 'stick');
+    assert.equal(p.move?.clip, kind);
+    assert.equal(p.move?.phase, 'raise');
+    assert.equal(p.handling, 'hold');
+    const start = { x: p.x, z: p.z, ball: ball.translation().y };
+    step(GREEN);
+    assert.ok(p.charge >= GREEN_START, `${p.charge} on the meter`);
+    assert.ok(Math.hypot(p.x - start.x, p.z - start.z) > 0.2, 'the filmed steps move him');
+    assert.ok(ball.translation().y > start.ball + 0.4, 'the ball goes up in his hands');
+    letGo();
+    step(1);
+    assert.equal(duel.shots, 1);
+    assert.equal(duel.fakes, 0);
+    assert.equal(duel.ballState, 'shot');
+    assert.equal(duel.flight.dunk, false);
+    assert.equal(duel.flight.arc, config.shots.hookArc);
+    assert.equal(p.move?.phase, 'release');
+    // The follow-through plays out and hands the body back.
+    for (let tick = 0; tick < 60 && p.move; tick++) step(1);
+    assert.equal(p.move, null);
+    assert.equal(p.shotKind, kind);
+  });
+
+test('RS held toward the rim is the classic shot, the same as the shot button', async (t) => {
+  const { p, step, hold, letGo } = await live(t);
+  hold('toward');
+  step(HOLD);
+  assert.equal(p.shotKind, 'jumper');
+  assert.equal(p.move, null);
+  step(GREEN);
+  assert.ok(p.charge >= GREEN_START);
+  letGo();
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.flight.arc, config.shots.arcHeight);
+});
+
+test('RS held away from the rim outside the paint: one dribble, two steps back, then the shot', async (t) => {
+  const { p, step, hold, letGo } = await live(t);
+  assert.ok(p.x > 5.8, 'outside the paint');
+  const before = distanceToRim(p);
+  hold('back');
+  step(HOLD);
+  assert.equal(p.shotKind, 'stepBack');
+  assert.equal(p.move?.clip, 'stepBack');
+  assert.equal(p.move?.phase, 'steps');
+  assert.equal(p.handling, 'dribble');
+  let bounces = 0;
+  for (let tick = 0; tick < 120 && p.move; tick++) {
+    step(1);
+    if (duel.ballControl.floorEvent) bounces++;
+  }
+  assert.equal(p.move, null);
+  assert.equal(bounces, 1);
+  assert.equal(p.shotKind, 'jumper');
+  assert.equal(p.handling, 'hold');
+  assert.ok(distanceToRim(p) > before + 0.15, `${distanceToRim(p) - before} m further out`);
+  // Still held: the classic shot rises with the meter and goes up from the green.
+  step(GREEN);
+  assert.ok(p.charge >= GREEN_START);
+  letGo();
+  step(1);
+  assert.equal(duel.shots, 1);
+
+  // Let go during the steps, he finishes them and keeps the ball.
+  const second = await live(t);
+  second.hold('back');
+  second.step(HOLD + 5);
+  assert.equal(second.p.move?.phase, 'steps');
+  second.letGo();
+  for (let tick = 0; tick < 120 && second.p.move; tick++) second.step(1);
+  second.step(GREEN);
+  assert.equal(duel.shots, 0);
+  assert.equal(duel.fakes, 0);
+  assert.equal(duel.ballState, 'held');
+  assert.equal(second.p.charge, 0);
+});
+
+test('RS held away from the rim in the paint is a floater: soft and high, never a dunk', async (t) => {
+  const { p, step, hold, letGo } = await live(t, 'shaq', { x: 3.8, z: 0.4 });
+  const before = distanceToRim(p);
+  hold('back');
+  step(HOLD);
+  assert.equal(p.shotKind, 'floater');
+  assert.equal(p.move?.clip, 'floater');
+  step(GREEN);
+  assert.ok(distanceToRim(p) < before - 0.3, 'the floater carries him in');
+  letGo();
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.flight.dunk, false);
+  assert.equal(p.mode, 'shoot');
+  assert.equal(duel.flight.arc, config.shots.floaterArc);
+});
+
+test('let go before the green is a shot fake: up with the ball and back down, nothing thrown', async (t) => {
+  const { p, ball, opponent, step, hold, letGo } = await live(t);
+  // A stick hook faked: the move stops and the ball comes back down to his hands.
+  const resting = ball.translation().y;
+  hold('left');
+  step(HOLD + 12);
+  assert.ok(p.charge > 0 && p.charge < GREEN_START);
+  assert.ok(ball.translation().y > resting + 0.03, 'on its way up');
+  letGo();
+  step(1);
+  assert.equal(duel.fakes, 1);
+  assert.equal(duel.shots, 0);
+  assert.equal(duel.ballState, 'held');
+  assert.equal(duel.owner, 0);
+  assert.equal(p.move, null);
+  assert.equal(p.charge, 0);
+  assert.equal(p.shotKind, 'jumper');
+  assert.equal(p.handling, 'hold');
+  step(20);
+  assert.ok(Math.abs(ball.translation().y - resting) < 0.01, 'back down in his hands');
+
+  // The shot button: a tap is nothing (three make a smash), a held release before the green a
+  // fake, from the green on a shot.
+  input().setAction('actionA', true);
+  step(3);
+  input().setAction('actionA', false);
+  step(30);
+  assert.equal(duel.fakes, 1);
+  input().setAction('actionA', true);
+  step(18);
+  assert.ok(p.charge >= config.shots.minHold && p.charge < GREEN_START);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.fakes, 2);
+  assert.equal(duel.shots, 0);
+  assert.equal(duel.ballState, 'held');
+
+  // A defender close enough can bite on it, as on a jab, and freezes for a moment. (Presses
+  // further apart than the smash's three-tap window.)
+  opponent!.setTranslation({ x: p.x - 1.2, y: restY, z: p.z }, true);
+  step(Math.ceil(config.player.smashTapWindow / dt) + 1);
+  for (let fake = 0; fake < 5 && duel.bites === 0; fake++) {
+    input().setAction('actionA', true);
+    step(18);
+    input().setAction('actionA', false);
+    step(1);
+    if (duel.bites === 0) step(40);
+  }
+  assert.ok(duel.bites > 0, 'the defender bit');
+  assert.ok(duel.players[1].bite > 0);
+  step(40);
+  input().setAction('actionA', true);
+  step(GREEN);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+});
+
+test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {
+  const { p, step, hold, letGo } = await live(t);
+  const dribbles = duel.dribbles;
+  hold('left');
+  step(5);
+  letGo();
+  step(40);
+  assert.equal(p.move, null);
+  assert.equal(p.shotInput, null);
+  assert.equal(duel.shots + duel.fakes, 0);
+  assert.ok(duel.dribbles > dribbles, 'the flick is a dribble move');
+
+  const chuck = await live(t, 'chuck');
+  chuck.hold('left');
+  chuck.step(HOLD + 3);
+  assert.equal(chuck.p.shotKind, 'jumper');
+  assert.equal(chuck.p.move, null);
+  assert.ok(chuck.p.charge > 0);
+});

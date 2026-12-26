@@ -9,7 +9,7 @@ const helpSections = [
   {
     title: '02 / CASH THE SHOT',
     description:
-      'Hold □ / R / Space to raise the ball. Release when the marker is GREEN at forehead level. Close to the rim? It becomes a heavy dunk. Triple quick taps smash the ball into your rival.',
+      'Hold □ / R / Space to raise the ball. Release when the marker is GREEN at forehead level; let go before the green and it is only a shot fake. Close to the rim? It becomes a heavy dunk. Shaq also shoots on a held right stick: toward the rim the jump shot, left or right a hook with that hand, away from the rim a floater in the paint or a dribble and two steps back from outside it. Triple quick taps smash the ball into your rival.',
   },
   {
     title: '03 / DIRTY DEFENSE',
@@ -29,7 +29,7 @@ const helpSections = [
   {
     title: '06 / LOCAL DUEL',
     description:
-      'Left stick moves. The right stick follows the body through the camera: ball side gives two quick bounces, opposite side crosses over, forward chains three quick crossovers, back crosses behind the back. Two quick back flicks chain three behind-back transfers. Return to neutral between flicks. Z/C select hands on keyboard. Change bindings in timeout → Controls. A second active controller takes over CPU.',
+      'Left stick moves. The right stick follows the body through the camera: ball side gives two quick bounces, opposite side crosses over, forward chains three quick crossovers, back crosses behind the back. Two quick back flicks chain three behind-back transfers. Return to neutral between flicks; a stick held on is a shot. Z/C select hands on keyboard. Change bindings in timeout → Controls. A second active controller takes over CPU.',
   },
 ];
 

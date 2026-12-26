@@ -88,6 +88,10 @@ function createFighter(slot: number, legend: Legend): Fighter {
     passCallSince: -Infinity,
     shotHold: 0,
     shotPivot: null,
+    shotKind: 'jumper',
+    shotInput: null,
+    prevStickShot: false,
+    move: null,
   };
 }
 
@@ -134,6 +138,7 @@ export function createDuelState(
     defensePushes: 0,
     forearmPushes: 0,
     shots: 0,
+    fakes: 0,
     dunks: 0,
     smashes: 0,
     flops: 0,

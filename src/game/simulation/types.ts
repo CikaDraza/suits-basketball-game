@@ -108,6 +108,39 @@ export interface Fighter {
   shotHold: number;
   /** A turn on one planted foot to face the rim before the shot: the meter waits for it. */
   shotPivot: ShotPivot | null;
+  /** The shot he is getting up, chosen when its button or stick hold began. */
+  shotKind: ShotKind;
+  /** Which input holds that shot: the shot button or a held right stick. */
+  shotInput: 'button' | 'stick' | null;
+  /** Whether the right stick held a shot last tick. */
+  prevStickShot: boolean;
+  /** A filmed move under way: the recording moves and turns his body. */
+  move: ShotMove | null;
+}
+
+/** The classic shot, the hooks and the floater; the step-back ends in the classic shot. */
+export type ShotKind = 'jumper' | 'hookLeft' | 'hookRight' | 'floater' | 'stepBack';
+/** Filmed moves: the step-back is the right hook recording's two steps back, right foot first. */
+export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack';
+
+/** A filmed move playing on a player: his body follows the recording's hips. */
+export interface ShotMove {
+  clip: MoveClip;
+  /** Seconds of the recording on show. */
+  time: number;
+  /** The steps of the step-back, the ball rising with the meter, or the release played out. */
+  phase: 'steps' | 'raise' | 'release';
+  /** Recording second the move began at, and his body there on the court. */
+  start: number;
+  x: number;
+  z: number;
+  /** Court heading of the recording's first frame: the recording turns him from it. */
+  frame: number;
+  /** Facing still to be turned away at the start, fading out over `turnTime`. */
+  turn: number;
+  turnTime: number;
+  /** Seconds since the move began. */
+  elapsed: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */

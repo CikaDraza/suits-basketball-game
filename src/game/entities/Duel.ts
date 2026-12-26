@@ -7,6 +7,7 @@ import {
   cancelDribbleSkill,
   inboundCatchTarget,
   requestDribbleSkill,
+  restartBounce,
   stepBallHandling,
 } from '../simulation/ballHandling';
 import type { Camera } from 'three';
@@ -17,6 +18,7 @@ import {
   type SkillVector,
 } from '../input/skillGesture';
 import { rightStickDebug } from '../input/rightStickDebug';
+import { createStickShot, type StickShotDirection } from '../input/stickShot';
 import {
   createDefensiveHandInput,
   hasRaisedDefensiveHands,
@@ -42,9 +44,18 @@ import { clamp, distanceXZ as dist, type PointXZ } from '../utils/math';
 import { createMovementTransform } from '../simulation/coordinates';
 import { createDuelState } from '../simulation/runtime';
 import { createHudSnapshot } from '../simulation/hudSnapshot';
-import { releaseBonus } from '../simulation/shotMotion';
+import { GREEN_START, releaseBonus } from '../simulation/shotMotion';
+import {
+  createMoveSample,
+  hasFilmedMoves,
+  moveBall,
+  moveTiming,
+  raiseTime,
+  startMove,
+  stepMove,
+} from '../simulation/shotMoves';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
-import type { Fighter, PlayerSlot } from '../simulation/types';
+import type { Fighter, PlayerSlot, ShotKind } from '../simulation/types';
 import { isFreeMovement, isSoloPractice, practiceAttacker, useGameStore } from '../state/gameStore';
 import {
   getInputResetVersion,
@@ -120,6 +131,8 @@ export const skillInputs = [0, 1].map((slot) =>
       : undefined,
   ),
 );
+/** A right stick held one way is a shot; a flick stays a dribble move. */
+export const stickShots = [0, 1].map(() => createStickShot(c.shots.stickHold));
 const defensiveInputs = [0, 1].map((slot) =>
   createDefensiveHandInput(
     import.meta.env?.DEV ? (event) => motionAudit.gesture(slot, 'defense', event) : undefined,
@@ -235,6 +248,14 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       player.mode !== 'down' &&
       player.mode !== 'stun' &&
       player.mode !== 'dunk';
+    // A shot starts from the ball in his hands, not from one he is already getting up.
+    const shotEligible =
+      eligible &&
+      player.mode !== 'shoot' &&
+      player.mode !== 'spin' &&
+      !player.shotPivot &&
+      !player.move &&
+      player.shotInput === null;
     const sample = {
       device,
       version,
@@ -274,12 +295,24 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       // Every sample counts: a whole touch flick can arrive and end within one frame.
       showPassCall(slot, callOf(player.defenseHands));
       skillInputs[slot].sample({ ...offenseSample, vector: direction });
+      stickShots[slot].sample({
+        device,
+        version,
+        vector: direction,
+        rim: facing(player, rim.x, rim.z),
+        cameraAngle,
+        verticalScale,
+        time: duel.time,
+        enabled: enabled && !armsRole,
+        eligible: shotEligible,
+      });
     };
     if (touch && touchSamples.length) {
       for (const { vector: next, cancelled } of touchSamples) {
         if (cancelled) {
           skillInputs[slot].reset('touch-cancelled');
           defensiveInputs[slot].reset();
+          stickShots[slot].reset();
         }
         sampleStick(processSkillAxes(next, settings.profile.deadzone));
       }
@@ -444,6 +477,163 @@ function stepShotPivot(p: Fighter, dt: number, out: { x: number; z: number }) {
   out.x = ((x - p.x) / dt) * limit;
   out.z = ((z - p.z) / dt) * limit;
   if (pivot.remaining <= 1e-6) p.shotPivot = null;
+}
+/** The paint: there the stick held away from the rim is a floater, further out a step-back. */
+const inPaint = (p: PointXZ) =>
+  p.x <= COURT.KEY_DEPTH && Math.abs(p.z - rim.z) <= COURT.KEY_HALF_WIDTH;
+const isHook = (kind: ShotKind) => kind === 'hookLeft' || kind === 'hookRight';
+/**
+ * The shot a held right stick asks for, against the rim: toward it the classic shot, to its
+ * left or right a hook with that hand, away from it a floater in the paint or a step-back from
+ * further out. Only Shaq's moves are filmed: anyone else takes the classic shot.
+ */
+function stickShotKind(p: Fighter, direction: StickShotDirection): ShotKind {
+  if (direction === 'toward' || !hasFilmedMoves(p.legend)) return 'jumper';
+  if (direction === 'left') return 'hookLeft';
+  if (direction === 'right') return 'hookRight';
+  return inPaint(p) ? 'floater' : 'stepBack';
+}
+/** A shot begins on the shot button or a held right stick, before any turn or meter. */
+function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick') {
+  const p = duel.players[i];
+  p.charge = 0;
+  p.shotHold = 0;
+  p.shotInput = input;
+  p.shotKind = kind;
+  p.move = null;
+}
+/** The recording of a move takes him: a hook or the floater with the ball in his hands, the
+ * step-back on one bounce of it. */
+function startShotMove(i: number, clip: Exclude<ShotKind, 'jumper'>) {
+  const p = duel.players[i];
+  if (duel.ballControl.owner === i) cancelDribbleSkill(duel.ballControl);
+  if (p.mode === 'post') p.mode = 'idle';
+  p.jab = 0;
+  p.move = startMove(p, clip, rim);
+  if (clip !== 'stepBack') {
+    p.handling = 'hold';
+    return;
+  }
+  // From his hand to the floor and back, under the two steps back.
+  if (p.handling === 'dribble' && duel.ballControl.owner === i) restartBounce(duel.ballControl);
+  else {
+    p.handling = 'dribble';
+    duel.dribbles++;
+  }
+  sound('dribble');
+}
+/**
+ * One tick of a held shot. A rim behind him is turned to first (never for a hook: the hook
+ * turns him itself). Then the classic shot fills the meter, or a filmed move starts and its
+ * recording rises with the meter.
+ */
+function holdShot(i: number, dt: number) {
+  const p = duel.players[i];
+  if (p.shotPivot) {
+    p.shotHold = 0;
+    return;
+  }
+  const move = p.move;
+  if (move) {
+    if (move.phase === 'raise') {
+      p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
+      move.time = raiseTime(move, p.charge);
+    }
+    return;
+  }
+  if (p.charge === 0 && !isHook(p.shotKind) && rimBehind(p)) {
+    // A button tap stays a tap (a smash needs three); a held stick has waited already.
+    p.shotHold += dt;
+    if (p.shotInput === 'stick' || p.shotHold >= c.shots.minHold) startShotPivot(i);
+    return;
+  }
+  if (p.shotKind !== 'jumper') {
+    startShotMove(i, p.shotKind);
+    return;
+  }
+  // The meter turns him to the rim; the post would keep his back to it.
+  if (p.mode === 'post') p.mode = 'idle';
+  p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
+}
+/** A shot fake: up with the ball and straight back down, nothing thrown. A CPU defender close
+ * enough may bite and freeze for a moment, as on a jab. */
+function shotFake(i: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  p.charge = 0;
+  p.shotHold = 0;
+  p.shotPivot = null;
+  p.move = null;
+  p.shotKind = 'jumper';
+  p.handling = 'hold';
+  duel.fakes++;
+  sound('post');
+  const cpuDefender = 1 - i === 1 && !duel.p2Human && !!bodies.players[1 - i];
+  const canBite = o.mode !== 'down' && o.mode !== 'stun' && o.mode !== 'dunk' && o.bite <= 0;
+  if (
+    cpuDefender &&
+    canBite &&
+    dist(p, o) < c.handling.jabFakeRange &&
+    random() < c.handling.biteChance
+  ) {
+    o.bite = c.handling.jabBite;
+    o.biteX = o.biteZ = 0;
+    duel.bites++;
+    say(
+      p.legend === 'shaq' ? 'Pump fake. Chuck left the building.' : 'Pump fake. Shaq bought it.',
+      i,
+    );
+  } else if (duel.time > duel.messageUntil - 1)
+    say(i === 0 ? 'Pump fake. Just checking the paperwork.' : 'CPU pump fake. Stay down.', i);
+}
+/** He lets go of the shot: from the green on the ball flies, before it he only faked it. */
+function releaseShot(i: number) {
+  const p = duel.players[i];
+  const move = p.move;
+  p.shotHold = 0;
+  p.shotInput = null;
+  // Only the ball in his hands can go up or be faked; a shot already away is not his to stop.
+  if (duel.owner !== i || duel.ballState !== 'held') {
+    p.charge = 0;
+    return;
+  }
+  // Let go during the step-back's steps, he finishes them and keeps the ball.
+  if (move?.phase === 'steps') return;
+  if (p.charge >= GREEN_START) shoot(i);
+  else if (p.charge >= c.shots.minHold || move) shotFake(i);
+  else p.charge = 0;
+}
+/** A shot knocked off him before it went up: nothing thrown, and the stick must let go first. */
+function dropShot(p: Fighter) {
+  p.charge = 0;
+  p.shotHold = 0;
+  p.shotPivot = null;
+  p.move = null;
+  p.shotKind = 'jumper';
+  p.shotInput = null;
+  p.handling = 'hold';
+}
+const moveVelocity = { x: 0, z: 0 },
+  moveSample = createMoveSample();
+/** The step-back's steps and a shot's follow-through run on their own clock; a raise follows
+ * the meter. */
+function advanceMove(p: Fighter, dt: number) {
+  const move = p.move!;
+  const timing = moveTiming(move.clip);
+  if (move.phase === 'steps') {
+    move.time = Math.min(timing.end, move.time + dt * c.animation.moves.stepBack.rate);
+    // One bounce: back in his hand, he gathers it for the shot.
+    if (p.handling === 'dribble' && move.elapsed >= c.ballControl.period) p.handling = 'hold';
+    if (move.time >= timing.end) {
+      p.move = null;
+      p.shotKind = 'jumper';
+      p.handling = 'hold';
+    }
+  } else if (move.phase === 'release') {
+    const shot = move.clip === 'floater' ? c.animation.moves.floater : c.animation.moves.hook;
+    move.time = Math.min(timing.end, move.time + dt * shot.releaseRate);
+    if (move.time >= timing.end) p.move = null;
+  }
 }
 /** Player capsules a newly solid (loose/scored) ball is pushed out of. */
 const BALL_CLEARANCE = {
@@ -835,7 +1025,9 @@ function shoot(i: number) {
   if (duel.owner !== i || duel.ballState !== 'held') return;
   const distance = dist(p, rim),
     perfect = Math.abs(p.charge - c.shots.perfectTime) <= c.shots.perfectWindow;
-  const dunk = distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
+  // Only the classic shot turns into a dunk near the rim.
+  const dunk =
+    p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
   const contest =
     (o.mode === 'contest' ||
       (o.mode === 'post' && o.stanceContest) ||
@@ -878,9 +1070,11 @@ function shoot(i: number) {
     duration: dunk ? c.shots.dunkJump : c.shots.flightDuration,
     arc: dunk
       ? c.shots.dunkArc
-      : distance < c.shots.hookRange
-        ? c.shots.hookArc
-        : c.shots.arcHeight,
+      : p.shotKind === 'floater'
+        ? c.shots.floaterArc
+        : isHook(p.shotKind) || distance < c.shots.hookRange
+          ? c.shots.hookArc
+          : c.shots.arcHeight,
     made,
     points: isThree(p) && !dunk ? c.score.outside : c.score.inside,
     shooter: i,
@@ -891,6 +1085,9 @@ function shoot(i: number) {
   duel.owner = -1;
   duel.ballState = 'shot';
   p.charge = 0;
+  p.shotInput = null;
+  // The filmed move plays its follow-through after the ball has gone.
+  if (p.move) p.move.phase = 'release';
   say(
     dunk
       ? 'HOSTILE TAKEOVER.'
@@ -900,9 +1097,13 @@ function shoot(i: number) {
           : 'Green release. Cash that check.'
         : contest
           ? 'Contested! That suit is in your face.'
-          : distance < c.shots.hookRange
-            ? 'Baby hook. Grown-man problems.'
-            : 'Put it on the expense account.',
+          : isHook(p.shotKind)
+            ? 'Hook shot. Old school, new suit.'
+            : p.shotKind === 'floater'
+              ? 'Floater. Soft touch, hard bargain.'
+              : distance < c.shots.hookRange
+                ? 'Baby hook. Grown-man problems.'
+                : 'Put it on the expense account.',
     i,
   );
 }
@@ -922,6 +1123,7 @@ export function resetDuel(seed = 42, scenario?: string) {
   duel.lastInboundRequestId = state.inboundRequestSequence;
   skillInputs.forEach((input) => input.reset());
   defensiveInputs.forEach((input) => input.reset());
+  stickShots.forEach((input) => input.reset());
   rightStickDebug.fill(null);
   forearmContacts.fill(null);
   pushEvidence.fill(null);
@@ -996,6 +1198,8 @@ type Input = {
   inbound?: boolean;
   inboundPressed?: boolean;
   skill?: HandGesture | null;
+  /** The right stick held one way long enough to shoot, until it returns to neutral. */
+  stickShot?: StickShotDirection | null;
   /** Sprint presses this tick: a quick touch tap can begin and end between two ticks. */
   sprintPresses?: number;
   heldFor?: number;
@@ -1048,6 +1252,7 @@ function controls(i: number, dt: number): Input {
       inboundPressed: edges.some((e) => e.action === 'inbound' && e.active),
       hand,
       skill: edgeHand ? null : stickSkill,
+      stickShot: stickShots[0].active,
       sprintPresses: edges.filter((e) => e.action === 'sprint' && e.active).length,
       qPressed: edges.some((e) => e.action === 'actionB' && e.active),
       rPressed: edges.some((e) => e.action === 'actionA' && e.active),
@@ -1074,7 +1279,8 @@ function controls(i: number, dt: number): Input {
   if (!pad && duel.p2Human) {
     duel.p2Human = false;
   }
-  if (duel.p2Human) return { ...mapped, hand: 0, skill: stickSkill };
+  if (duel.p2Human)
+    return { ...mapped, hand: 0, skill: stickSkill, stickShot: stickShots[i].active };
   if (useHarnessStore.getState().testMode) return { x: 0, z: 0, q: false, r: false };
   return cpu(i, dt);
 }
@@ -1284,6 +1490,13 @@ export function tickDuel(delta: number) {
       p.charge = 0;
       p.shotHold = 0;
       p.shotPivot = null;
+      p.shotInput = null;
+      p.prevStickShot = false;
+      if (p.move?.phase !== 'release') {
+        if (p.move) p.handling = 'hold';
+        p.move = null;
+        p.shotKind = 'jumper';
+      }
       p.prevQ = p.prevR = p.prevInbound = p.prevSprint = false;
       p.prevJump = false;
       p.lastSprintPress = -Infinity;
@@ -1396,7 +1609,8 @@ export function tickDuel(delta: number) {
       p.mode !== 'shoot' &&
       p.mode !== 'spin' &&
       p.charge === 0 &&
-      !p.shotPivot;
+      !p.shotPivot &&
+      !p.move;
     if ((input.jump && !p.prevJump) || input.jumpPressed) {
       const id = import.meta.env?.DEV ? motionAudit.request(i, 'jump') : 0;
       const accepted = requestSmallJump(p.jump, jumpAllowed);
@@ -1424,6 +1638,9 @@ export function tickDuel(delta: number) {
       p.shotPivot = null;
       p.shotHold = 0;
     }
+    // A move ends with the ball lost, a knock-down or a shove; a shot already away plays out.
+    if (p.move && p.move.phase !== 'release' && (!owner || staggering)) dropShot(p);
+    if (p.move && disabled) p.move = null;
     const human = isHumanPlayer(i);
     const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
     // The receiver's stance is the offensive seal; the inbound defender's is the low stance.
@@ -1495,7 +1712,7 @@ export function tickDuel(delta: number) {
       if (inboundDown) {
         useGameStore.getState().requestInboundPass(i as PlayerSlot);
       }
-      if (qDown && !looseInPlay) {
+      if (qDown && !looseInPlay && !(owner && p.move)) {
         const auditId = import.meta.env?.DEV ? motionAudit.request(i, 'stance_or_special') : 0;
         const auditMode = p.mode;
         if (
@@ -1559,10 +1776,8 @@ export function tickDuel(delta: number) {
         if (p.taps >= 3) {
           smash(i);
           p.taps = 0;
-        } else if (duel.owner === i) {
-          p.charge = 0;
-          p.shotHold = 0;
-        }
+        } else if (duel.owner === i && p.shotInput !== 'stick' && !p.move)
+          beginShot(i, 'jumper', 'button');
         if (import.meta.env?.DEV) {
           const accepted = auditAction !== 'smash' || duel.smashes > previousSmashes;
           motionAudit.decision(
@@ -1577,18 +1792,11 @@ export function tickDuel(delta: number) {
             motionAudit.executed(i, auditId, auditAction, { evidence: auditAction });
         }
       }
-      if (input.r && owner && p.taps < 3) {
+      if (input.r && owner && p.taps < 3 && p.shotInput !== 'stick' && !p.move) {
         // Never a shot behind the back: held with the rim behind him, he pivots to face it.
         // A tap stays a tap (a smash needs three); the meter only starts once he faces the rim.
-        if (p.shotPivot) p.shotHold = 0;
-        else if (p.charge === 0 && rimBehind(p)) {
-          p.shotHold += dt;
-          if (p.shotHold >= c.shots.minHold) startShotPivot(i);
-        } else {
-          // The meter turns him to the rim; the post would keep his back to it.
-          if (p.mode === 'post') p.mode = 'idle';
-          p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
-        }
+        if (p.shotInput === null) beginShot(i, 'jumper', 'button');
+        holdShot(i, dt);
       } else if (input.r && duel.owner !== i) {
         if (p.mode !== 'contest' && !wasStanceContesting) sound('contest');
         if (human && p.mode === 'post' && !inboundReceiver) p.stanceContest = true;
@@ -1600,23 +1808,48 @@ export function tickDuel(delta: number) {
           motionAudit.end(i, 'contest');
           motionAudit.end(i, 'intercept_window');
         }
-        if (import.meta.env?.DEV && owner) {
+        if (import.meta.env?.DEV && owner && p.shotInput !== 'stick') {
           const id = motionAudit.request(i, 'shoot_release');
           motionAudit.decision(
             i,
             id,
             'shoot_release',
-            p.charge >= c.shots.minHold ? 'accepted' : 'rejected',
-            p.charge >= c.shots.minHold ? undefined : 'below-minimum-hold',
+            p.charge >= GREEN_START ? 'accepted' : 'rejected',
+            p.charge >= GREEN_START
+              ? undefined
+              : p.charge >= c.shots.minHold
+                ? 'shot-fake'
+                : 'below-minimum-hold',
           );
         }
         const previousShots = duel.shots;
-        p.shotHold = 0;
-        if (p.charge >= c.shots.minHold) shoot(i);
-        else p.charge = 0;
+        // Before the green it was only a fake; a stick shot is let go with the stick.
+        if (p.shotInput !== 'stick') releaseShot(i);
         if (import.meta.env?.DEV && duel.shots > previousShots)
           motionAudit.confirm(i, 'shoot_release', { evidence: 'shot-launched', mode: p.mode });
         if (p.mode === 'contest') p.mode = 'idle';
+      }
+      // The right stick held one way is the same shot, its kind read against the rim. It goes
+      // up, or is only faked, when the stick lets go.
+      const stickShot = input.stickShot ?? null;
+      if (stickShot && !p.prevStickShot) {
+        const ready = owner && p.shotInput === null && p.charge === 0 && !p.shotPivot && !p.move;
+        if (ready) beginShot(i, stickShotKind(p, stickShot), 'stick');
+        if (import.meta.env?.DEV) {
+          const id = motionAudit.request(i, 'stick_shot', { direction: stickShot });
+          motionAudit.decision(
+            i,
+            id,
+            'stick_shot',
+            ready ? 'accepted' : 'rejected',
+            ready ? undefined : 'shot-not-ready',
+          );
+          if (ready) motionAudit.executed(i, id, 'stick_shot', { kind: p.shotKind });
+        }
+      }
+      if (p.shotInput === 'stick') {
+        if (!stickShot) releaseShot(i);
+        else if (owner) holdShot(i, dt);
       }
       const crossing =
         duel.ballControl.owner === i &&
@@ -1639,7 +1872,7 @@ export function tickDuel(delta: number) {
           reason ?? undefined,
         );
       }
-      if (owner && input.hand && p.charge === 0 && !p.shotPivot && !crossing) {
+      if (owner && input.hand && p.charge === 0 && !p.shotPivot && !p.move && !crossing) {
         p.hand = input.hand;
         if (p.handling === 'hold' && p.charge === 0) {
           p.handling = 'dribble';
@@ -1649,7 +1882,7 @@ export function tickDuel(delta: number) {
         if (import.meta.env?.DEV)
           motionAudit.confirm(i, 'hand_change', { evidence: 'selected-hand', hand: p.hand });
       }
-      if (owner && input.skill && p.charge === 0 && !p.shotPivot) {
+      if (owner && input.skill && p.charge === 0 && !p.shotPivot && !p.move) {
         const initialHand =
           duel.ballControl.owner === i && duel.ballControl.mode === 'dribble'
             ? duel.ballControl.hand
@@ -1681,7 +1914,7 @@ export function tickDuel(delta: number) {
     // ---- release a short tap to jab; a continuing press commits straight to the dribble
     const stick = Math.min(1, Math.hypot(input.x, input.z));
     const holding = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    if (holding && !disabled && p.charge === 0 && !p.shotPivot) {
+    if (holding && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
       const action =
         input.heldFor === undefined
           ? stepHeldMovement(p, input.x, input.z, dt, c.player.minMove, c.handling.jabTapWindow)
@@ -1798,6 +2031,7 @@ export function tickDuel(delta: number) {
       !p.sprintExhausted &&
       moving > 0 &&
       p.charge === 0 &&
+      !p.move &&
       p.jab === 0 &&
       p.bite === 0 &&
       p.jump.grounded &&
@@ -1904,6 +2138,14 @@ export function tickDuel(delta: number) {
         z = pivotVelocity.z;
         targetAngle = p.angle;
       }
+      // A filmed move carries him: its recording's hips set his path and his facing.
+      if (p.move) advanceMove(p, dt);
+      if (p.move) {
+        stepMove(p, p.move, dt, moveVelocity);
+        x = moveVelocity.x;
+        z = moveVelocity.z;
+        targetAngle = p.angle;
+      }
       const turn = Math.atan2(Math.sin(targetAngle - p.angle), Math.cos(targetAngle - p.angle));
       p.angle += turn * (1 - Math.exp(-c.ballControl.turnRate * dt));
       movementRequests[i] = {
@@ -1935,6 +2177,7 @@ export function tickDuel(delta: number) {
         p.vx *= c.player.spinEndRetention;
         p.vz *= c.player.spinEndRetention;
         if (duel.owner === i && dist(p, rim) < c.shots.dunkRange) {
+          p.shotKind = 'jumper';
           p.charge = c.shots.perfectTime;
           shoot(i);
         }
@@ -1944,7 +2187,7 @@ export function tickDuel(delta: number) {
     // Scripted motion (dunk glide, biting on a fake) and stops while disabled stay direct.
     if (p.chargeStance || staggering) {
       p.moveVX = p.moveVZ = 0;
-    } else if (p.mode === 'dunk' || pivoting || (p.bite > 0 && !disabled)) {
+    } else if (p.mode === 'dunk' || pivoting || p.move || (p.bite > 0 && !disabled)) {
       p.moveVX = x;
       p.moveVZ = z;
     } else {
@@ -2058,6 +2301,7 @@ export function tickDuel(delta: number) {
     p.prevR = input.r;
     p.prevInbound = Boolean(input.inbound);
     p.prevSprint = Boolean(input.sprint);
+    p.prevStickShot = Boolean(input.stickShot);
     p.prevX = input.x;
     if (import.meta.env?.DEV) {
       if (p.charge > 0)
@@ -2344,6 +2588,7 @@ export function tickDuel(delta: number) {
         ball.translation(),
         dt,
         bodies.players[1 - duel.owner] ? duel.players[1 - duel.owner] : undefined,
+        p.move?.phase === 'raise' ? moveBall(p.move, moveSample) : null,
       );
       if (wasSkill || duel.ballControl.skill) p.hand = duel.ballControl.hand;
       ball.setGravityScale(0, true);

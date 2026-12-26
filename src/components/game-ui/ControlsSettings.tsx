@@ -162,7 +162,9 @@ export function ControlsSettings({ onBack }: { readonly onBack: () => void }) {
                 {device === 'gamepad' && context === 'offense' && (
                   <p className="controls-note">
                     Desna palica prati položaj tela i pogled kamere: bočno dribling ili crossover,
-                    napred brzi crossoveri, nazad iza leđa. Za smerove dodeli samo Axis.
+                    napred brzi crossoveri, nazad iza leđa. Zadržana palica je šut, smer u odnosu na
+                    koš: ka košu klasičan, levo ili desno hook, od koša floater u reketu ili
+                    step-back van njega. Za smerove dodeli samo Axis.
                   </p>
                 )}
                 {device === 'gamepad' && context === 'defense' && (

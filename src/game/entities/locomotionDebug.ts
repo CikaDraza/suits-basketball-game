@@ -5,6 +5,7 @@ import type { createDefensiveArmContact } from './defensiveArmContact';
 import type { createImportedJump } from './importedJump';
 import type { createImportedPush } from './importedPush';
 import type { createImportedShot } from './importedShot';
+import type { createImportedMove } from './importedMove';
 
 type Point = { x: number; y: number; z: number };
 export interface MovementRequest {
@@ -55,6 +56,7 @@ export interface LocomotionSnapshot {
   importedJump?: ReturnType<typeof createImportedJump>['debug'];
   importedPush?: ReturnType<typeof createImportedPush>['debug'];
   importedShot?: ReturnType<typeof createImportedShot>['debug'];
+  importedMove?: ReturnType<typeof createImportedMove>['debug'];
   feet: {
     planted: boolean;
     target: Point;

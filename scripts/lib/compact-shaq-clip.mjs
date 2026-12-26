@@ -83,8 +83,11 @@ function keyDifference(a, b) {
   return largest;
 }
 
-/** Write `clip` from `input` on a bare skeleton to `output` and prove nothing recorded changed. */
-export async function compactShaqClip({ clip: name, input, output }) {
+/**
+ * Write `clip` from `input` on a bare skeleton to `output` and prove nothing recorded changed.
+ * `derive(skeleton, clip)` may add clips made from the recording (a mirror image), written beside it.
+ */
+export async function compactShaqClip({ clip: name, input, output, derive }) {
   const [active, source] = await Promise.all([
     load('public/models/shaquille_oneal.glb'),
     load(input),
@@ -94,10 +97,11 @@ export async function compactShaqClip({ clip: name, input, output }) {
   const model = clone(active.scene);
   isolateWalkingCharacter(model);
   const { report } = bindAnimationClip(source.scene, model, clip);
+  const derived = derive ? derive(source.scene, clip) : [];
 
   const bytes = await new GLTFExporter().parseAsync(bareSkeleton(source.scene), {
     binary: true,
-    animations: [clip],
+    animations: [clip, ...derived],
   });
   await writeFile(output, new Uint8Array(bytes));
 
@@ -111,6 +115,13 @@ export async function compactShaqClip({ clip: name, input, output }) {
   clean.scene.traverse((node) => node.isMesh && meshes.push(node));
   const difference = keyDifference(clip, written);
   if (difference > 1e-6) throw new Error(`Recorded keys changed by ${difference}`);
+  for (const made of derived) {
+    const copy = clean.animations.find((candidate) => candidate.name === made.name);
+    if (!copy) throw new Error(`${made.name} missing from ${output}`);
+    bindAnimationClip(clean.scene, model, copy);
+    const drift = keyDifference(made, copy);
+    if (drift > 1e-6) throw new Error(`${made.name} keys changed by ${drift}`);
+  }
   return {
     input,
     output,
@@ -123,5 +134,6 @@ export async function compactShaqClip({ clip: name, input, output }) {
     keys: written.tracks[0].times.length,
     largestKeyDifference: difference,
     meshes: meshes.map((mesh) => mesh.name),
+    ...(derived.length ? { derived: derived.map((made) => made.name) } : {}),
   };
 }

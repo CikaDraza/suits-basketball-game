@@ -42,6 +42,8 @@ export interface BallHandlingState {
   shape: DribbleShape | null;
   skill: DribbleSkill | null;
   lastSkill: DribbleSkill | null;
+  /** The ball is going up for a shot (or a shot fake): it glides in and out of that. */
+  raising: boolean;
 }
 export function createBallHandlingState(): BallHandlingState {
   return {
@@ -65,7 +67,18 @@ export function createBallHandlingState(): BallHandlingState {
     shape: null,
     skill: null,
     lastSkill: null,
+    raising: false,
   };
+}
+
+/** A fresh bounce from where the ball is: down from his hand, back up into it. */
+export function restartBounce(state: BallHandlingState) {
+  cancelDribbleSkill(state);
+  state.phase = 0;
+  state.entry.x = state.local.x;
+  state.entry.y = state.local.y;
+  state.entry.z = state.local.z;
+  state.entryTime = 0;
 }
 
 /** Queue a deliberate move; only a second rear flick can extend an active move. */
@@ -254,6 +267,8 @@ export function stepBallHandling(
   current: PassPoint,
   dt: number,
   defender?: Pick<PassPoint, 'x' | 'z'>,
+  /** The ball of a filmed move in his hands, in the frame of his body, while it rises. */
+  filmed?: PassPoint | null,
 ): PassPoint {
   const cfg = config.ballControl,
     shape = cfg[legend];
@@ -273,6 +288,13 @@ export function stepBallHandling(
     } else cancelDribbleSkill(state);
     state.pressureSide = state.pressureForward = 0;
     state.shape ??= createDribbleShape(legend);
+  }
+  // Going up for a shot, or back down from a fake, the ball glides from where it is.
+  const raising = charge > 0 || !!filmed;
+  if (raising !== state.raising) {
+    state.raising = raising;
+    courtToLocal(current, body, angle, state.entry);
+    state.entryTime = 0;
   }
   // The physical player remains authoritative; this only changes the controlled
   // ball's reachable spacing. Pressure can expose a hand, never select another.
@@ -358,9 +380,13 @@ export function stepBallHandling(
     }
     if (!state.skill && state.crossing && previous < 0.5 && state.phase >= 0.5)
       state.hand = state.toHand;
-  } else if (charge > 0) {
+  } else if (raising) {
     // The ball reaches the forehead as the meter reaches the green.
-    if (filmedShotBall(legend, charge, filmedBall)) {
+    const path = filmed ?? filmedShotBall(legend, charge, filmedBall);
+    if (path) {
+      filmedBall.x = path.x;
+      filmedBall.y = path.y;
+      filmedBall.z = path.z;
       // A filmed shot has the ball between its hands: out of the hold as fast as the arms blend.
       const into = smoothUnit(charge / config.animation.importedShot.blendIn);
       x += (filmedBall.x - x) * into;

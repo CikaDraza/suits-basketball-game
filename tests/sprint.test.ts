@@ -5,6 +5,7 @@ import { duel } from '../src/game/entities/Duel';
 import { movementRequests } from '../src/game/entities/locomotionDebug';
 import { useControlSettingsStore } from '../src/game/state/controlSettingsStore';
 import { rightStickDebug } from '../src/game/input/rightStickDebug';
+import { GREEN_END } from '../src/game/simulation/shotMotion';
 import {
   close,
   connectPads,
@@ -15,6 +16,10 @@ import {
   restY,
   worldToStick,
 } from './helpers/court';
+
+/** The shot button held past the green: a late release still goes up, without a green bonus.
+ * Let go before the green it would only be a shot fake. */
+const LATE_SHOT = Math.ceil((GREEN_END + 0.1) / dt);
 
 test('full Sprint drains by actual court travel, falls back at zero and recovers after release', async (t) => {
   const { player, setup, step } = await court(t);
@@ -102,7 +107,7 @@ test('opponent pickup after shooting from post allows upright walk and sprint aw
   input().setAction('actionB', false);
   assert.equal(p.mode, 'post');
   input().setAction('actionA', true);
-  step(18);
+  step(LATE_SHOT);
   input().setAction('actionA', false);
   step(1);
   assert.equal(duel.ballState, 'shot');
@@ -411,7 +416,7 @@ test('standard gamepad X contests while a low defender can still move and use RS
   assert.equal(p.defenseHands, 'none');
   opponent!.setTranslation({ x: p.x, y: restY, z: p.z + 2 }, true);
   shooterPad.buttons[2] = { pressed: true, value: 1 };
-  step(18);
+  step(LATE_SHOT);
   shooterPad.buttons[2] = { pressed: false, value: 0 };
   step(1);
   assert.equal(duel.flight.shooter, 1);
@@ -446,7 +451,7 @@ test('a defender in low stance steers, sprints and contests the pickup after an 
   assert.equal(p.mode, 'post');
   assert.equal(p.defenseHands, 'up');
   p2Pad.buttons[2] = { pressed: true, value: 1 };
-  step(18);
+  step(LATE_SHOT);
   p2Pad.buttons[2] = { pressed: false, value: 0 };
   step(1);
   assert.equal(duel.ballState, 'shot');
@@ -580,7 +585,7 @@ test('held Sprint and manual steering recover an actual missed-shot rebound', as
   const start = player.translation();
   input().setAction('sprint', true);
   input().setAction('actionA', true);
-  step(18);
+  step(LATE_SHOT);
   input().setAction('actionA', false);
   step(1);
   assert.equal(duel.shots, 1);
@@ -648,7 +653,7 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   assert.equal(fighter.sprinting, false);
   for (let tick = 0; tick < 60 && fighter.shotPivot; tick++) step(1);
   assert.equal(fighter.shotPivot, null);
-  step(18);
+  step(LATE_SHOT);
   assert.ok(fighter.charge > config.shots.minHold);
   assert.equal(fighter.sprinting, false);
   // Squared up with the ball gathered, he shoots from the spot.

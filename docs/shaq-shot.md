@@ -25,7 +25,9 @@ U igri se sa snimka uzimaju samo rotacije gornjeg dela tela (kičma, vrat, glava
   Deo snimka u kom lopta ide iza glave se preskače.
 - Kada pustiš □/X, ruke odigraju izbačaj (2,65–2,95 s, duplom brzinom) i drže završnu pozu.
 - Bonus za pogodak raste prema sredini zelenog polja (0,68 s): na sredini je ceo
-  `shots.perfectBonus`, na ivicama polovina (`shots.greenEdgeBonus`), van zelenog ništa.
+  `shots.perfectBonus`, na ivicama polovina (`shots.greenEdgeBonus`). Posle zelenog šut ide
+  bez bonusa. Pušteno pre zelenog je finta šuta ([hook, floater, step-back i
+  finta](shaq-moves.md)).
 
 ## Nikad šut iza leđa
 
