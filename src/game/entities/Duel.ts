@@ -1072,6 +1072,18 @@ export function afterDuelPhysicsStep(world: World): void {
   if (import.meta.env?.DEV) motionAudit.physics(world, duel, bodies);
 }
 /**
+ * The jump button goes up only to block or for a ball in the air: on the ball's holder, at a
+ * shot or a pass, or for a loose ball above a standing pickup. Never with the ball in his own
+ * hands. Free movement has no ball in play: there it always jumps.
+ */
+function jumpForBall(i: number) {
+  if (freeMovement()) return true;
+  if (duel.ballState === 'held') return duel.owner === 1 - i;
+  if (duel.ballState === 'shot' || duel.ballState === 'smash' || duel.ballState === 'pass')
+    return true;
+  return duel.ballState === 'loose' && duel.ball.y >= c.ball.pickupHeight;
+}
+/**
  * Jab step: a quick fake, one foot out ahead and back while the other stays down. Flicked to
  * his left or right, the foot on that side steps; ahead or back, the right foot. A nearby CPU
  * defender may bite on it, toward the flick.
@@ -1753,7 +1765,7 @@ export function tickDuel(delta: number) {
       !p.move;
     if ((input.jump && !p.prevJump) || input.jumpPressed) {
       const id = import.meta.env?.DEV ? motionAudit.request(i, 'jump') : 0;
-      const accepted = requestSmallJump(p.jump, jumpAllowed);
+      const accepted = requestSmallJump(p.jump, jumpAllowed && jumpForBall(i));
       if (accepted) p.jump.commandId = id;
       if (import.meta.env?.DEV)
         motionAudit.decision(
@@ -1764,7 +1776,9 @@ export function tickDuel(delta: number) {
           p.jump.reason || undefined,
         );
     }
-    if (stepSmallJump(p.jump, dt, jumpAllowed)) {
+    // Given the ball while he crouches for it, he stays down with it.
+    const withBall = duel.ballState === 'held' && duel.owner === i && !freeMovement();
+    if (stepSmallJump(p.jump, dt, jumpAllowed && !withBall)) {
       b.setLinvel({ x: b.linvel().x, y: c.smallJump.launchSpeed, z: b.linvel().z }, true);
       if (import.meta.env?.DEV)
         motionAudit.executed(i, p.jump.commandId, 'jump', {

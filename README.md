@@ -55,7 +55,9 @@ Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve p
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
-ruke u odbrani, i □/△/○/✕. Posle gubitka poseda u otvorenoj igri igrač može odmah
+ruke u odbrani, i □/△/○/✕. Skok (△/Y na gamepadu, F na tastaturi) radi samo bez lopte: na
+blok igrača sa loptom, na šut ili dodavanje u vazduhu i za odbijenu loptu iznad 1,7 m. Sa
+loptom u rukama dugme za skok ne radi ništa. Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
 odbrani. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
 spusti u raširene ruke i tu ostaje. LS u stavu pomera samo noge, a ramena i ruke ostaju

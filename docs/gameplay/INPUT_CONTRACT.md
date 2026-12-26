@@ -27,7 +27,8 @@ u `suits.controls.v1`. Učenje prvo zahteva neutralan kontroler, a posle čuva k
 tek uz puštanje gestа pre povratka u igru. Escape ostaje izlaz/pauza. Mobilne mape
 menjaju L1, R1 i četiri face dugmeta u svakom kontekstu zasebno. Sačuvana
 mapiranja za uklonjeni slot „jump“ se zanemaruju, a mali skok može da se
-dodeli postojećem dugmetu. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
+dodeli postojećem dugmetu. Skok ide samo na blok igrača sa loptom, na šut ili dodavanje u
+vazduhu i za slobodnu loptu iznad `ball.pickupHeight`; sa loptom u rukama ne radi ništa. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
 komandu za post u napadu i niski stav u odbrani.
 Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
 biraju ruku, nazad daje oslonac podlakticom, a dva brza poteza napred s neutralom

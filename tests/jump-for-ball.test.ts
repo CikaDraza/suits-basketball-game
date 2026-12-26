@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { config } from '../src/game/data/gameConfig';
+import { duel } from '../src/game/entities/Duel';
+import type { Fighter } from '../src/game/simulation/types';
+import { court, input } from './helpers/court';
+
+const PREPARATION = Math.ceil(config.smallJump.preparation * config.physics.timestep);
+
+async function onCourt(t: TestContext) {
+  const harness = await court(t, true);
+  const p = harness.setup('shaq', 'live');
+  /** One press of the jump button: whether he goes for it. */
+  const jump = () => {
+    input().setAction('jump', true);
+    harness.step(1);
+    input().setAction('jump', false);
+    return p.jump.decision;
+  };
+  /** The ball loose at `y`, away from both of them. */
+  const loose = (y: number) => {
+    duel.owner = -1;
+    duel.ballState = 'loose';
+    const at = { x: p.x + 3, y, z: p.z + 3 };
+    harness.ball.setTranslation(at, true);
+    harness.ball.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    Object.assign(duel.ball, at);
+  };
+  /** Back on the floor, ready for the next press. */
+  const settle = (fighter: Fighter = p) => {
+    for (let tick = 0; tick < 90 && fighter.jump.phase !== 'grounded'; tick++) harness.step(1);
+    harness.step(5);
+    assert.equal(fighter.jump.phase, 'grounded');
+  };
+  return { ...harness, p, jump, loose, settle };
+}
+
+test('with the ball in his hands the jump button does nothing, held or dribbled', async (t) => {
+  const { p, step, jump } = await onCourt(t);
+  assert.equal(duel.owner, 0);
+  assert.equal(p.handling, 'hold');
+  assert.equal(jump(), 'rejected');
+  step(40);
+  assert.equal(p.jump.phase, 'grounded');
+  input().setAction('handRight', true);
+  step(1);
+  input().setAction('handRight', false);
+  step(20);
+  assert.equal(p.handling, 'dribble');
+  assert.equal(jump(), 'rejected');
+  step(40);
+  assert.equal(p.jump.takeoffs, 0);
+});
+
+test('without it he goes up to block its holder, at a shot or a pass in the air', async (t) => {
+  const { p, step, jump, settle } = await onCourt(t);
+  // Chuck has the ball: a block.
+  duel.owner = 1;
+  assert.equal(jump(), 'accepted');
+  step(PREPARATION + 2);
+  assert.equal(p.jump.takeoffs, 1);
+  settle();
+  for (const state of ['shot', 'pass'] as const) {
+    duel.owner = -1;
+    duel.ballState = state;
+    assert.equal(jump(), 'accepted', state);
+    settle();
+  }
+});
+
+test('a loose ball he jumps for only in the air, out of a standing reach', async (t) => {
+  const { p, step, jump, loose, settle } = await onCourt(t);
+  // Off the rim, coming down.
+  loose(config.ball.pickupHeight + 1);
+  assert.equal(jump(), 'accepted');
+  settle();
+  // Rolling on the floor it is a pickup, not a jump.
+  loose(config.ball.radius);
+  assert.equal(jump(), 'rejected');
+  step(20);
+  assert.equal(p.jump.phase, 'grounded');
+});
+
+test('given the ball while he crouches for the takeoff, he stays down with it', async (t) => {
+  const { p, step, jump, loose } = await onCourt(t);
+  loose(config.ball.pickupHeight + 1);
+  assert.equal(jump(), 'accepted');
+  assert.equal(p.jump.phase, 'preparation');
+  duel.owner = 0;
+  duel.ballState = 'held';
+  step(PREPARATION + 10);
+  assert.equal(p.jump.takeoffs, 0);
+  assert.equal(p.jump.phase, 'grounded');
+});
