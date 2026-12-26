@@ -118,22 +118,41 @@ export interface Fighter {
   move: ShotMove | null;
 }
 
-/** The classic shot, the hooks and the floater; the step-back ends in the classic shot. */
-export type ShotKind = 'jumper' | 'hookLeft' | 'hookRight' | 'floater' | 'stepBack';
+/**
+ * The classic shot, the hooks and the floater; the step-back ends in the classic shot. Off a
+ * sprint: the layup's two steps, the two steps into the classic shot outside the paint, and the
+ * running floater, one hand up as on a hook.
+ */
+export type ShotKind =
+  | 'jumper'
+  | 'hookLeft'
+  | 'hookRight'
+  | 'floater'
+  | 'stepBack'
+  | 'layup'
+  | 'layupJumper'
+  | 'layupFloater';
+/** The two steps of a layup, with the hand that holds the ball: the left one is the mirror image. */
+export type LayupClip = `${'layup' | 'layupJumper' | 'layupFloater'}${'Left' | 'Right'}`;
 /** Filmed moves: the step-back is the right hook recording's two steps back, right foot first. */
-export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack';
+export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack' | LayupClip;
 
 /** A filmed move playing on a player: his body follows the recording's hips. */
 export interface ShotMove {
   clip: MoveClip;
   /** Seconds of the recording on show. */
   time: number;
-  /** The steps of the step-back, the ball rising with the meter, or the release played out. */
+  /**
+   * The steps before the shot (the step-back's, a layup's two), the ball rising with the meter,
+   * or the release played out.
+   */
   phase: 'steps' | 'raise' | 'release';
   /** Recording second the move began at, and his body there on the court. */
-  start: number;
+  origin: number;
   x: number;
   z: number;
+  /** Recording second the meter takes over from. */
+  start: number;
   /** Court heading of the recording's first frame: the recording turns him from it. */
   frame: number;
   /** Facing still to be turned away at the start, fading out over `turnTime`. */

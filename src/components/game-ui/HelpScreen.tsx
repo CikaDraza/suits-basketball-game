@@ -9,7 +9,7 @@ const helpSections = [
   {
     title: '02 / CASH THE SHOT',
     description:
-      'Hold □ / R / Space to raise the ball. Release when the marker is GREEN at forehead level; let go before the green and it is only a shot fake. Close to the rim? It becomes a heavy dunk. Shaq also shoots on a held right stick: toward the rim the jump shot, left or right a hook with that hand, away from the rim a floater in the paint or a dribble and two steps back from outside it. Triple quick taps smash the ball into your rival.',
+      'Hold □ / R / Space to raise the ball. Release when the marker is GREEN at forehead level; let go before the green and it is only a shot fake. Close to the rim? It becomes a heavy dunk. Shaq also shoots on a held right stick: toward the rim the jump shot, left or right a hook with that hand, away from the rim a floater in the paint or a dribble and two steps back from outside it. Dribbling on a held sprint (R1 / RB), □ or a held right stick takes two steps: a layup in the paint, the jump shot from outside it, and with the stick away from the rim a one-hand running floater. Triple quick taps smash the ball into your rival.',
   },
   {
     title: '03 / DIRTY DEFENSE',

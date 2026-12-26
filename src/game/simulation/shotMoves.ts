@@ -1,8 +1,8 @@
 import moveData from '../data/shaq-moves.json' with { type: 'json' };
 import { config, type Legend } from '../data/gameConfig';
-import { GREEN_START } from './shotMotion';
+import { GREEN_END, GREEN_START } from './shotMotion';
 import type { PassPoint } from './tacticalPass';
-import type { Fighter, MoveClip, ShotMove } from './types';
+import type { Fighter, LayupClip, MoveClip, ShotKind, ShotMove } from './types';
 
 /** A filmed move measured on the game's Shaq (scripts/prepare-shaq-moves.mjs). */
 interface MoveRecording {
@@ -19,6 +19,8 @@ interface MoveRecording {
   readonly aim: number;
   /** Lift that keeps his shoes on the court where the recording dips below it. */
   readonly floor: number;
+  /** The running floater: its arms are this clip's, a hook's, at the same second. */
+  readonly arms?: string;
   /**
    * Per frame: hips facing (rad from the first frame, left +), hips to his left and ahead (m, in
    * the first frame's facing), hips height, then the ball: to his left, height, ahead, from his
@@ -26,11 +28,28 @@ interface MoveRecording {
    */
   readonly frames: readonly number[];
 }
-type Recording = 'hookLeft' | 'hookRight' | 'floater';
+type Recording = Exclude<MoveClip, 'stepBack'>;
 const RECORDINGS: Record<Recording, MoveRecording> = moveData.moves;
 const STRIDE = moveData.stride;
 const tuning = config.animation.moves;
 
+/** Which tuning of config.animation.moves a move takes. */
+export type MoveFamily = 'hook' | 'floater' | 'stepBack' | LayupKind;
+export type LayupKind = 'layup' | 'layupJumper' | 'layupFloater';
+export function moveFamily(clip: MoveClip): MoveFamily {
+  if (clip === 'stepBack' || clip === 'floater') return clip;
+  if (clip === 'hookLeft' || clip === 'hookRight') return 'hook';
+  return clip.startsWith('layupJumper')
+    ? 'layupJumper'
+    : clip.startsWith('layupFloater')
+      ? 'layupFloater'
+      : 'layup';
+}
+export const isLayup = (kind: ShotKind | MoveFamily): kind is LayupKind =>
+  kind === 'layup' || kind === 'layupJumper' || kind === 'layupFloater';
+/** A layup's recording for the hand that holds the ball: the left hand plays the mirror image. */
+export const layupClip = (kind: LayupKind, hand: number): LayupClip =>
+  `${kind}${hand > 0 ? 'Left' : 'Right'}`;
 export const isStepBack = (clip: MoveClip) => clip === 'stepBack';
 /** The step-back plays the right hook recording's two steps back: right foot, then left. */
 export const recordingOf = (clip: MoveClip): Recording =>
@@ -38,28 +57,58 @@ export const recordingOf = (clip: MoveClip): Recording =>
 export const recordedClipName = (clip: MoveClip) => RECORDINGS[recordingOf(clip)].clip;
 /** The lift that keeps his shoes on the court where this move's recording dips below it. */
 export const moveFloor = (clip: MoveClip) => RECORDINGS[recordingOf(clip)].floor;
+/**
+ * The running floater's arms: from `from` they turn into the hook's over `blend` seconds,
+ * playing the same second as the two steps under them. Null for every other move.
+ */
+export function moveArms(clip: MoveClip) {
+  const arms = RECORDINGS[recordingOf(clip)].arms;
+  return arms
+    ? { clip: arms, from: tuning.layupFloater.armsFrom, blend: tuning.layupFloater.armsBlend }
+    : null;
+}
 /** Only Shaq's moves are filmed; anyone else takes the classic shot. */
 export const hasFilmedMoves = (legend: Legend) => legend === 'shaq';
+/** The two steps into the classic shot: the shot's own arms rise with the meter over them. */
+export const classicArms = (kind: ShotKind) => kind === 'jumper' || kind === 'layupJumper';
 
 /**
- * Recording seconds of a move. A shot starts where the meter's green meets the ball at his
- * forehead (as the classic shot), rises to `set` and lets go from there to `end`. The step-back
- * only has its steps.
+ * Recording seconds of a move: it plays from `from`, the meter takes over at `start`, where the
+ * green meets the ball at his forehead (as the classic shot), rises to `set` and lets go from
+ * there to `end`. A hook or the floater starts on the meter; the step-back only has its steps;
+ * a layup takes two steps first. The two steps into the classic shot hold where its arms do.
  */
 export function moveTiming(clip: MoveClip) {
-  if (isStepBack(clip)) {
+  const family = moveFamily(clip);
+  if (family === 'stepBack') {
     const steps = tuning.stepBack;
-    return { start: steps.from, set: steps.to, release: steps.to, end: steps.to };
+    return { from: steps.from, start: steps.to, set: steps.to, release: steps.to, end: steps.to };
   }
   const recording = RECORDINGS[recordingOf(clip)];
-  const shot = clip === 'floater' ? tuning.floater : tuning.hook;
+  const start = recording.foreheadTime - GREEN_START;
+  if (family === 'layupJumper') {
+    const set = start + GREEN_END;
+    return { from: tuning.layupJumper.from, start, set, release: set, end: tuning.layupJumper.end };
+  }
+  const shot = tuning[family];
   return {
-    start: recording.foreheadTime - GREEN_START,
+    from: 'from' in shot ? shot.from : start,
+    start,
     set: shot.set,
     release: recording.release,
     end: shot.end,
   };
 }
+/** How fast the steps before a shot play, recording seconds per second. */
+export const stepsRate = (clip: MoveClip) => {
+  const family = moveFamily(clip);
+  return family === 'stepBack' || isLayup(family) ? tuning[family].rate : 1;
+};
+/** How fast the follow-through plays once the ball is away. */
+export const releaseRate = (clip: MoveClip) => {
+  const family = moveFamily(clip);
+  return family === 'stepBack' ? 1 : tuning[family].releaseRate;
+};
 
 export interface MoveSample {
   yaw: number;
@@ -114,19 +163,21 @@ const first = createMoveSample(),
 /**
  * Start `clip` on `p`. The recording plays as filmed from the way he faces. A shot that would
  * then leave his hand more than the move's `offAim` from the rim turns him by the rest as he
- * goes, so a hook goes up side-on to the rim and a floater faces it. The step-back starts
- * square to the rim, so its two steps take him away from it.
+ * goes, so a hook goes up side-on to the rim and a floater faces it; a layup's two steps bend
+ * toward the rim the same way. The step-back starts square to the rim, so its two steps take
+ * him away from it.
  */
 export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: number }): ShotMove {
   const timing = moveTiming(clip);
-  sampleMove(clip, timing.start, first);
+  const family = moveFamily(clip);
+  sampleMove(clip, timing.from, first);
   const filmed = p.angle - first.yaw;
   let frame = filmed;
   let turnTime: number = tuning.stepBack.turnTime;
-  if (isStepBack(clip)) frame = Math.atan2(rim.x - p.x, rim.z - p.z) - first.yaw;
+  if (family === 'stepBack') frame = Math.atan2(rim.x - p.x, rim.z - p.z) - first.yaw;
   else {
     const recording = RECORDINGS[recordingOf(clip)];
-    const shot = clip === 'floater' ? tuning.floater : tuning.hook;
+    const shot = tuning[family];
     turnTime = shot.turnTime;
     sampleMove(clip, recording.release, release);
     const tolerance = (shot.offAim * Math.PI) / 180;
@@ -140,11 +191,12 @@ export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: numbe
   }
   return {
     clip,
-    time: timing.start,
-    phase: isStepBack(clip) ? 'steps' : 'raise',
-    start: timing.start,
+    time: timing.from,
+    phase: timing.from < timing.start ? 'steps' : 'raise',
+    origin: timing.from,
     x: p.x,
     z: p.z,
+    start: timing.start,
     frame,
     turn: wrap(p.angle - frame - first.yaw),
     turnTime,
@@ -158,7 +210,7 @@ export function startMove(p: Fighter, clip: MoveClip, rim: { x: number; z: numbe
  */
 export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: number; z: number }) {
   move.elapsed += dt;
-  sampleMove(move.clip, move.start, first);
+  sampleMove(move.clip, move.origin, first);
   sampleMove(move.clip, move.time, now);
   const settle = smooth(Math.min(1, move.elapsed / Math.max(move.turnTime, 1e-6)));
   p.angle = move.frame + now.yaw + move.turn * (1 - settle);

@@ -269,6 +269,8 @@ export function stepBallHandling(
   defender?: Pick<PassPoint, 'x' | 'z'>,
   /** The ball of a filmed move in his hands, in the frame of his body, while it rises. */
   filmed?: PassPoint | null,
+  /** The move has the ball in its hands from its first step (a layup): no meter to wait for. */
+  gathered = false,
 ): PassPoint {
   const cfg = config.ballControl,
     shape = cfg[legend];
@@ -388,7 +390,7 @@ export function stepBallHandling(
       filmedBall.y = path.y;
       filmedBall.z = path.z;
       // A filmed shot has the ball between its hands: out of the hold as fast as the arms blend.
-      const into = smoothUnit(charge / config.animation.importedShot.blendIn);
+      const into = gathered ? 1 : smoothUnit(charge / config.animation.importedShot.blendIn);
       x += (filmedBall.x - x) * into;
       y += (filmedBall.y - y) * into;
       z += (filmedBall.z - z) * into;

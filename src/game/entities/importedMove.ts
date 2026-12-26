@@ -11,12 +11,22 @@ import {
 } from 'three';
 import { bindAnimationClip } from '../assets/animationClip';
 import { config } from '../data/gameConfig';
-import { isStepBack, moveFloor, recordedClipName } from '../simulation/shotMoves';
+import { isStepBack, moveArms, moveFloor, recordedClipName } from '../simulation/shotMoves';
 import type { MoveClip, ShotMove } from '../simulation/types';
 
-/** The filmed moves' clips: the right hook, its mirror image for the left hand, the floater. */
-export const SHAQ_MOVE_CLIPS = ['shaq_hook', 'shaq_hook_left', 'shaq_layout'] as const;
+/**
+ * The filmed moves' clips: the right hook and its mirror image for the left hand, the floater
+ * (the layup's two steps) and its mirror image.
+ */
+export const SHAQ_MOVE_CLIPS = [
+  'shaq_hook',
+  'shaq_hook_left',
+  'shaq_layout',
+  'shaq_layout_left',
+] as const;
 const LEGS = /(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase|Toe_End)$/;
+/** Shoulders to fingertips: the running floater takes them from a hook. */
+export const MOVE_ARMS = /(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand\w*)$/;
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 export type MovePhase = 'inactive' | 'move' | 'exit';
@@ -27,11 +37,13 @@ interface MoveTrack {
 }
 
 /**
- * Shaq's filmed moves on his whole body: the hooks, the floater and the step-back's two steps.
- * The capsule already travels the recording's hips path and turns with them
+ * Shaq's filmed moves on his whole body: the hooks, the floater, the step-back's two steps and
+ * the layup's. The capsule already travels the recording's hips path and turns with them
  * (simulation/shotMoves.ts), so here the hips keep their height, lean and twist but not their
- * turn or their travel; every other bone plays as recorded. The hooks and the floater keep the
- * recording's arms (the ball goes with their hands); in the step-back the hand IK keeps the ball.
+ * turn or their travel; every other bone plays as recorded. The hooks, the floater and the
+ * layups keep the recording's arms (the ball goes with their hands); the running floater turns
+ * them into a hook's, and the classic shot's layer lays its own over the two steps into it. In
+ * the step-back the hand IK keeps the ball.
  */
 export function createImportedMove(
   model: Object3D,
@@ -48,7 +60,10 @@ export function createImportedMove(
   const restInverse = pelvis.quaternion.clone().invert();
   const restPosition = pelvis.position.clone();
 
-  const clips = new Map<string, { tracks: MoveTrack[]; height: Interpolant }>();
+  const clips = new Map<
+    string,
+    { tracks: MoveTrack[]; height: Interpolant; arms: Map<Bone, QuaternionLinearInterpolant> }
+  >();
   const posed = new Map<Bone, Quaternion>();
   for (const name of SHAQ_MOVE_CLIPS) {
     const asset = assets.find(({ animations }) => animations.some((clip) => clip.name === name));
@@ -56,30 +71,31 @@ export function createImportedMove(
     const original = asset.animations.find((clip) => clip.name === name)!;
     const { clip } = bindAnimationClip(asset.scene, model, original);
     const tracks: MoveTrack[] = [];
+    const arms = new Map<Bone, QuaternionLinearInterpolant>();
     let height: Interpolant | null = null;
     for (const track of clip.tracks) {
       const parsed = PropertyBinding.parseTrackName(track.name);
       const bone = PropertyBinding.findNode(model, parsed.nodeName);
       if (!(bone instanceof Bone)) throw new Error(`Missing move bone: ${track.name}`);
       if (parsed.propertyName === 'quaternion') {
-        tracks.push({
-          bone,
-          sample: new QuaternionLinearInterpolant(
-            track.times,
-            track.values,
-            4,
-            new Float32Array(4),
-          ),
-        });
+        const sample = new QuaternionLinearInterpolant(
+          track.times,
+          track.values,
+          4,
+          new Float32Array(4),
+        );
+        tracks.push({ bone, sample });
+        if (MOVE_ARMS.test(bone.name)) arms.set(bone, sample);
         if (!posed.has(bone)) posed.set(bone, bone.quaternion.clone());
       } else if (parsed.propertyName === 'position' && bone === pelvis)
         height = new LinearInterpolant(track.times, track.values, 3, new Float32Array(3));
     }
     if (!height) throw new Error(`Missing hips position in ${name}`);
-    clips.set(name, { tracks, height });
+    clips.set(name, { tracks, height, arms });
   }
 
   const sampled = new Quaternion(),
+    over = new Quaternion(),
     turn = new Quaternion(),
     facing = new Vector3(),
     target = new Vector3(),
@@ -152,8 +168,16 @@ export function createImportedMove(
         return;
       }
       const recording = clips.get(recordedClipName(current))!;
+      // The running floater's arms turn into the hook's, the same second of it.
+      const overlay = moveArms(current);
+      const arms = overlay ? clips.get(overlay.clip)!.arms : null;
+      const into = overlay
+        ? smooth(Math.min(1, Math.max(0, (debug.time - overlay.from) / overlay.blend)))
+        : 0;
       for (const track of recording.tracks) {
         sampled.fromArray(track.sample.evaluate(debug.time)).normalize();
+        const arm = into > 0 ? arms!.get(track.bone) : undefined;
+        if (arm) sampled.slerp(over.fromArray(arm.evaluate(debug.time)).normalize(), into);
         if (track.bone === pelvis) {
           // The capsule carries the turn: keep the lean and twist, face where it faces.
           facing.set(0, 0, 1).applyQuaternion(turn.copy(sampled).multiply(restInverse));
@@ -168,7 +192,7 @@ export function createImportedMove(
       target.set(restPosition.x, height, restPosition.z);
       pelvis.position.lerpVectors(fromPosition, target, debug.weight);
     },
-    /** The hooks and the floater raise the ball in the recording's hands. */
+    /** The hooks, the floater and the layups raise the ball in the recording's hands. */
     ownsArms() {
       return debug.phase === 'move' && current !== null && !isStepBack(current);
     },

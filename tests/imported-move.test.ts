@@ -8,6 +8,7 @@ import { ANIMATION_PATHS } from '../src/game/assets/manifest';
 import { config } from '../src/game/data/gameConfig';
 import moveData from '../src/game/data/shaq-moves.json' with { type: 'json' };
 import { createImportedMove, SHAQ_MOVE_CLIPS } from '../src/game/entities/importedMove';
+import { createImportedShot } from '../src/game/entities/importedShot';
 import { createPalmSocket } from '../src/game/entities/palmSockets';
 import {
   createMoveSample,
@@ -35,6 +36,7 @@ const playing = (clip: MoveClip, time: number): ShotMove => ({
   clip,
   time,
   phase: 'raise',
+  origin: time,
   start: time,
   x: 0,
   z: 0,
@@ -44,39 +46,76 @@ const playing = (clip: MoveClip, time: number): ShotMove => ({
   elapsed: 0,
 });
 
-test('the left hook is the right hook in a mirror, and every shot meets the green at the forehead', () => {
-  const right = moveData.moves.hookRight.frames,
-    left = moveData.moves.hookLeft.frames;
-  assert.equal(right.length, left.length);
-  for (let i = 0; i < right.length; i += moveData.stride) {
-    // Turn, sideways travel and the ball's side are mirrored; the rest is the same.
-    assert.ok(Math.abs(left[i] + right[i]) < 1e-3, `yaw at frame ${i / moveData.stride}`);
-    assert.ok(Math.abs(left[i + 1] + right[i + 1]) < 1e-3, 'travel to his left');
-    assert.ok(Math.abs(left[i + 2] - right[i + 2]) < 1e-3, 'travel ahead');
-    assert.ok(Math.abs(left[i + 3] - right[i + 3]) < 1e-3, 'hips height');
-    assert.ok(Math.abs(left[i + 4] + right[i + 4]) < 0.02, 'ball to his left');
-    assert.ok(Math.abs(left[i + 5] - right[i + 5]) < 0.02, 'ball height');
-    assert.ok(Math.abs(left[i + 6] - right[i + 6]) < 0.02, 'ball ahead');
+test('the left hand’s moves are the right hand’s in a mirror, and every shot meets the green at the forehead', () => {
+  const pairs = [
+    ['hookRight', 'hookLeft', true],
+    ['layupRight', 'layupLeft', true],
+    ['layupFloaterRight', 'layupFloaterLeft', true],
+    // The classic shot's arms are the same for either hand: only the two steps are mirrored.
+    ['layupJumperRight', 'layupJumperLeft', false],
+  ] as const;
+  for (const [rightClip, leftClip, ball] of pairs) {
+    const right = moveData.moves[rightClip].frames,
+      left = moveData.moves[leftClip].frames;
+    assert.equal(right.length, left.length);
+    // The mirror stands where the recording does within 2 cm (Shaq's rig is that symmetric).
+    const lift = Math.abs(moveData.moves[rightClip].floor - moveData.moves[leftClip].floor);
+    for (let i = 0; i < right.length; i += moveData.stride) {
+      const at = `${leftClip} frame ${i / moveData.stride}`;
+      // Turn, sideways travel and the ball's side are mirrored; the rest is the same.
+      assert.ok(Math.abs(left[i] + right[i]) < 1e-3, `yaw, ${at}`);
+      assert.ok(Math.abs(left[i + 1] + right[i + 1]) < 1e-3, `travel to his left, ${at}`);
+      assert.ok(Math.abs(left[i + 2] - right[i + 2]) < 1e-3, `travel ahead, ${at}`);
+      assert.ok(Math.abs(left[i + 3] - right[i + 3]) < 1e-3 + lift, `hips height, ${at}`);
+      if (!ball) continue;
+      assert.ok(Math.abs(left[i + 4] + right[i + 4]) < 0.02, `ball to his left, ${at}`);
+      assert.ok(Math.abs(left[i + 5] - right[i + 5]) < 0.02, `ball height, ${at}`);
+      assert.ok(Math.abs(left[i + 6] - right[i + 6]) < 0.02, `ball ahead, ${at}`);
+    }
   }
   const forehead = config.player.shaq.height - config.ball.foreheadOffset;
   const sample = createMoveSample();
-  for (const clip of ['hookRight', 'hookLeft', 'floater'] as const) {
+  for (const clip of [
+    'hookRight',
+    'hookLeft',
+    'floater',
+    'layupRight',
+    'layupLeft',
+    'layupJumperRight',
+    'layupJumperLeft',
+    'layupFloaterRight',
+    'layupFloaterLeft',
+  ] as const) {
     const timing = moveTiming(clip);
     sampleMove(clip, timing.start + GREEN_START, sample);
     const height = sample.ball.y - moveFloor(clip);
-    assert.ok(Math.abs(height - forehead) < 0.005, `${clip}: ${height} m at the green`);
+    // The classic shot's arms meet the forehead on their own meter, here within 2 cm.
+    const tolerance = clip.startsWith('layupJumper') ? 0.02 : 0.005;
+    assert.ok(Math.abs(height - forehead) < tolerance, `${clip}: ${height} m at the green`);
     sampleMove(clip, timing.start, sample);
     assert.ok(sample.ball.y < forehead - 0.3, `${clip} starts with the ball low`);
-    // Higher at the set point than at the green: the meter keeps lifting it.
+    // Higher at the set point than at the green: the meter keeps lifting it (the classic shot's
+    // arms less high than a hook's or a layup's one hand).
     sampleMove(clip, timing.set, sample);
-    assert.ok(sample.ball.y > forehead + 0.3, `${clip} at the set point`);
+    const above = clip.startsWith('layupJumper') ? 0.15 : 0.3;
+    assert.ok(sample.ball.y > forehead + above, `${clip} at the set point`);
   }
   // The step-back's two steps take him back, away from where he faced.
   const steps = moveTiming('stepBack');
-  sampleMove('stepBack', steps.start, sample);
+  sampleMove('stepBack', steps.from, sample);
   const from = { left: sample.left, ahead: sample.ahead };
   sampleMove('stepBack', steps.end, sample);
   assert.ok(sample.ahead - from.ahead < -0.2, `${sample.ahead - from.ahead} m ahead`);
+  // A layup's two steps take him in, ahead of where he faced, before the meter starts.
+  for (const clip of ['layupRight', 'layupJumperLeft', 'layupFloaterRight'] as const) {
+    const timing = moveTiming(clip);
+    assert.equal(timing.from, tuning.layup.from);
+    assert.ok(timing.start > timing.from + 0.2, `${clip} steps before the meter`);
+    sampleMove(clip, timing.from, sample);
+    const first = sample.ahead;
+    sampleMove(clip, timing.start + GREEN_START, sample);
+    assert.ok(sample.ahead - first > 0.8, `${clip}: ${sample.ahead - first} m in by the green`);
+  }
 });
 
 test('a filmed move plays on Shaq’s whole body: hips turned and kept by the capsule, the ball in his hands', async (t) => {
@@ -119,6 +158,13 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
     { clip: 'hookLeft', time: 3.3, hand: 'Left' },
     { clip: 'floater', time: 2.7, hand: null },
     { clip: 'floater', time: 3.5, hand: 'Right' },
+    { clip: 'layupRight', time: 2.3, hand: null },
+    { clip: 'layupLeft', time: 2.3, hand: null },
+    { clip: 'layupLeft', time: 3.5, hand: 'Left' },
+    // The running floater: its two steps' arms, then the hook's in the ball's hand.
+    { clip: 'layupFloaterRight', time: 2.3, hand: null },
+    { clip: 'layupFloaterRight', time: 3.3, hand: 'Right' },
+    { clip: 'layupFloaterLeft', time: 3.3, hand: 'Left' },
   ] as const;
   for (const { clip, time, hand } of cases) {
     frame(null, true);
@@ -141,6 +187,33 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
     const gap = held.distanceTo(point.set(sample.ball.x, sample.ball.y, sample.ball.z));
     assert.ok(gap < 0.01, `${clip} at ${time} s: hands and ball ${gap.toFixed(4)} m apart`);
   }
+
+  // The two steps into the classic shot: its arms, laid over them by the classic shot's layer,
+  // hold the ball where the simulation has it once the meter is at the green.
+  const shot = await recording(ANIMATION_PATHS.shaq.shot);
+  active.reset();
+  const arms = createImportedShot(active.model, shot.scene, shot.animations);
+  for (const clip of ['layupJumperRight', 'layupJumperLeft'] as const) {
+    const timing = moveTiming(clip);
+    frame(null, true);
+    arms.step(DT, 0, false, true);
+    let charge = 0;
+    for (let f = 0; f <= Math.round(GREEN_START / DT); f++) {
+      charge = f * DT;
+      active.reset();
+      layer.step(DT, playing(clip, timing.start + charge), false);
+      arms.step(DT, charge, false, false);
+      layer.apply();
+      arms.apply();
+      active.model.updateWorldMatrix(true, true);
+    }
+    assert.equal(arms.debug.weight, 1);
+    sampleMove(clip, timing.start + charge, sample);
+    const held = palmBall('Left').add(palmBall('Right')).multiplyScalar(0.5);
+    const gap = held.distanceTo(point.set(sample.ball.x, sample.ball.y, sample.ball.z));
+    assert.ok(gap < 0.01, `${clip} at the green: hands and ball ${gap.toFixed(4)} m apart`);
+  }
+  arms.step(DT, 0, false, true);
 
   // The step-back's steps leave the ball to the hand IK and stand on the recording's legs.
   frame(null, true);

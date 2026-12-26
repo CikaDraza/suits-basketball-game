@@ -44,8 +44,10 @@ ispred tela, nazad jedno iza leđa. Dva brza poteza nazad daju tri prebacivanja
 iza leđa i završavaju na suprotnoj ruci od početne. Vrati palicu u sredinu između
 poteza. Palica zadržana 0,35 s u jednom smeru je šut, a smer se čita u odnosu na koš:
 ka košu klasičan šut, levo ili desno hook tom rukom, od koša floater u reketu ili
-dribling i dva koraka unazad van njega (Shaq; Chuck uvek klasičan šut). Ako □/X ili RS
-pustiš pre zelenog polja, to je finta šuta. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
+dribling i dva koraka unazad van njega (Shaq; Chuck uvek klasičan šut). Uz dribling i
+držan sprint (R1), □/X ili zadržana palica je dvokorak: u reketu polaganje, van njega dva
+koraka pa klasičan šut sa obe ruke, a palica od koša floater jednom rukom u kojoj je lopta.
+Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
@@ -107,7 +109,7 @@ penje.
 
 [Shaq: snimljeni šut, okret na pivot nozi i šut metar](docs/shaq-shot.md).
 
-[Shaq: hook, floater, step-back na RS i finta šuta](docs/shaq-moves.md).
+[Shaq: hook, floater, step-back na RS, dvokorak iz sprinta i finta šuta](docs/shaq-moves.md).
 
 [Gameplay Foundation v2: plan, status S00–S16 i regresioni baseline](plan.md).
 

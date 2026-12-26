@@ -50,6 +50,7 @@ import { createImportedPush, type PushMove } from './importedPush';
 import { createImportedShot } from './importedShot';
 import { createImportedMove } from './importedMove';
 import { GREEN_START } from '../simulation/shotMotion';
+import { classicArms } from '../simulation/shotMoves';
 
 const SHAQ_ASSETS = [
   MODEL_PATHS.shaq,
@@ -681,8 +682,9 @@ export function Character({ index, legend }: CharacterProps) {
       reset && !jumpActive,
     );
     // The meter of the ball he raises picks the filmed frame; the release plays out from there.
-    // Only the classic shot: a hook or the floater is a whole filmed move of its own.
-    const classicShot = p.shotKind === 'jumper';
+    // Only the classic shot, alone or over a layup's two steps: a hook, the floater or a layup
+    // is a whole filmed move of its own.
+    const classicShot = classicArms(p.shotKind);
     shotLayer?.step(
       frameDt,
       controlled && classicShot ? p.charge : 0,

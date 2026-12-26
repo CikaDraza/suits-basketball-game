@@ -85,6 +85,35 @@
       "hook": { "set": 3.4, "end": 3.767, "releaseRate": 1.5, "offAim": 60, "turnTime": 0.5 },
       "floater": { "set": 3.5, "end": 3.6, "releaseRate": 1, "offAim": 12, "turnTime": 0.25 },
       "stepBack": { "from": 1.6, "to": 2.4, "rate": 1, "turnTime": 0.2 },
+      "layup": {
+        "from": 2.2,
+        "rate": 1,
+        "set": 3.5,
+        "end": 3.6,
+        "releaseRate": 1,
+        "offAim": 12,
+        "turnTime": 0.25
+      },
+      "layupJumper": {
+        "from": 2.2,
+        "rate": 1,
+        "start": 2.54,
+        "end": 3.6,
+        "releaseRate": 1,
+        "offAim": 8,
+        "turnTime": 0.25
+      },
+      "layupFloater": {
+        "from": 2.2,
+        "rate": 1,
+        "set": 3.4,
+        "end": 3.6,
+        "releaseRate": 1,
+        "offAim": 30,
+        "turnTime": 0.25,
+        "armsFrom": 2.45,
+        "armsBlend": 0.25
+      },
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3
