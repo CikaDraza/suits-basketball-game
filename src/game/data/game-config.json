@@ -81,6 +81,7 @@
       "releaseBlend": 0.08,
       "blendOut": 0.3
     },
+    "dunkGrip": { "armsBlend": 0.12, "gripBlend": 0.1 },
     "moves": {
       "hook": { "set": 3.4, "end": 3.767, "releaseRate": 1.5, "offAim": 60, "turnTime": 0.5 },
       "floater": { "set": 3.5, "end": 3.6, "releaseRate": 1, "offAim": 12, "turnTime": 0.25 },

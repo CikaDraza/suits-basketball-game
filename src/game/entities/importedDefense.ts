@@ -201,6 +201,20 @@ export function createImportedDefense(
         arm.time += Math.max(-travel, Math.min(travel, goal - arm.time));
       }
     },
+    /**
+     * Both arms, hands and fingers on the stance's filmed frame with both hands up overhead
+     * (`arms.overheadTime`), by `weight`: a dunk's arms, before its solver puts the palms on the
+     * ball and the rim.
+     */
+    poseOverhead(weight: number) {
+      if (weight <= 0) return;
+      const time = frameTime('overhead');
+      for (const track of tracks) {
+        if (!track.arm) continue;
+        sampled.fromArray(track.sample.evaluate(time)).normalize();
+        track.bone.quaternion.slerp(sampled, weight);
+      }
+    },
     /** After the clip and the procedural arm base, before the arm solvers. */
     applyArms() {
       if (arms[0].weight === 0 && arms[1].weight === 0) return;

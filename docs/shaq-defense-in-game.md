@@ -30,6 +30,17 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
 - **Hvatanje, posed i posebni potezi:** odmah isključuju novi sloj. Čekanje
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
+- **Zakucavanje** uzima ruke iz istog klipa: kadar `overheadTime` sa obe ruke
+  gore, zajedno sa ključnim kostima i prstima (`poseOverhead`, uvlači se za
+  `animation.dunkGrip.armsBlend`, 0,12 s). Arm IK (`src/game/entities/dunkGrip.ts`)
+  zatim samo spaja ruke na širinu lopte: u skoku je po jedan dlan sa svake
+  strane lopte. Kad lopta prođe kroz obruč, šake je prate do obruča i za
+  `gripBlend` (0,1 s) legnu na vrh prednje ivice, na širini lopte. Dlan je
+  okrenut nadole, a prsti preko obruča, ka sredini. Lakat se savija kako ga
+  drži snimljeni kadar. Telo visi onoliko visoko koliko je rukama potrebno da
+  dohvate obruč skoro opruženim laktovima, 0,3 m ispred tačke hvata. Ljuljanje
+  nogu i povlačenje obruča nadole su ostali isti. Chuck nema ovaj klip, pa
+  njegove ruke polaze od postojeće poze i isti IK ih stavlja na loptu i obruč.
 - **Pause** zamrzava sekvencu; Resume nastavlja. Reset/restart/teleport ne
   nastavlja staro vreme sekvence. Dug frame pri brzom klizanju je ne restartuje:
   tada se samo stopala ponovo postavljaju ispod tela. Chuck koristi proceduralni stav sa istim

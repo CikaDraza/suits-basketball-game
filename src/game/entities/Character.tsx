@@ -50,6 +50,7 @@ import { createImportedPush, type PushMove } from './importedPush';
 import { createImportedShot } from './importedShot';
 import { createImportedMove } from './importedMove';
 import { createImportedJab } from './importedJab';
+import { createDunkGrip } from './dunkGrip';
 import { GREEN_START } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
 import { jabReach } from '../simulation/jabStep';
@@ -83,6 +84,21 @@ const STANCE_ARMS: Partial<Record<DefensiveArmMode, StanceArms>> = {
 };
 const SOLVER_ARMS: StanceArms = [null, null];
 const NO_YIELD = [false, false] as const;
+/** How far in front of the rim's grip point, toward the court, a dunker's body hangs. */
+const DUNK_HANG_OUT = 0.3;
+/**
+ * A dunker's lift `e` seconds into the dunk, his body hanging from the rim at `hang`: over the
+ * jump up past it with the ball, then on the rim, bobbing as it gives.
+ */
+function dunkLift(e: number, hang: number) {
+  const shots = config.shots;
+  if (e < shots.dunkJump) {
+    const u = e / shots.dunkJump;
+    return (hang + 0.3) * (1 - (1 - u) * (1 - u));
+  }
+  const h = e - shots.dunkJump;
+  return hang + Math.sin(h * 7) * 0.05 * Math.exp(-h * 2);
+}
 
 const BONES = [
   'Hips',
@@ -284,6 +300,7 @@ export function Character({ index, legend }: CharacterProps) {
     groundFeet,
     legRig,
     hands,
+    dunkGrip,
     defenseArms,
     walk,
     defense,
@@ -325,6 +342,7 @@ export function Character({ index, legend }: CharacterProps) {
       // measured in the detached bind pose, before any posing
       legRig: createLegRig(model, rig.bones),
       hands,
+      dunkGrip: createDunkGrip(hands.arms),
       defenseArms: createDefensiveArmContact(hands.arms, legend, [
         rig.bones.LeftUpLeg,
         rig.bones.RightUpLeg,
@@ -392,6 +410,10 @@ export function Character({ index, legend }: CharacterProps) {
     downS: 0,
     fallDirection: 1,
     liftY: 0,
+    /** How far a dunk's arms have come into their filmed frame, both hands up overhead. */
+    dunkArms: 0,
+    /** The lift he hangs from the rim at, as high as his arms need to reach it. */
+    dunkHang: null as number | null,
     offX: 0,
     offZ: 0,
     blinkAt: 2 + index,
@@ -425,6 +447,8 @@ export function Character({ index, legend }: CharacterProps) {
       left: new Vector3(),
       forward: new Vector3(),
       chest: new Vector3(),
+      root: new Vector3(),
+      ground: new Vector3(),
     }),
     [],
   );
@@ -1112,28 +1136,27 @@ export function Character({ index, legend }: CharacterProps) {
     fall.current.rotation.z = p.mode === 'stun' ? Math.sin(t * 22) * 0.13 : 0;
 
     if (p.mode === 'dunk') {
-      let liftY: number, offX: number, offZ: number;
+      let offX: number, offZ: number;
       const total = s.dunkJump + s.dunkHang,
         e = total - p.timer;
       const d = Math.hypot(rimDx, rimDz) || 1;
       // body hangs just in front of the grip point; the grip follows the bending rim
-      const gx = hoop.gripWorld.x - (rimDx / d) * 0.3,
-        gz = hoop.gripWorld.z - (rimDz / d) * 0.3;
-      const hangLift = Math.max(0, hoop.gripWorld.y - rig.reach);
+      const gx = hoop.gripWorld.x - (rimDx / d) * DUNK_HANG_OUT,
+        gz = hoop.gripWorld.z - (rimDz / d) * DUNK_HANG_OUT;
+      // As high as his arms reached the rim last frame (the hands pass corrects this one).
+      const hangLift = st.dunkHang ?? Math.max(0, hoop.gripWorld.y - rig.reach);
       if (e < s.dunkJump) {
         const u = e / s.dunkJump,
           ease = 1 - (1 - u) * (1 - u);
-        liftY = (hangLift + 0.3) * ease;
         offX = (gx - p.x) * ease;
         offZ = (gz - p.z) * ease;
       } else {
         const h = e - s.dunkJump;
-        liftY = hangLift + Math.sin(h * 7) * 0.05 * Math.exp(-h * 2);
         offX = gx - p.x;
         offZ = gz - p.z;
         fall.current.rotation.x = Math.sin(h * 7) * 0.12 * Math.exp(-h * 2);
       }
-      st.liftY = liftY;
+      st.liftY = dunkLift(e, hangLift);
       st.offX = offX;
       st.offZ = offZ;
     } else {
@@ -1438,7 +1461,8 @@ export function Character({ index, legend }: CharacterProps) {
     if (
       (defensiveArmsEnabled && (defensiveHands !== 'none' || defenseArms.active)) ||
       importedDefenseActive ||
-      filmedShot
+      filmedShot ||
+      p.mode === 'dunk'
     )
       hands.release();
     hands.update(
@@ -1473,6 +1497,35 @@ export function Character({ index, legend }: CharacterProps) {
         ? [defense.debug.arms[0].pose !== null, defense.debug.arms[1].pose !== null]
         : NO_YIELD,
     );
+    // A dunk: the arms up overhead as filmed (Shaq's stance frame), the palms on the ball's
+    // sides and, once it is through the rim, hooked on its front edge a ball's width apart. He
+    // hangs from them: his body goes as high as the arms need to reach.
+    if (p.mode === 'dunk' && lift.current && floor.current) {
+      const shots = config.shots;
+      const e = shots.dunkJump + shots.dunkHang - p.timer;
+      st.dunkArms = Math.min(1, st.dunkArms + frameDt / config.animation.dunkGrip.armsBlend);
+      defense?.poseOverhead(st.dunkArms);
+      model.updateWorldMatrix(true, true);
+      const toward = scratch.forward.set(-rimDx, 0, -rimDz);
+      if (toward.lengthSq() < 1e-8) toward.set(Math.sin(p.angle), 0, Math.cos(p.angle)).negate();
+      toward.normalize();
+      // The height he hangs at, in front of the grip point, the palms on the rim.
+      dunkGrip.aim(1, ballPoint, hoop.rimWorld, hoop.gripWorld, toward);
+      const root = lift.current.getWorldPosition(scratch.root),
+        ground = floor.current.getWorldPosition(scratch.ground);
+      const hangX = ground.x + hoop.gripWorld.x + toward.x * DUNK_HANG_OUT - p.x,
+        hangZ = ground.z + hoop.gripWorld.z + toward.z * DUNK_HANG_OUT - p.z;
+      st.dunkHang = dunkGrip.hangHeight(root, hangX, hangZ) - ground.y;
+      st.liftY = lift.current.position.y = dunkLift(e, st.dunkHang);
+      model.updateWorldMatrix(true, true);
+      const through = smoothUnit((e - shots.dunkJump) / config.animation.dunkGrip.gripBlend);
+      dunkGrip.aim(through, ballPoint, hoop.rimWorld, hoop.gripWorld, toward);
+      dunkGrip.solve(st.dunkArms);
+      model.updateWorldMatrix(true, true);
+    } else {
+      st.dunkArms = 0;
+      st.dunkHang = null;
+    }
     const blockTarget =
       jumpActive &&
       !!opponent &&
