@@ -74,6 +74,8 @@ export interface Fighter {
   swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
   /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */
   swipeMark: { hand: number; x: number; z: number; time: number } | null;
+  /** Until when the ball knocked off him is out of his hands' reach: he is off balance. */
+  strippedUntil: number;
   /** The hand his next swipe at a held ball takes: the right first, then the left. */
   swipeNext: 0 | 1;
   flopClock: number;

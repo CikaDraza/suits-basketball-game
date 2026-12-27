@@ -527,7 +527,12 @@
       "markFor": 2,
       "shotSlapChance": 0.5,
       "above": 0.5,
-      "dribbleHandHeight": 0.85
+      "dribbleHandHeight": 0.85,
+      "knockSide": 0.7,
+      "knockSpeed": 2.4,
+      "knockSpread": 0.35,
+      "knockUp": 1,
+      "recover": 0.5
     },
     "hands": {
       "waveRate": 2.5,

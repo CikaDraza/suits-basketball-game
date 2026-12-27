@@ -61,6 +61,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     steal: 0,
     swipe: null,
     swipeMark: null,
+    strippedUntil: -Infinity,
     swipeNext: 1,
     flopClock: 0,
     legend,

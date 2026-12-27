@@ -1004,7 +1004,11 @@ function gain(i: number, reason = 'catch-or-recovery') {
   syncBallCollision(bodies.ball, duel.ballState, BALL_CLEARANCE);
   sound('dribble');
 }
-function loose(i: number, reason = 'gameplay-release') {
+/**
+ * The ball goes loose from player `i`. Knocked away by a defender's swipe (`by`), it goes past
+ * that defender on the swiping hand's side, and the stripped man is off balance a moment.
+ */
+function loose(i: number, reason = 'gameplay-release', by?: Fighter) {
   if (import.meta.env?.DEV)
     motionRecorder.event('possession.lost', { previousOwner: duel.owner }, { slot: i, reason });
   const attacker = fixedAttacker();
@@ -1020,14 +1024,32 @@ function loose(i: number, reason = 'gameplay-release') {
   syncBallCollision(bodies.ball, duel.ballState, BALL_CLEARANCE);
   duel.looseTimer = c.ball.pickupDelay;
   bodies.ball?.setGravityScale(1, true);
-  bodies.ball?.setLinvel(
-    {
-      x: p.hand * c.ball.looseKick,
-      y: c.ball.dropUpVelocity,
-      z: c.ball.looseKick,
-    },
-    true,
-  );
+  if (by) {
+    const knock = c.defense.swipe,
+      // His left (+1) or right (−1) side, as the hand that swiped.
+      side = by.swipe?.hand === 0 ? 1 : -1,
+      tx = by.x + Math.cos(by.angle) * side * knock.knockSide,
+      tz = by.z - Math.sin(by.angle) * side * knock.knockSide;
+    const heading =
+      Math.atan2(tx - duel.ball.x, tz - duel.ball.z) + (random() * 2 - 1) * knock.knockSpread;
+    bodies.ball?.setLinvel(
+      {
+        x: Math.sin(heading) * knock.knockSpeed,
+        y: knock.knockUp,
+        z: Math.cos(heading) * knock.knockSpeed,
+      },
+      true,
+    );
+    p.strippedUntil = duel.time + knock.recover;
+  } else
+    bodies.ball?.setLinvel(
+      {
+        x: p.hand * c.ball.looseKick,
+        y: c.ball.dropUpVelocity,
+        z: c.ball.looseKick,
+      },
+      true,
+    );
   p.charge = 0;
   p.mode = 'idle';
 }
@@ -1090,7 +1112,7 @@ function swipeReaches(i: number) {
   if (!stripped) return;
   p.swipeMark = null;
   duel.steals++;
-  loose(1 - i, 'steal');
+  loose(1 - i, 'steal', p);
   if (fixedAttacker() === null) say('Hostile acquisition. Loose ball!');
 }
 type InboundReason = 'start' | 'score' | 'oob' | 'violation' | 'practice-reset';
@@ -2745,6 +2767,7 @@ export function tickDuel(delta: number) {
       p.jump.grounded &&
       isOnCourt(duel.ball, PASS_COURT) &&
       duel.looseTimer <= 0 &&
+      duel.time >= p.strippedUntil &&
       !disabled &&
       (moving > c.player.minMove || stick > c.player.minMove || input.q || input.r || i === 1) &&
       dist(p, duel.ball) < c.ball.reach &&

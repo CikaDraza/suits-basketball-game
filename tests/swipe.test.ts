@@ -95,6 +95,40 @@ test('the first swipe at a dribble only finds it: the second, at the same hand a
   assert.notEqual(duel.owner, 1);
 });
 
+test('a dribble knocked loose goes past the defender on the swiping hand’s side; the stripped man is off balance and the defender comes up with it', async (t) => {
+  const { p, o, step, until } = await guard(t, 'dribble');
+  const steals = duel.steals;
+  input().setAction('actionA', true);
+  let hand: number | null = null;
+  assert.ok(
+    until(() => {
+      if (p.swipe) hand = p.swipe.hand;
+      return duel.steals > steals;
+    }),
+  );
+  const from = { ...duel.ball };
+  const v = { x: 0, z: 0 };
+  step(1);
+  v.x = duel.ball.x - from.x;
+  v.z = duel.ball.z - from.z;
+  // Toward him, and past the side of the hand that swiped (+1 his left).
+  const toward = (p.x - from.x) * v.x + (p.z - from.z) * v.z;
+  const side = Math.cos(p.angle) * v.x - Math.sin(p.angle) * v.z;
+  assert.ok(toward > 0, `the ball heads toward the defender (${toward})`);
+  assert.equal(Math.sign(side), hand === 0 ? 1 : -1, 'on the swiping hand’s side');
+  assert.ok(o.strippedUntil > duel.time, 'the dribbler is off balance');
+  // Chuck, a CPU, would take any ball in reach: off balance he cannot, and Shaq gets there.
+  let chuckHadIt = false;
+  assert.ok(
+    until(() => {
+      chuckHadIt ||= duel.owner === 1;
+      return duel.owner >= 0;
+    }, 2),
+  );
+  assert.equal(chuckHadIt, false);
+  assert.equal(duel.owner, 0, 'the defender recovered it');
+});
+
 test('a dribbler who moves the ball between the swipes keeps it, until he stops again', async (t) => {
   const { p, opponent, until } = await guard(t, 'dribble', { gap: 0.75 });
   const steals = duel.steals;
