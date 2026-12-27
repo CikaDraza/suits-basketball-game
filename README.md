@@ -102,6 +102,9 @@ branilac koji je u vazduhu dok lopta ide nagore, na manje od 0,8 m od nje i sa r
 izbačaja, kasni: lopta je već iznad njegovog dometa. Skok branioca do 2,7 m od šutera
 računa se i kao ometanje šuta. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
 zakucavaču i skoči kad metar dođe između 0,2 i 0,6 s, pa ga finta šuta podigne u vazduh.
+Skok u blokadu (na igrača sa loptom ili na njegov šut dok lopta ide nagore) u odrazu odnese
+svu energiju, a sledeći je moguć tek kad se energija vrati bar do pola. Isto važi i za CPU.
+Skok za odbijenu loptu ili dodavanje ne troši energiju.
 Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
 odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: noga na strani

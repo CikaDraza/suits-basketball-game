@@ -63,7 +63,48 @@ test('without it he goes up to block its holder, at a shot or a pass in the air'
   for (const state of ['shot', 'pass'] as const) {
     duel.owner = -1;
     duel.ballState = state;
+    // The block took all he had: rested, he goes up again.
+    p.energy = config.player.energyMax;
     assert.equal(jump(), 'accepted', state);
+    settle();
+  }
+});
+
+test('a block jump takes his whole energy at the takeoff, and with less than half of it back he does not go up for another', async (t) => {
+  const { p, step, jump, settle } = await onCourt(t);
+  duel.owner = 1;
+  duel.ballState = 'held';
+  assert.equal(p.energy, config.player.energyMax);
+  assert.equal(jump(), 'accepted');
+  assert.ok(p.energy > config.player.energyMax - 1, 'crouching, nothing spent yet');
+  step(PREPARATION + 2);
+  assert.equal(p.jump.takeoffs, 1);
+  // Standing, he gets back a little of it every tick from there.
+  assert.ok(p.energy < 3, `off the floor he has nothing left: ${p.energy.toFixed(1)}`);
+  settle();
+  assert.ok(p.energy < config.player.blockJumpEnergy);
+  assert.equal(jump(), 'rejected');
+  assert.equal(p.jump.reason, 'needs-half-energy');
+  p.energy = config.player.blockJumpEnergy - 0.5;
+  assert.equal(jump(), 'rejected');
+  p.energy = config.player.blockJumpEnergy + 0.5;
+  assert.equal(jump(), 'accepted');
+  step(PREPARATION + 2);
+  assert.equal(p.jump.takeoffs, 2);
+});
+
+test('a jump for a loose ball or a pass in the air costs no energy', async (t) => {
+  const { p, step, jump, loose, settle } = await onCourt(t);
+  for (const ball of ['loose', 'pass'] as const) {
+    if (ball === 'loose') loose(config.ball.pickupHeight + 1);
+    else {
+      duel.owner = -1;
+      duel.ballState = 'pass';
+    }
+    p.energy = 30;
+    assert.equal(jump(), 'accepted', ball);
+    step(PREPARATION + 2);
+    assert.ok(p.energy >= 30, `${ball}: ${p.energy.toFixed(1)}`);
     settle();
   }
 });

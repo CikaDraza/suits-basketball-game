@@ -48,6 +48,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     prevQ: false,
     prevJump: false,
     jump: createSmallJump(),
+    blockJump: false,
     prevR: false,
     prevInbound: false,
     prevSprint: false,

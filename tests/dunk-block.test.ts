@@ -116,3 +116,18 @@ test('the CPU that decides to stay down lets the dunk go', async (t) => {
   assert.equal(duel.dunks, 1);
   assert.equal(duel.blocks, 0);
 });
+
+test('the CPU without half his energy has no block in his legs: he stays down', async (t) => {
+  const ai = config.ai;
+  const saved = { ...ai };
+  t.after(() => Object.assign(ai, saved));
+  Object.assign(ai, { blockChance: 1, blockEarliest: 0.35, blockLatest: 0.35 });
+  const { o, dunk } = await dunkAt(t, { gap: 1.2, cpu: true });
+  // Tired, but not so tired that he rests: he still guards.
+  o.energy = config.player.blockJumpEnergy - 10;
+  assert.ok(o.energy > config.ai.restThreshold);
+  const { leftFloor } = dunk(null);
+  assert.equal(leftFloor, false, 'the CPU stayed on the floor');
+  assert.equal(duel.dunks, 1);
+  assert.equal(duel.blocks, 0);
+});

@@ -56,6 +56,8 @@ export interface Fighter {
   prevQ: boolean;
   prevJump: boolean;
   jump: SmallJump;
+  /** The jump under way is a block: its takeoff takes his whole energy. */
+  blockJump: boolean;
   prevR: boolean;
   prevInbound: boolean;
   prevSprint: boolean;
