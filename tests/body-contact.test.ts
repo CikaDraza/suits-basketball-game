@@ -48,9 +48,10 @@ async function meet(
   return { p, o, player, opponent: opponent!, step, gap, drive };
 }
 
-test('a drive is no bump while there is still air between the bodies: it waits for them to touch', async (t) => {
+test('a sprint is no bump while there is still air between the bodies: it waits for them to touch', async (t) => {
   const { o, opponent, step, gap, drive } = await meet(t, { x: 7, z: 0 }, { x: 4.6, z: 0 }, false);
   const start = opponent.translation();
+  input().setAction('sprint', true);
   drive(-1, 0);
   let bumpedAt: number | null = null;
   for (let tick = 0; tick < ticks(2) && bumpedAt === null; tick++) {
@@ -68,13 +69,14 @@ test('a drive is no bump while there is still air between the bodies: it waits f
   assert.ok(Math.cos(o.nudgeYaw - -Math.PI / 2) > 0.99, 'rocked back toward the rim');
 });
 
-test('a drive straight into a set defender’s chest is stopped: the driver takes the weight, the defender gives a short step', async (t) => {
+test('a sprint straight into a set defender’s chest is stopped: the driver takes the weight, the defender gives a short step', async (t) => {
   const { p, player, opponent, step, gap, drive } = await meet(
     t,
     { x: 7, z: 0 },
     { x: 4.6, z: 0 },
     true,
   );
+  input().setAction('sprint', true);
   drive(-1, 0);
   const bumps = duel.bumps;
   let speed = 0;
@@ -106,10 +108,10 @@ test('a drive straight into a set defender’s chest is stopped: the driver take
   assert.ok(given < 1, `the set defender gave ${given.toFixed(2)} m in 2 s`);
 });
 
-test('past a shoulder the contact bends his path a little: he keeps going the way his stick says', async (t) => {
+test('walking past a shoulder the bodies only rub: no bump, he keeps going the way his stick says', async (t) => {
   // Shaq comes past Chuck, who turns to face him: close enough for the torsos to brush.
   const offset = 0.68;
-  const { player, opponent, step, drive } = await meet(
+  const { p, o, player, opponent, step, gap, drive } = await meet(
     t,
     { x: 7, z: offset },
     { x: 4.6, z: 0 },
@@ -117,21 +119,81 @@ test('past a shoulder the contact bends his path a little: he keeps going the wa
   );
   drive(-1, 0);
   const bumps = duel.bumps;
-  let before = 0;
+  let before = 0,
+    closest = Infinity;
   for (let tick = 0; tick < ticks(1.5) && player.translation().x > 5.6; tick++) {
     step(1);
     before = -player.linvel().x;
   }
   const chuck = opponent.translation();
-  for (let tick = 0; tick < ticks(1.5) && player.translation().x > 3.4; tick++) step(1);
+  for (let tick = 0; tick < ticks(1.5) && player.translation().x > 3.4; tick++) {
+    step(1);
+    closest = Math.min(closest, gap());
+  }
   assert.ok(player.translation().x <= 3.4, 'he got past');
+  assert.ok(closest < skin, `the torsos met: ${closest.toFixed(3)} m apart at the closest`);
   const v = player.linvel();
   assert.ok(-v.x > 0.85 * before, `on at ${(-v.x).toFixed(2)} of ${before.toFixed(2)} m/s`);
   assert.ok(Math.abs(v.z) < 0.3 * -v.x, 'still along his stick');
   const bent = player.translation().z - offset;
-  assert.ok(bent > 0.01 && bent < 0.15, `his path bent ${bent.toFixed(3)} m`);
+  assert.ok(bent > -0.01 && bent < 0.1, `his path bent ${bent.toFixed(3)} m`);
   assert.ok(distance(opponent.translation(), chuck) < 0.25, 'Chuck only brushed');
-  assert.ok(duel.bumps - bumps <= 1);
+  assert.equal(duel.bumps, bumps, 'a walk is no bump');
+  assert.ok(p.nudgedAt < 0 && o.nudgedAt < 0, 'nobody is rocked');
+});
+
+test('walking straight into a player only leans on him: no bump, no rock, slowly pushing on', async (t) => {
+  const { p, o, player, opponent, step, gap, drive } = await meet(
+    t,
+    { x: 7, z: 0 },
+    { x: 4.6, z: 0 },
+    false,
+  );
+  drive(-1, 0);
+  for (let tick = 0; tick < ticks(2) && gap() > skin; tick++) step(1);
+  assert.ok(gap() <= skin, 'the bodies met');
+  step(ticks(0.4));
+  const leaning = opponent.translation();
+  for (let tick = 0; tick < ticks(1); tick++) {
+    step(1);
+    assert.ok(gap() < skin, `still on him: ${gap().toFixed(3)} m`);
+    assert.ok(
+      -player.linvel().x <= config.player.walkContactSpeed + 0.05,
+      `leaning in at ${(-player.linvel().x).toFixed(2)} m/s`,
+    );
+  }
+  const pushed = distance(opponent.translation(), leaning);
+  assert.ok(
+    pushed > 0.1 && pushed < config.player.walkContactSpeed,
+    `pushed on ${pushed.toFixed(2)} m`,
+  );
+  assert.equal(duel.bumps, 0, 'a walk is no bump');
+  assert.ok(p.nudgedAt < 0 && o.nudgedAt < 0, 'nobody is rocked');
+  assert.ok(duel.time >= o.staggerUntil && duel.time >= p.staggerUntil, 'nobody staggers');
+});
+
+test('walking into a set defender’s chest he is stopped without a rock: he only leans on', async (t) => {
+  const { p, o, player, opponent, step, gap, drive } = await meet(
+    t,
+    { x: 7, z: 0 },
+    { x: 4.6, z: 0 },
+    true,
+  );
+  drive(-1, 0);
+  for (let tick = 0; tick < ticks(2) && gap() > skin; tick++) step(1);
+  step(ticks(0.4));
+  const met = opponent.translation();
+  for (let tick = 0; tick < ticks(1); tick++) {
+    step(1);
+    assert.ok(
+      -player.linvel().x <= config.defense.hands.pressureApproachSpeed + 0.05,
+      `driving on at ${-player.linvel().x}`,
+    );
+    assert.ok(gap() < skin, 'still on him');
+  }
+  assert.ok(distance(opponent.translation(), met) < 0.5, 'the set defender gives little');
+  assert.equal(duel.bumps, 0);
+  assert.ok(p.nudgedAt < 0 && o.nudgedAt < 0, 'nobody is rocked');
 });
 
 test('backing into his guard, the bodies stay leaning while he presses: a new press is a new bump', async (t) => {

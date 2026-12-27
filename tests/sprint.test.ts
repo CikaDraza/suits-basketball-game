@@ -333,8 +333,14 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   pad.axes[0] = away.x;
   pad.axes[1] = -away.z;
   step(JAB_WAIT + 5);
+  const apart = () =>
+    torsoGap(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent!.translation(), angle: duel.players[1].angle, legend: 'chuck' },
+    );
   assert.ok(duel.players[1].moveVX < -config.player.minMove);
-  assert.ok(duel.bumps > 0);
+  // He leans on him: a walk into him is no bump, but it presses.
+  assert.ok(apart() <= config.defense.hands.bodyContactSkin, `${apart().toFixed(3)} m apart`);
   input().setAxis(away.x, away.z);
   input().setAction('sprint', true);
   step(1);
@@ -343,11 +349,7 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   pad.axes.fill(0);
   step(30);
   // Still right there: turning his shoulders to go only took a few centimetres of room.
-  const apart = torsoGap(
-    { ...player.translation(), angle: p.angle, legend: 'shaq' },
-    { ...opponent!.translation(), angle: duel.players[1].angle, legend: 'chuck' },
-  );
-  assert.ok(apart < config.physics.contactPadding, `${apart.toFixed(3)} m apart`);
+  assert.ok(apart() < config.physics.contactPadding, `${apart().toFixed(3)} m apart`);
   assert.equal(p.mode, 'idle');
   assert.equal(p.sprinting, true);
 });

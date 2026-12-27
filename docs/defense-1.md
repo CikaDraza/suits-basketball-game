@@ -26,12 +26,24 @@ with the holder's back to the defender the button does nothing. A ball raised fo
 shot is slapped at its height and goes loose half the time. The CPU defender keeps
 its original steal rule and contest arms.
 
-Body contact: the bump waits for the bodies to touch, their capsules within
-`bodyContactSkin` (4 cm). Contact range (`contactPadding`, 23 cm) only readies the arms,
-lean and hips (`contactCloseness`). The bump acts along the line between the centres,
-scaled by how square the drive is to it (`into / speed`): head-on in full, past a shoulder
-a little. The driver gives back `player.bumpRecoil` of his drive, which bends his path past
-a shoulder. One bump per drive: `Fighter.bumpReady` is spent on a bump and re-armed only
+Body contact: the players meet torso to torso (`physics/bodyShape.ts`). Each torso is a box
+rounded all round, `physics.torso[legend]`: as wide as the capsule, as deep as the jacket,
+from the hips to the shoulders, turned with the player every tick. The capsules no longer
+collide with each other; they stand the players on the floor and take the ball. A ball held
+in both hands in front of the chest is a guard collider, solid to the other torso. Gaps and
+directions come from `torsoContact`: across the closest points of the two shoulder lines,
+so chest to chest the direction goes straight through the chests and a drive leaning on
+them does not slide off. The bump waits for the torsos to touch, within
+`bodyContactSkin` (4 cm), and only a sprint or a back-down (`mode === 'post'`) bumps: a
+plain walk only rubs, its stick into the other capped at `player.walkContactSpeed`. Whatever
+of a stick is capped presses the bodies together, and `player.contactFriction` of that holds
+back sliding along the other: leaning in hard he stays on him, brushing past he hardly
+slows. Contact range (`contactPadding`, 23 cm of torso gap) only readies the arms, lean and
+hips (`contactCloseness`). The bump acts across the torsos' closest points, scaled by how
+square the drive is to it (`into / speed`): head-on in full, past a shoulder a little. The
+driver gives back `player.bumpRecoil` of his drive, at most of a walk, which bends his path
+past a shoulder. A sprint stopped by a set defender stops on the spot, and does not run in
+again faster than `pressureApproachSpeed` while it is still near him. One bump per drive: `Fighter.bumpReady` is spent on a bump and re-armed only
 when the driver eases off (`minMove`), so steady pressure leans without repeated impulses;
 `bumpCooldown` still spaces them. A set defender (charge stance, forearm bar in contact,
 or the low stance square to the driver) stops the drive: touching him, the driver's stick

@@ -41,8 +41,10 @@ import type { RapierCollider, RapierRigidBody } from '@react-three/rapier';
 import {
   NO_COLLISION_GROUPS,
   TORSO_COLLISION_GROUPS,
+  torsoContact,
   torsoGap,
   yawRotation,
+  type TorsoContact,
 } from '../physics/bodyShape';
 import { config as c, level, type Legend } from '../data/gameConfig';
 import { playSound as sound } from '../audio/audio';
@@ -411,6 +413,10 @@ export const bodies: {
 const torsoYaw = { x: 0, y: 0, z: 0, w: 1 };
 /** Horizontal gap between the two torsos, as they stand and face: negative pressed in. */
 const bodyGap = () => torsoGap(duel.players[0], duel.players[1]);
+const contactScratch: TorsoContact = { gap: 0, nx: 0, nz: 0 };
+/** Where `slot` meets the other torso: the gap and the direction from him across it. */
+const bodyContact = (slot: number) =>
+  torsoContact(duel.players[slot], duel.players[1 - slot], contactScratch);
 /**
  * The ball held in both hands in front of `slot` is solid to the other torso, where the hands
  * put it this tick; a dribble, a pass or a shot is not. -1 takes it from both.
@@ -867,6 +873,8 @@ function setAgainst(slot: number, nx: number, nz: number) {
 }
 /** Bodies touch once their torsos meet, give or take a thin skin. */
 const touching = (gap: number) => gap <= c.defense.hands.bodyContactSkin;
+/** A sprint or a back-down hits the body it meets; a plain walk only rubs against it. */
+const forcefulDrive = (p: Fighter) => p.sprinting || p.mode === 'post';
 
 /** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
 function forearmTargetAhead(slot: number) {
@@ -2446,14 +2454,34 @@ export function tickDuel(delta: number) {
         }
       }
       // A set defender stops a drive into his chest: touching him, the driver only leans on,
-      // and keeps whatever of his stick goes past him.
-      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5 && touching(gap)) {
-        const nx = (o.x - p.x) / distance,
-          nz = (o.z - p.z) / distance;
-        if (setAgainst(i, nx, nz)) {
-          const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
-          x -= excess * nx;
-          z -= excess * nz;
+      // and keeps whatever of his stick goes past him; bumped back off him, he comes on again
+      // no faster. A plain walk into anyone is no bump: the bodies rub, he leans in slowly.
+      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5) {
+        const { nx, nz } = bodyContact(i);
+        const set = setAgainst(i, nx, nz);
+        const cap = touching(gap)
+          ? set
+            ? c.defense.hands.pressureApproachSpeed
+            : forcefulDrive(p)
+              ? Infinity
+              : c.player.walkContactSpeed
+          : // A sprint bumped back off him does not run in again at full speed.
+            set && !p.bumpReady && p.sprinting && gap < c.physics.contactPadding
+            ? c.defense.hands.pressureApproachSpeed
+            : Infinity;
+        const into = x * nx + z * nz;
+        const excess = Math.max(0, into - cap);
+        if (excess > 0) {
+          // What of his push the other body takes presses them together, and the rub of that
+          // holds back sliding along him: leaning in hard he stays on him, brushing past he
+          // hardly slows.
+          const tx = x - into * nx,
+            tz = z - into * nz;
+          const slide = Math.hypot(tx, tz);
+          const kept =
+            slide > 1e-6 ? Math.max(0, slide - c.player.contactFriction * excess) / slide : 0;
+          x = tx * kept + nx * cap;
+          z = tz * kept + nz * cap;
         }
       }
       if (pivoting) {
@@ -2837,13 +2865,11 @@ export function tickDuel(delta: number) {
       );
   });
   // ---- body contact
-  const [a, b] = duel.players,
-    d = dist(a, b) || 0.001,
-    gap = bodyGap();
+  const gap = bodyGap();
   duel.players.forEach((p, i) => {
     const o = duel.players[1 - i];
-    const nx = (o.x - p.x) / d,
-      nz = (o.z - p.z) / d;
+    // Across the closest points of the torsos: through the chests, or round a shoulder.
+    const { nx, nz } = bodyContact(i);
     const into = p.moveVX * nx + p.moveVZ * nz;
     const pressing = into > c.player.minMove;
     // One bump a drive: he eases off before his next one, so steady pressure only leans.
@@ -2858,8 +2884,10 @@ export function tickDuel(delta: number) {
       impact(p, true);
       say('Trip hazard. No workers’ comp.', i);
     } else if (
-      // Contact range only readies arms, lean and hips: the bump waits for the bodies to touch.
+      // Contact range only readies arms, lean and hips: the bump waits for the bodies to touch,
+      // and comes only from a sprint or a back-down. Walking, the bodies only rub.
       touching(gap) &&
+      forcefulDrive(p) &&
       p.bumpReady &&
       p.mode !== 'down' &&
       p.mode !== 'stun' &&
@@ -2885,8 +2913,16 @@ export function tickDuel(delta: number) {
       const shoved = set ? kick * c.defense.hands.plantedBumpScale : kick;
       o.vx += nx * shoved;
       o.vz += nz * shoved;
-      p.vx -= nx * into * c.player.bumpRecoil;
-      p.vz -= nz * into * c.player.bumpRecoil;
+      // His short step back: a sprint gives no more of it than a walk.
+      const recoil = Math.min(into, c.player[p.legend].speed) * c.player.bumpRecoil;
+      p.vx -= nx * recoil;
+      p.vz -= nz * recoil;
+      // Stopped on the spot by a set defender: his run no longer carries him into the chest.
+      if (set && p.sprinting) {
+        const over = Math.max(0, into - c.defense.hands.pressureApproachSpeed);
+        p.moveVX -= nx * over;
+        p.moveVZ -= nz * over;
+      }
       const taker = set ? p : o;
       taker.nudgedAt = duel.time;
       taker.nudgeYaw = set ? Math.atan2(-nx, -nz) : Math.atan2(nx, nz);

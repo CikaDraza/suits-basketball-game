@@ -1197,7 +1197,6 @@ export function Character({ index, legend }: CharacterProps) {
         G.bob * st.moveWeight * 0.5 * (1 - Math.cos(gait.phase * Math.PI * 4));
       const hips = legRig.hips;
       hips.getWorldPosition(sc.hip);
-      const sway = PO.braceSway * st.brace * Math.sin(t * 2.4);
       // A forearm brace leans body weight on the opponent in front: hips move over the toes
       // and sink with a low opponent. A shove from the brace keeps the weight it already has.
       const facing = opponent
@@ -1223,13 +1222,14 @@ export function Character({ index, legend }: CharacterProps) {
       st.press += (press - st.press) * blendK;
       st.sink += (Math.min(1, press) * (opponent?.mode === 'post' ? 1 : 0.5) - st.sink) * blendK;
       const shift = bracePress * st.press;
+      // Blocked, he leans in: the hips no longer rock from side to side, which read as a shake.
       legRig.shiftPelvis(
-        lx * sway + fx * shift,
+        fx * shift,
         groundPoint.y +
           rig.hipH * (1 - pelvisDrop) -
           config.defense.hands.braceSink * st.sink -
           sc.hip.y,
-        lz * sway + fz * shift,
+        fz * shift,
       );
       // if a foot target is out of reach, lower the pelvis just enough (bone lengths kept)
       for (let i = 0; i < 2; i++) {

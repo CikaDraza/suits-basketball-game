@@ -41,9 +41,14 @@ samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu n
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
 leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
 pola slučajeva. Ovo važi za igrača; CPU branilac krade po starom pravilu.
-Sudar tela: bump čeka da se tela stvarno dodirnu (kapsule na 4 cm). Ide po liniji između
-njih, jak onoliko koliko naboj ide pravo u drugog igrača, pa prolaz uz rame samo malo
-skrene putanju. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
+Sudar tela: igrači se sudaraju trupom, a ne kapsulom. Trup je zaobljena kutija široka kao
+ramena sa spuštenim rukama, a duboka kao sako (Shaq 25 cm, Chuck 26 cm na svaku stranu), i
+okreće se sa igračem. Grudi uz grudi tela se dodiruju na 0,51 m, rame uz rame na 0,84 m.
+Kapsula drži igrača na podu i odbija loptu. Lopta koju drži obema rukama ispred grudi je
+čvrsta za drugog igrača. Bump čeka da se trupovi dodirnu (4 cm) i dolazi samo iz sprinta
+ili iz posta. Običan hod u drugog igrača nije bump: tela se trljaju, a igrač se naslanja
+najviše 1 m/s ka njemu. Što jače gura, to teže klizi bočno (trenje), a prolaz uz rame ga
+skoro ne uspori. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
 novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
 napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu
 i dalje se samo naslanja. Četiri Axis smera mogu se podesiti
