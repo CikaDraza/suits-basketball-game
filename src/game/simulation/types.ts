@@ -170,16 +170,11 @@ export interface ShotMove {
   /** Seconds since the move began. */
   elapsed: number;
   /**
-   * A layup along the baseline: the turn its way forward takes on from `frame` over his second
-   * step, so his shoulders face the rim at the green and hold it from there. Null: the recording
-   * plays straight from `frame`.
+   * A layup along the baseline: the turn his body takes on from `frame` once his second step is
+   * down, so his shoulders face the rim at the green and hold it from there. His steps go on
+   * straight along `frame`. Null: the recording plays straight from `frame`.
    */
   bend: number | null;
-  /** That layup's hips path laid on the court: up to recording second `pathTime`, this far
-   * from `x`/`z`. */
-  pathTime: number;
-  pathX: number;
-  pathZ: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */

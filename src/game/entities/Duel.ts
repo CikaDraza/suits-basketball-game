@@ -554,19 +554,23 @@ function stickShotFor(
   return plain(inPaint(p) ? 'floater' : 'stepBack');
 }
 /**
- * The two steps of a layup along the baseline go to the rim's left (+1) or right (−1) as he
- * looks at it, whichever way along the baseline that is. Beside the rim, its left and right
- * point off the baseline: there they go toward it.
+ * Which way along the baseline a layup's two steps go, and with them its hand: to the rim's left
+ * (+1) as he looks at it the left hand. They go on the way he is going along the baseline, the
+ * hand on that side of the rim. From the spot, or going any other way, they go to the side the
+ * stick held (`side`), whichever way along the baseline that is; beside the rim, where its left
+ * and right point off the baseline, toward it, the stick's hand.
  */
-function baselineHeading(p: Fighter, side: 1 | -1) {
-  const toRim = facing(p, rim.x, rim.z);
+function baselineLayup(p: Fighter, side: 1 | -1) {
+  const tuning = c.animation.moves.baseline;
   // The rim's left as he faces it is (cos, −sin) of that heading: its way along the baseline.
-  const along = -side * Math.sin(toRim);
-  const way =
-    Math.abs(along) >= c.animation.moves.baseline.beside
-      ? Math.sign(along)
-      : Math.sign(rim.z - p.z) || side;
-  return way > 0 ? 0 : Math.PI;
+  const rimLeft = -Math.sin(facing(p, rim.x, rim.z));
+  const beside = Math.abs(rimLeft) < tuning.beside;
+  let way: number;
+  if (Math.abs(p.moveVZ) >= tuning.alongSpeed && Math.abs(p.moveVZ) > Math.abs(p.moveVX)) {
+    way = Math.sign(p.moveVZ);
+    if (!beside) side = way * rimLeft > 0 ? 1 : -1;
+  } else way = beside ? Math.sign(rim.z - p.z) || side : Math.sign(side * rimLeft);
+  return { heading: way > 0 ? 0 : Math.PI, side };
 }
 /** A shot begins on the shot button or a held right stick, before any turn or meter. */
 function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -1 | 0 | 1 = 0) {
@@ -583,13 +587,14 @@ function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -
 /**
  * The recording of a move takes him: a hook, the floater or a layup's two steps with the ball
  * in his hands, the step-back on one bounce of it. A layup straight in plays the recording of
- * the hand with the ball; one along the baseline the hand on that side of the rim, its left
- * hand to the rim's left.
+ * the hand with the ball; one along the baseline the hand on the side of the rim its steps go
+ * to, its left hand to the rim's left.
  */
 function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
   const p = duel.players[i];
-  const side = isLayup(kind) ? p.layupSide : 0;
-  const hand = side || (duel.ballControl.owner === i ? duel.ballControl.hand : p.hand);
+  const baseline = isLayup(kind) && p.layupSide ? baselineLayup(p, p.layupSide) : null;
+  if (baseline) p.layupSide = baseline.side;
+  const hand = baseline?.side ?? (duel.ballControl.owner === i ? duel.ballControl.hand : p.hand);
   if (duel.ballControl.owner === i) cancelDribbleSkill(duel.ballControl);
   if (p.mode === 'post') p.mode = 'idle';
   p.jab = 0;
@@ -597,7 +602,7 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
     p,
     isLayup(kind) ? layupClip(kind, hand) : kind,
     rim,
-    side ? baselineHeading(p, side) : null,
+    baseline?.heading ?? null,
   );
   if (kind !== 'stepBack') {
     p.handling = 'hold';

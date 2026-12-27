@@ -325,7 +325,8 @@ function shouldersOff(p: Fighter) {
 
 /**
  * The stick held to the rim's `side`: two steps that way along the baseline (in front of the
- * rim, its left is +z), then through the green his shoulders face the rim within 10°.
+ * rim, its left is +z), his shoulders along it until his second step is down, then through the
+ * green they face the rim within 10°. Returns where he started from.
  */
 function alongTheBaseline(
   { p, step }: Awaited<ReturnType<typeof post>>,
@@ -340,7 +341,25 @@ function alongTheBaseline(
   assert.notEqual(p.move?.bend, null);
   const way = Math.sign(-(side === 'left' ? 1 : -1) * Math.sin(rimHeading(p)));
   const from = { x: p.x, z: p.z };
-  for (let tick = 0; tick < 60 && p.move?.phase === 'steps'; tick++) step(1);
+  const baseline = config.animation.moves.baseline;
+  let along = 0;
+  // Turned his way at the start, he does not turn to the rim before his second step is down:
+  // his shoulders stay along the baseline, as twisted as the recording's.
+  const facesAlong = () => {
+    const move = p.move!;
+    if (move.elapsed < baseline.turnTime || move.time > baseline.turnFrom) return;
+    const sample = sampleMove(move.clip, move.time, createMoveSample());
+    const off = wrap(p.angle + sample.shoulders - sample.yaw - (way > 0 ? 0 : Math.PI));
+    assert.ok(
+      Math.abs(off) <= (20 * Math.PI) / 180,
+      `shoulders ${degrees(off)}° off the baseline at ${move.time.toFixed(2)} s`,
+    );
+    along++;
+  };
+  for (let tick = 0; tick < 60 && p.move?.phase === 'steps'; tick++) {
+    step(1);
+    facesAlong();
+  }
   assert.equal(p.move?.phase, 'raise');
   const dz = p.z - from.z,
     dx = p.x - from.x;
@@ -349,13 +368,25 @@ function alongTheBaseline(
   let checked = 0;
   for (let tick = 0; tick < 90 && p.charge < GREEN_END - dt; tick++) {
     step(1);
+    facesAlong();
     if (p.charge < GREEN_START) continue;
     const off = shouldersOff(p);
     assert.ok(Math.abs(off) <= (10 * Math.PI) / 180, `shoulders ${degrees(off)}° off the rim`);
     checked++;
   }
+  assert.ok(along > 10, `${along} ticks along the baseline`);
   assert.ok(checked > 10, `${checked} ticks in the green`);
   assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.8, 'the two steps carried him');
+  stillAlong(p, from, way);
+  return from;
+}
+
+/** His steps went on along the baseline `way` from `from`, never bent toward the rim. */
+function stillAlong(p: Fighter, from: { x: number; z: number }, way: number) {
+  const dz = p.z - from.z,
+    dx = p.x - from.x;
+  assert.ok(dz * way > 0.8, `${dz.toFixed(2)} m along the baseline`);
+  assert.ok(Math.abs(dx) < 0.25 * Math.abs(dz), `${dx.toFixed(2)} m off it`);
 }
 
 for (const side of ['left', 'right'] as const) {
@@ -364,7 +395,8 @@ for (const side of ['left', 'right'] as const) {
     play.hold(side);
     play.step(HOLD);
     assert.equal(play.p.shotInput, 'stick');
-    alongTheBaseline(play, side, 'layup');
+    const way = Math.sign(-(side === 'left' ? 1 : -1) * Math.sin(rimHeading(play.p)));
+    const from = alongTheBaseline(play, side, 'layup');
     play.letGo();
     play.step(1);
     assert.equal(duel.shots, 1);
@@ -373,14 +405,56 @@ for (const side of ['left', 'right'] as const) {
     assert.equal(play.p.move?.phase, 'release');
     assert.ok(distanceToRim(play.p) < config.shots.hookRange);
     assert.equal(duel.flight.arc, config.shots.hookArc * config.shots.layupArcScale);
-    // Played out, he lands still square to the rim.
+    // Played out, he lands still square to the rim, still along the baseline.
     for (let tick = 0; tick < 60 && play.p.move; tick++) {
       assert.ok(Math.abs(shouldersOff(play.p)) <= (10 * Math.PI) / 180);
       play.step(1);
     }
     assert.equal(play.p.move, null);
+    stillAlong(play.p, from, way);
   });
 }
+
+test('going along the baseline, the layup’s two steps go on the way he goes, the hand on that side of the rim, whichever side the right stick held', async (t) => {
+  for (const way of [1, -1] as const) {
+    // In the post, his back to the rim, the left stick takes him along the baseline.
+    const play = await post(t, { x: 3.8, z: -0.3 * way });
+    const stick = worldToStick(0, way);
+    input().setAxis(stick.x, stick.z);
+    for (let tick = 0; tick < 60 && play.p.moveVZ * way < 1; tick++) play.step(1);
+    assert.ok(play.p.moveVZ * way >= config.animation.moves.baseline.alongSpeed);
+    // In front of the rim its left is +z: the stick held the other way.
+    const side = way > 0 ? 'left' : 'right';
+    play.hold(way > 0 ? 'right' : 'left');
+    play.step(HOLD);
+    const from = alongTheBaseline(play, side, 'layup');
+    play.letGo();
+    input().setAxis(0, 0);
+    play.step(1);
+    assert.equal(duel.shots, 1);
+    for (let tick = 0; tick < 60 && play.p.move; tick++) play.step(1);
+    stillAlong(play.p, from, way);
+    input().flush();
+  }
+});
+
+test('from the side of the court dribbling along the baseline, a layup to the rim’s side goes on that way and shoots square to the rim', async (t) => {
+  for (const way of [1, -1] as const) {
+    const play = await drive(t, { x: 4.4, z: -2.6 * way });
+    const stick = worldToStick(0, way);
+    input().setAxis(stick.x, stick.z);
+    for (let tick = 0; tick < 60 && play.p.moveVZ * way < 1.5; tick++) play.step(1);
+    // Toward the middle along the baseline: in front of the rim, its left is +z.
+    const side = way > 0 ? 'left' : 'right';
+    play.hold(side);
+    play.step(HOLD);
+    assert.equal(play.p.shotInput, 'stick');
+    const kind = play.p.shotKind;
+    assert.ok(kind === 'layup' || kind === 'layupJumper', kind);
+    alongTheBaseline(play, side, kind);
+    input().flush();
+  }
+});
 
 test('along the baseline from outside the paint the two steps go into the classic shot, shoulders square to the rim', async (t) => {
   for (const side of ['left', 'right'] as const) {

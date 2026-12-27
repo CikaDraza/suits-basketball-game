@@ -106,20 +106,25 @@ Kako teče:
 
 Uz držan ili zaključan sprint (R1 ×2 na telefonu), sa loptom, iz mesta ili iz posta (leđima
 okrenut košu, leva palica ne mora da se pomera), RS zadržan levo ili desno od koša je dvokorak
-u tu stranu, paralelno sa osnovnom linijom:
+paralelno sa osnovnom linijom. Cilj je da igrač obiđe branioca, pa koraci idu dalje u pravcu
+kretanja, a telo se ka košu okrene tek pri šutu:
 
-- Levo od koša (kako ga igrač vidi, isto kao na ekranu kada je ispred koša) ide snimak leve
-  ruke `shaq_layup_left`, desno `shaq_layup_right`. Ispred koša levo je +z.
+- Ako se igrač kreće uz osnovnu liniju (LS ga vodi duž nje, bar `baseline.alongSpeed`,
+  0,5 m/s), koraci idu tamo kuda ide, bez obzira na stranu RS-a. Iz mesta, ili kad se kreće u
+  drugom pravcu, idu na stranu koša na koju je RS zadržan.
+- Ruka je na strani koša na koju koraci idu: levo od koša (kako ga igrač vidi, isto kao na
+  ekranu kada je ispred koša) snimak leve ruke `shaq_layup_left`, desno `shaq_layup_right`.
+  Ispred koša levo je +z.
 - Ako stoji pored koša, pa levo i desno od koša nisu uz osnovnu liniju (`baseline.beside`),
-  koraci idu ka košu.
-- Prvi korak ide pravo uz osnovnu liniju. Na početku se telo za `baseline.turnTime` (0,3 s)
-  okrene u pravac koraka.
-- Od `baseline.bendFrom` (2,5 s, desna noga na podu) drugi korak se savija ka košu, tako da u
-  trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš. Ugao se računa
-  unapred iz putanje kukova, u tri prolaza.
+  koraci idu ka košu, a ruku bira RS.
+- Na početku se telo za `baseline.turnTime` (0,3 s) okrene u pravac koraka. Oba koraka idu
+  pravo uz osnovnu liniju, kao u snimku, i putanja se ne savija ka košu ni posle šuta.
+- Kad je druga noga na podu (`baseline.turnFrom`, 2,95 s snimka), telo se okrene ka košu,
+  tako da u trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš. Ugao
+  se računa unapred, iz mesta do kog ga koraci odnesu do zelenog polja.
 - Od zelenog polja do kraja ramena drže pravac koša: telo se u vazduhu ne okreće dalje sa
   snimkom, pa pri šutu ramena gledaju u koš (test: najviše 10° odstupanja kroz celo zeleno
-  polje).
+  polje, a do druge noge ramena ostaju uz osnovnu liniju).
 - U reketu je to polaganje, van reketa dva koraka u klasičan šut. U dometu zakucavanja ostaje
   polaganje.
 - Bez sprinta RS levo ili desno ostaje hook.
@@ -159,7 +164,8 @@ Ako RS pustiš tokom koraka step-backa, koraci se završe, a igrač zadrži lopt
 
 Testovi: `tests/stick-shot.test.ts` (ulaz, potezi, finta), `tests/layup.test.ts` (dvokorak
 iz sprinta: dugme i RS, obe ruke, zakucavanje, puštanje tokom koraka, floater iz trka i iz
-mesta, dvokorak uz osnovnu liniju iz posta sa ramenima ka košu i upola niži luk) i
+mesta, dvokorak uz osnovnu liniju iz posta i iz driblinga u pravcu kretanja, sa ramenima ka
+košu tek od druge noge, i upola niži luk) i
 `tests/imported-move.test.ts` (ogledalo, lopta kod čela u zelenom, lopta u snimljenim
 dlanovima, i preko ruku hooka i klasičnog šuta, kukovi i noge). `tests/jab.test.ts` proverava
 jab iz držanja i iz driblinga u mestu, izbor noge, čekanje bez okretanja, prekid jaba trkom,

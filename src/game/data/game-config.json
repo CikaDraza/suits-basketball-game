@@ -114,7 +114,7 @@
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
-      "baseline": { "bendFrom": 2.5, "turnTime": 0.3, "beside": 0.5 },
+      "baseline": { "turnFrom": 2.95, "turnTime": 0.3, "beside": 0.5, "alongSpeed": 0.5 },
       "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
       "maxSpeed": 4,
       "blendIn": 0.15,
