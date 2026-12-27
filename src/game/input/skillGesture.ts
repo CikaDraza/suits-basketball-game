@@ -38,13 +38,23 @@ export const SKILL_GESTURE_DEFAULTS = {
  */
 export function resolveSkillFrame(vector: SkillVector, facing: number, yaw: number, pitch = 1) {
   if (![vector.x, vector.z, facing, yaw, pitch].every(Number.isFinite) || pitch <= 0) return null;
-  const magnitude = Math.hypot(vector.x, vector.z);
-  if (magnitude < 1e-12) return null;
   const delta = facing - yaw;
-  const fx = Math.sin(delta),
-    fz = -Math.min(1, pitch) * Math.cos(delta);
-  const length = Math.hypot(fx, fz);
-  const screenForward = { x: fx / length, z: fz / length };
+  return resolveScreenFrame(vector, {
+    x: Math.sin(delta),
+    z: -Math.min(1, pitch) * Math.cos(delta),
+  });
+}
+
+/**
+ * The stick against a direction on screen (`ahead`, in stick axes: x right, z up): ahead of it,
+ * behind it, or to its left or right, in the same orthogonal 90-degree sectors.
+ */
+export function resolveScreenFrame(vector: SkillVector, ahead: SkillVector) {
+  if (![vector.x, vector.z, ahead.x, ahead.z].every(Number.isFinite)) return null;
+  const magnitude = Math.hypot(vector.x, vector.z);
+  const length = Math.hypot(ahead.x, ahead.z);
+  if (magnitude < 1e-12 || length < 1e-12) return null;
+  const screenForward = { x: ahead.x / length, z: ahead.z / length };
   const normalized = { x: vector.x / magnitude, z: vector.z / magnitude };
   const left = -screenForward.z * normalized.x + screenForward.x * normalized.z;
   const forward = screenForward.x * normalized.x + screenForward.z * normalized.z;

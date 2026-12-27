@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { COURT } from '../src/game/court/constants';
 import { config, level, type Legend } from '../src/game/data/gameConfig';
-import { duel } from '../src/game/entities/Duel';
+import { duel, hoopOnScreen } from '../src/game/entities/Duel';
 import { useGameStore } from '../src/game/state/gameStore';
-import { resolveSkillFrame, type SkillVector } from '../src/game/input/skillGesture';
+import type { SkillVector } from '../src/game/input/skillGesture';
 import { stickShotDirection, type StickShotDirection } from '../src/game/input/stickShot';
 import { GREEN_END, GREEN_START } from '../src/game/simulation/shotMotion';
 import {
@@ -17,9 +17,6 @@ import {
 import type { Fighter, ShotKind } from '../src/game/simulation/types';
 import { court, dt, input, restY, worldToStick } from './helpers/court';
 
-const yaw = config.camera.inputAngle;
-const rise = config.camera.height - config.camera.target[1];
-const pitch = rise / Math.hypot(config.camera.horizontalDistance, rise);
 const rim = { x: level.hoop.x, z: level.hoop.z };
 /** Ticks for a held stick to count as a shot, for the shot button to count as held, and for
  * the meter to reach the green. */
@@ -31,18 +28,21 @@ const rimHeading = (p: Fighter) => Math.atan2(rim.x - p.x, rim.z - p.z);
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const degrees = (angle: number) => ((angle * 180) / Math.PI).toFixed(1);
 
-/** The right stick toward, away from or beside the rim, as the screen shows it. */
-function stickFor(heading: number, side: StickShotDirection): SkillVector {
-  const ahead = resolveSkillFrame({ x: 1, z: 0 }, heading, yaw, pitch)!.screenForward;
+/** The right stick toward, away from or beside the hoop, as the screen shows it from him. */
+function stickFor(p: Fighter, side: StickShotDirection): SkillVector {
+  const ahead = hoopOnScreen(p);
+  const length = Math.hypot(ahead.x, ahead.z);
+  const x = ahead.x / length,
+    z = ahead.z / length;
   const vector =
     side === 'toward'
-      ? ahead
+      ? { x, z }
       : side === 'back'
-        ? { x: -ahead.x, z: -ahead.z }
+        ? { x: -x, z: -z }
         : side === 'left'
-          ? { x: -ahead.z, z: ahead.x }
-          : { x: ahead.z, z: -ahead.x };
-  assert.equal(stickShotDirection(vector, heading, yaw, pitch), side);
+          ? { x: -z, z: x }
+          : { x: z, z: -x };
+  assert.equal(stickShotDirection(vector, ahead), side);
   return vector;
 }
 
@@ -82,7 +82,7 @@ async function drive(
   assert.equal(p.sprinting, sprint);
   assert.equal(duel.ballControl.hand, hand);
   const hold = (side: StickShotDirection) => {
-    const vector = stickFor(rimHeading(p), side);
+    const vector = stickFor(p, side);
     input().setSkillAxis(vector.x, vector.z, 'change');
   };
   const letGo = () => input().setSkillAxis(0, 0, 'up');
@@ -320,7 +320,7 @@ async function post(t: TestContext, at: { x: number; z: number }, { sprint = tru
   input().setAction('sprint', sprint);
   harness.step(2);
   const hold = (side: StickShotDirection) => {
-    const vector = stickFor(rimHeading(p), side);
+    const vector = stickFor(p, side);
     input().setSkillAxis(vector.x, vector.z, 'change');
   };
   const letGo = () => input().setSkillAxis(0, 0, 'up');

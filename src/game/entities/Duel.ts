@@ -19,6 +19,7 @@ import {
 } from '../input/skillGesture';
 import { rightStickDebug } from '../input/rightStickDebug';
 import { createStickShot, type StickShotDirection } from '../input/stickShot';
+import { projectedDirection, viewedDirection } from '../input/screenDirection';
 import {
   createDefensiveHandInput,
   hasRaisedDefensiveHands,
@@ -313,9 +314,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         device,
         version,
         vector: direction,
-        rim: facing(player, rim.x, rim.z),
-        cameraAngle,
-        verticalScale,
+        toward: hoopOnScreen(player, frame?.camera),
         time: duel.time,
         enabled: enabled && !armsRole,
         eligible: shotEligible,
@@ -439,6 +438,21 @@ const rim = {
   x: level.hoop.x,
   z: level.hoop.z,
 };
+const hoop = { x: level.hoop.x, y: level.hoop.y, z: level.hoop.z };
+/** His chest, where the eye takes him from: the middle of his torso. */
+function chest(p: Fighter) {
+  const torso = c.physics.torso[p.legend];
+  return { x: p.x, y: (torso.bottom + torso.top) / 2, z: p.z };
+}
+/**
+ * Which way the hoop is from him on screen, as the eye sees it up in the air: through the camera
+ * that draws the court, or (with none, in the tests) the game camera's heading and pitch.
+ */
+export function hoopOnScreen(p: Fighter, camera?: Camera): SkillVector {
+  return camera
+    ? projectedDirection(camera, chest(p), hoop)
+    : viewedDirection(chest(p), hoop, c.camera.inputAngle, skillVerticalScale);
+}
 const HUD_SETTINGS = {
   exhaustedThreshold: c.player.exhaustedThreshold,
   jabTapWindow: c.handling.jabTapWindow,

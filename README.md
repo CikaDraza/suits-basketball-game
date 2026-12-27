@@ -72,8 +72,10 @@ Desna palica prati telo igrača i kameru: ka strani lopte daje dva brza bočna
 odskoka istom rukom, na suprotnu stranu crossover, napred tri brza prebacivanja
 ispred tela, nazad jedno iza leđa. Dva brza poteza nazad daju tri prebacivanja
 iza leđa i završavaju na suprotnoj ruci od početne. Vrati palicu u sredinu između
-poteza. Palica zadržana 0,35 s u jednom smeru je šut, a smer se čita u odnosu na koš:
-ka košu klasičan šut, levo ili desno hook tom rukom, od koša floater u reketu ili
+poteza. Palica zadržana 0,35 s u jednom smeru je šut, a smer se čita u odnosu na obruč
+onako kako se vidi na ekranu: od grudi igrača do obruča gore u vazduhu, kroz kameru igre (ne
+prema tački na podu ispod obruča). Sa vrha reketa RS gore je ka košu, a RS desno desno od
+koša. Ka košu klasičan šut, levo ili desno hook tom rukom, od koša floater u reketu ili
 dribling i dva koraka unazad van njega (Shaq; Chuck uvek klasičan šut). Uz dribling i
 držan sprint (R1), □/X ili palica zadržana ka košu je dvokorak: u reketu polaganje, van
 njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako je držanje
