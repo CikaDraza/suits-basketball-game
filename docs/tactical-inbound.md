@@ -124,7 +124,7 @@ Za lob trajanje proizlazi iz uspona i pada oko izračunatog vrha putanje.
 Posle lansiranja nema prepisivanja pozicije lopte ili navođenja prema igraču.
 Promašaj zadržava fizičku brzinu i postaje slobodna lopta; hvatanje vraća postojeći
 dvoručni hvat. Kratak otpušten tap pravca aktivira jab step, a držanje pravca
-direktno započinje dribling posle kratkog praga prepoznavanja od 0.1 s.
+direktno započinje dribling posle praga prepoznavanja od 0.3 s.
 
 Parametri su centralizovani u `src/game/data/game-config.json`, sekcija
 `inbound.passing`. Nisu dodate biblioteke, novi cache/provider ili izmene GLB-a.

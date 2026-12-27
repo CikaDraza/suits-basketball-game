@@ -20,11 +20,12 @@ test('entered before the scene is drawn, the inbound clock and the commands wait
   assert.equal(loader(), true, 'the ring shows');
   assert.equal(isSimulationRunning(), false);
   step(1);
-  input().setAction('jump', true);
+  // The stance stands for every command here: the jump only goes up for a ball in play.
+  input().setAction('actionB', true);
   step(60);
   assert.equal(duel.time, 0, 'a second of loading costs the game no time');
   assert.equal(duel.inboundClock, full);
-  assert.equal(duel.players[0].jump.phase, 'grounded', 'and no command acts');
+  assert.equal(duel.players[0].mode, 'idle', 'and no command acts');
 
   // The first frame with both players and the ball opens the game.
   useSceneStore.getState().setReady(true);
@@ -32,12 +33,12 @@ test('entered before the scene is drawn, the inbound clock and the commands wait
   step(1);
   close(duel.inboundClock, full - dt, 1e-6);
   step(10);
-  assert.equal(duel.players[0].jump.phase, 'grounded', 'a press from the loading time is dropped');
-  input().setAction('jump', false);
+  assert.equal(duel.players[0].mode, 'idle', 'a press from the loading time is dropped');
+  input().setAction('actionB', false);
   step(1);
-  input().setAction('jump', true);
+  input().setAction('actionB', true);
   step(3);
-  assert.notEqual(duel.players[0].jump.phase, 'grounded', 'a press after the entry acts');
+  assert.equal(duel.players[0].mode, 'post', 'a press after the entry acts');
 });
 
 test('a New Duel or Back to Business with the scene already drawn starts at once', async (t) => {

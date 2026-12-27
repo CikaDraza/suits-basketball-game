@@ -35,7 +35,7 @@
       const candidate = new URLSearchParams(location.search).get('model') ?? MODEL_PATHS.shaq;
       const loader = new GLTFLoader();
       const models = await Promise.all([
-        loader.loadAsync(base + '.backup/2026-11-07-shaq-fingers/shaquille_oneal.glb'),
+        loader.loadAsync(base + 'playtest/hand-skinning/shaquille_oneal.original.glb'),
         loader.loadAsync(base + candidate),
       ]);
       const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

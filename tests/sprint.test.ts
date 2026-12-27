@@ -20,6 +20,8 @@ import {
 /** The shot button held past the green: a late release still goes up, without a green bonus.
  * Let go before the green it would only be a shot fake. */
 const LATE_SHOT = Math.ceil((GREEN_END + 0.1) / dt);
+/** Dribbling on the spot, a press waits out the jab's tap window before it moves him. */
+const JAB_WAIT = Math.floor(config.handling.jabTapWindow / dt) + 1;
 
 test('full Sprint drains by actual court travel, falls back at zero and recovers after release', async (t) => {
   const { player, setup, step } = await court(t);
@@ -274,7 +276,7 @@ test('a moving handler can rotate a held slide through reversal and simultaneous
   input().setAction('sprint', true);
   pad.axes[0] = -right.x;
   pad.axes[1] = right.z;
-  step(56);
+  step(JAB_WAIT + 49);
   const facing = () => movementRequests[0]!.requestedYaw;
   assert.ok(opponent!.translation().x < 5.5, `handler x = ${opponent!.translation().x}`);
   assert.ok(player.translation().x > 9, `defender x = ${player.translation().x}`);
@@ -324,7 +326,7 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   const away = worldToStick(-1, 0);
   pad.axes[0] = away.x;
   pad.axes[1] = -away.z;
-  step(12);
+  step(JAB_WAIT + 5);
   assert.ok(duel.players[1].moveVX < -config.player.minMove);
   assert.ok(duel.bumps > 0);
   input().setAxis(away.x, away.z);
@@ -361,7 +363,8 @@ test('physical Sprint routes default and custom holds, releases and disconnects 
   for (const pad of [p1Pad, p2Pad]) pad.axes.splice(0, 2, move.x, -move.z);
   press(p1Pad, 5);
   const start = [player.translation(), opponent!.translation()];
-  step(16);
+  // Dribbling on the spot, his press first waits the tap window: let go in time it is a jab.
+  step(JAB_WAIT + 16);
   assert.equal(p1.sprinting, true);
   assert.equal(p2.sprinting, true);
   assert.ok(player.translation().z > start[0].z + 0.4);
@@ -640,7 +643,8 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   input().setAction('actionB', true);
   input().setAction('handLeft', true);
   move();
-  step(30);
+  // He turns his back to the rim on one foot first, then walks in the post.
+  step(30 + Math.ceil(Math.PI / config.shots.pivot.turnRate / dt));
   assert.equal(fighter.mode, 'post');
   assert.equal(fighter.handling, 'dribble');
   assert.equal(fighter.sprinting, false);

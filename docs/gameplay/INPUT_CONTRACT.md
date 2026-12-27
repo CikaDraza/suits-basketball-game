@@ -13,7 +13,7 @@ deterministički replay i sve buduće tehnike još nisu implementirani.
 
 | Izvor/komanda        | Sadašnji smisao                                                                                                                                                                                                              |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WASD ili strelice    | Kretanje relativno kameri; kratak direction tap iz hold-a daje jab, zadržano kretanje prelazi u dribling                                                                                                                     |
+| WASD ili strelice    | Kretanje relativno kameri; kratak direction tap iz hold-a ili driblinga u mestu daje jab, zadržano kretanje prelazi u dribling                                                                                               |
 | R ili Space / Square | ACTION_A: priprema/puštanje šuta u napadu; contest/steal u odbrani; postojeći triple-tap smash                                                                                                                               |
 | Q ili J / Triangle   | ACTION_B: post/spin, dupli tap flop; tokom celog inbound-a samo stav/zagrađivanje                                                                                                                                            |
 | E / Cross ili A      | INBOUND: zaseban zahtev za dodavanje u inbound pass prozoru; rani pritisak ne zakazuje dodavanje                                                                                                                             |
@@ -27,7 +27,8 @@ u `suits.controls.v1`. Učenje prvo zahteva neutralan kontroler, a posle čuva k
 tek uz puštanje gestа pre povratka u igru. Escape ostaje izlaz/pauza. Mobilne mape
 menjaju L1, R1 i četiri face dugmeta u svakom kontekstu zasebno. Sačuvana
 mapiranja za uklonjeni slot „jump“ se zanemaruju, a mali skok može da se
-dodeli postojećem dugmetu. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
+dodeli postojećem dugmetu. Skok ide samo na blok igrača sa loptom, na šut ili dodavanje u
+vazduhu i za slobodnu loptu iznad `ball.pickupHeight`; sa loptom u rukama ne radi ništa. Podrazumevano L1 i △ šalju `ACTION_B`, postojeću
 komandu za post u napadu i niski stav u odbrani.
 Mobilni RS je fiksan i relativan prema telu i kameri. U odbrani levo i desno
 biraju ruku, nazad daje oslonac podlakticom, a dva brza poteza napred s neutralom
@@ -102,7 +103,7 @@ Kretanje samo po sebi ne menja izabranu ruku. Detalji prvobitnih gestova,
 neutralnog stanja, migracije starih mapa i odloženih komandi su u
 [DRIBBLE-1 izveštaju](DRIBBLE_1_IMPLEMENTATION.md).
 `inputStore` meri gestove event vremenom, gamepad u simulaciji; S02 mora to da
-ujednači. Aktuelni jab tap prozor je **0,1 s**, ne stara dokumentovana granica 0,8 s.
+ujednači. Aktuelni jab tap prozor je **0,3 s**, uključivo: pušten do 0,3 s je jab.
 
 ## Predlog kontrola za S02
 

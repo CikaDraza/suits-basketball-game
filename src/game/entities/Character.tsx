@@ -49,8 +49,12 @@ import { createImportedJump } from './importedJump';
 import { createImportedPush, type PushMove } from './importedPush';
 import { createImportedShot } from './importedShot';
 import { createImportedMove } from './importedMove';
+import { createImportedJab } from './importedJab';
+import { createDunkGrip } from './dunkGrip';
+import { createSwipeArm } from './swipeArm';
 import { GREEN_START } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
+import { jabReach } from '../simulation/jabStep';
 
 const SHAQ_ASSETS = [
   MODEL_PATHS.shaq,
@@ -81,6 +85,21 @@ const STANCE_ARMS: Partial<Record<DefensiveArmMode, StanceArms>> = {
 };
 const SOLVER_ARMS: StanceArms = [null, null];
 const NO_YIELD = [false, false] as const;
+/** How far in front of the rim's grip point, toward the court, a dunker's body hangs. */
+const DUNK_HANG_OUT = 0.3;
+/**
+ * A dunker's lift `e` seconds into the dunk, his body hanging from the rim at `hang`: over the
+ * jump up past it with the ball, then on the rim, bobbing as it gives.
+ */
+function dunkLift(e: number, hang: number) {
+  const shots = config.shots;
+  if (e < shots.dunkJump) {
+    const u = e / shots.dunkJump;
+    return (hang + 0.3) * (1 - (1 - u) * (1 - u));
+  }
+  const h = e - shots.dunkJump;
+  return hang + Math.sin(h * 7) * 0.05 * Math.exp(-h * 2);
+}
 
 const BONES = [
   'Hips',
@@ -282,12 +301,15 @@ export function Character({ index, legend }: CharacterProps) {
     groundFeet,
     legRig,
     hands,
+    dunkGrip,
+    swipeArm,
     defenseArms,
     walk,
     defense,
     jumpLayer,
     shotLayer,
     moveLayer,
+    jabLayer,
     pushLayer,
   } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
@@ -317,10 +339,13 @@ export function Character({ index, legend }: CharacterProps) {
         : null,
       // Both find their clips by name among the loaded recordings.
       moveLayer: hasImportedWalk ? createImportedMove(model, assets.slice(1)) : null,
+      jabLayer: hasImportedWalk ? createImportedJab(model, assets.slice(1)) : null,
       pushLayer: hasImportedWalk ? createImportedPush(model, assets.slice(1)) : null,
       // measured in the detached bind pose, before any posing
       legRig: createLegRig(model, rig.bones),
       hands,
+      dunkGrip: createDunkGrip(hands.arms),
+      swipeArm: createSwipeArm(hands.arms),
       defenseArms: createDefensiveArmContact(hands.arms, legend, [
         rig.bones.LeftUpLeg,
         rig.bones.RightUpLeg,
@@ -388,6 +413,10 @@ export function Character({ index, legend }: CharacterProps) {
     downS: 0,
     fallDirection: 1,
     liftY: 0,
+    /** How far a dunk's arms have come into their filmed frame, both hands up overhead. */
+    dunkArms: 0,
+    /** The lift he hangs from the rim at, as high as his arms need to reach it. */
+    dunkHang: null as number | null,
     offX: 0,
     offZ: 0,
     blinkAt: 2 + index,
@@ -421,6 +450,8 @@ export function Character({ index, legend }: CharacterProps) {
       left: new Vector3(),
       forward: new Vector3(),
       chest: new Vector3(),
+      root: new Vector3(),
+      ground: new Vector3(),
     }),
     [],
   );
@@ -694,6 +725,8 @@ export function Character({ index, legend }: CharacterProps) {
     // The filmed move the simulation plays; its shoes go back to the gait where they stand.
     const moveLegs = moveLayer?.ownsLegs() ?? false;
     moveLayer?.step(frameDt, p.move, reset);
+    // Shaq's filmed jab: one foot out ahead and back on the spot, the ball in his hands.
+    jabLayer?.step(frameDt, grounded ? jabReach(p.jab) : 0, p.jabFoot, reset);
     if (moveLegs && !moveLayer?.ownsLegs() && !reset)
       takeOverFeet(gait, st.previousFeet, null, GAIT_TUNING);
     pushLayer?.step(
@@ -910,6 +943,9 @@ export function Character({ index, legend }: CharacterProps) {
         break;
       }
       case 'contest': {
+        // A human defender's shot button swipes one arm at a time (the hands pass below): it
+        // does not throw both arms up.
+        if (isHumanPlayer(index)) break;
         const up = (lft: boolean) => lft === p.hand > 0;
         target.lPitch = up(true) ? -3.05 : -2.2;
         target.lElbow = 0.05;
@@ -994,8 +1030,9 @@ export function Character({ index, legend }: CharacterProps) {
       }
     }
 
-    // jab step: shoulders and head sell it; the lead foot steps out via IK (pivot stays planted)
-    const jabE = p.jab > 0 ? Math.sin(Math.PI * (1 - p.jab / config.handling.jabDuration)) : 0;
+    // jab step without a filmed one (Chuck): shoulders and head sell it; the jabbing foot steps
+    // out ahead via IK while the other stays planted
+    const jabE = jabLayer ? 0 : jabReach(p.jab);
     const jabLx = p.jabX * Math.cos(p.angle) - p.jabZ * Math.sin(p.angle);
     if (jabE > 0) {
       target.lean += 0.22 * jabE;
@@ -1105,28 +1142,27 @@ export function Character({ index, legend }: CharacterProps) {
     fall.current.rotation.z = p.mode === 'stun' ? Math.sin(t * 22) * 0.13 : 0;
 
     if (p.mode === 'dunk') {
-      let liftY: number, offX: number, offZ: number;
+      let offX: number, offZ: number;
       const total = s.dunkJump + s.dunkHang,
         e = total - p.timer;
       const d = Math.hypot(rimDx, rimDz) || 1;
       // body hangs just in front of the grip point; the grip follows the bending rim
-      const gx = hoop.gripWorld.x - (rimDx / d) * 0.3,
-        gz = hoop.gripWorld.z - (rimDz / d) * 0.3;
-      const hangLift = Math.max(0, hoop.gripWorld.y - rig.reach);
+      const gx = hoop.gripWorld.x - (rimDx / d) * DUNK_HANG_OUT,
+        gz = hoop.gripWorld.z - (rimDz / d) * DUNK_HANG_OUT;
+      // As high as his arms reached the rim last frame (the hands pass corrects this one).
+      const hangLift = st.dunkHang ?? Math.max(0, hoop.gripWorld.y - rig.reach);
       if (e < s.dunkJump) {
         const u = e / s.dunkJump,
           ease = 1 - (1 - u) * (1 - u);
-        liftY = (hangLift + 0.3) * ease;
         offX = (gx - p.x) * ease;
         offZ = (gz - p.z) * ease;
       } else {
         const h = e - s.dunkJump;
-        liftY = hangLift + Math.sin(h * 7) * 0.05 * Math.exp(-h * 2);
         offX = gx - p.x;
         offZ = gz - p.z;
         fall.current.rotation.x = Math.sin(h * 7) * 0.12 * Math.exp(-h * 2);
       }
-      st.liftY = liftY;
+      st.liftY = dunkLift(e, hangLift);
       st.offX = offX;
       st.offZ = offZ;
     } else {
@@ -1136,12 +1172,8 @@ export function Character({ index, legend }: CharacterProps) {
       st.offX += (0 - st.offX) * g;
       st.offZ += (0 - st.offZ) * g;
     }
-    // a small upper-body "sell" toward the jab; the feet stay on their IK targets
-    lift.current.position.set(
-      st.offX + p.jabX * 0.08 * jabE,
-      st.liftY,
-      st.offZ + p.jabZ * 0.08 * jabE,
-    );
+    // a small upper-body "sell" with the jab; the feet stay on their IK targets
+    lift.current.position.set(st.offX + fx * 0.08 * jabE, st.liftY, st.offZ + fz * 0.08 * jabE);
 
     // ---------- 5. pelvis height + grounded foot IK ----------
     let pelvisDrop = 0,
@@ -1149,12 +1181,11 @@ export function Character({ index, legend }: CharacterProps) {
     if (legRig && grounded && st.groundReady) {
       model.updateWorldMatrix(true, true);
       const sc = scratch;
-      // jab: the lead (non-pivot) foot steps out toward the fake
+      // jab: the jabbing foot steps out ahead, the other one is the pivot
       if (jabE > 0) {
-        const lead = jabLx >= 0 ? 0 : 1;
-        const foot = gait.feet[lead].target;
-        foot.x += p.jabX * 0.3 * jabE;
-        foot.z += p.jabZ * 0.3 * jabE;
+        const foot = gait.feet[p.jabFoot > 0 ? 0 : 1].target;
+        foot.x += fx * 0.3 * jabE;
+        foot.z += fz * 0.3 * jabE;
         foot.y += 0.05 * jabE;
       }
       // posture height: one controlled drop (no stacked crouch/knee/grounding offsets)
@@ -1313,6 +1344,27 @@ export function Character({ index, legend }: CharacterProps) {
       );
       model.updateWorldMatrix(true, true);
     }
+    if (jabLayer && jabLayer.debug.weight > 0) {
+      jabLayer.apply();
+      model.updateWorldMatrix(true, true);
+      if (legRig && grounded && st.groundReady) {
+        // The foot that does not jab is the pivot: it stays on the court where it stood, as
+        // the recording's does under its own stance.
+        const sc = scratch;
+        const pivot = p.jabFoot > 0 ? 1 : 0;
+        const leg = legRig.legs[pivot],
+          foot = gait.feet[pivot];
+        leg.thigh.getWorldPosition(sc.hip);
+        leg.foot.getWorldPosition(sc.ankle);
+        leg.shin.getWorldPosition(sc.pole).sub(sc.hip.add(sc.ankle).multiplyScalar(0.5));
+        sc.ankle.x = foot.target.x;
+        sc.ankle.z = foot.target.z;
+        leg.solve(sc.ankle, sc.pole);
+        model.updateWorldMatrix(true, true);
+      }
+      // The pivot holds the court; the foot that jabs leaves it.
+      if (grounded) groundFeet?.(groundPoint.y);
+    }
     if (moveLayer && moveLayer.debug.phase !== 'inactive') {
       moveLayer.apply();
       model.updateWorldMatrix(true, true);
@@ -1320,6 +1372,13 @@ export function Character({ index, legend }: CharacterProps) {
     if (shotLayer && shotLayer.debug.phase !== 'inactive') {
       shotLayer.apply();
       model.updateWorldMatrix(true, true);
+      // The filmed shot's dip: his hips go down as the recording's do while his shoes stay where
+      // they stand, so his knees bend into the shot and straighten out of it.
+      const dip = shotLayer.dip();
+      if (dip < 0 && !p.move && legRig && grounded && st.groundReady) {
+        legRig.sink(-dip);
+        model.updateWorldMatrix(true, true);
+      }
     }
     locomotionDebug[index] = {
       locomotion: gait.locomotion,
@@ -1348,6 +1407,7 @@ export function Character({ index, legend }: CharacterProps) {
       ...(pushLayer ? { importedPush: { ...pushLayer.debug } } : {}),
       ...(shotLayer ? { importedShot: { ...shotLayer.debug } } : {}),
       ...(moveLayer ? { importedMove: { ...moveLayer.debug } } : {}),
+      ...(jabLayer ? { importedJab: { ...jabLayer.debug } } : {}),
       feet: gait.feet.map((f, i) => {
         const actual =
           legRig?.legs[i].foot.getWorldPosition(scratch.ankle) ?? scratch.ankle.copy(f.target);
@@ -1407,7 +1467,8 @@ export function Character({ index, legend }: CharacterProps) {
     if (
       (defensiveArmsEnabled && (defensiveHands !== 'none' || defenseArms.active)) ||
       importedDefenseActive ||
-      filmedShot
+      filmedShot ||
+      p.mode === 'dunk'
     )
       hands.release();
     hands.update(
@@ -1442,6 +1503,51 @@ export function Character({ index, legend }: CharacterProps) {
         ? [defense.debug.arms[0].pose !== null, defense.debug.arms[1].pose !== null]
         : NO_YIELD,
     );
+    // A dunk: the arms up overhead as filmed (Shaq's stance frame), the palms on the ball's
+    // sides and, once it is through the rim, hooked on its front edge a ball's width apart. He
+    // hangs from them: his body goes as high as the arms need to reach.
+    if (p.mode === 'dunk' && lift.current && floor.current) {
+      const shots = config.shots;
+      const e = shots.dunkJump + shots.dunkHang - p.timer;
+      st.dunkArms = Math.min(1, st.dunkArms + frameDt / config.animation.dunkGrip.armsBlend);
+      defense?.poseFrame('overhead', st.dunkArms);
+      model.updateWorldMatrix(true, true);
+      const toward = scratch.forward.set(-rimDx, 0, -rimDz);
+      if (toward.lengthSq() < 1e-8) toward.set(Math.sin(p.angle), 0, Math.cos(p.angle)).negate();
+      toward.normalize();
+      // The height he hangs at, in front of the grip point, the palms on the rim.
+      dunkGrip.aim(1, ballPoint, hoop.rimWorld, hoop.gripWorld, toward);
+      const root = lift.current.getWorldPosition(scratch.root),
+        ground = floor.current.getWorldPosition(scratch.ground);
+      const hangX = ground.x + hoop.gripWorld.x + toward.x * DUNK_HANG_OUT - p.x,
+        hangZ = ground.z + hoop.gripWorld.z + toward.z * DUNK_HANG_OUT - p.z;
+      st.dunkHang = dunkGrip.hangHeight(root, hangX, hangZ) - ground.y;
+      st.liftY = lift.current.position.y = dunkLift(e, st.dunkHang);
+      model.updateWorldMatrix(true, true);
+      const through = smoothUnit((e - shots.dunkJump) / config.animation.dunkGrip.gripBlend);
+      dunkGrip.aim(through, ballPoint, hoop.rimWorld, hoop.gripWorld, toward);
+      dunkGrip.solve(st.dunkArms);
+      model.updateWorldMatrix(true, true);
+    } else {
+      st.dunkArms = 0;
+      st.dunkHang = null;
+    }
+    // The shot button in defense: a swipe at the ball, one arm at a time. That arm takes the
+    // stance's filmed hands-up frame above the ball and slaps down onto it; the other one the
+    // spread-out frame.
+    if (p.swipe) {
+      const weight = swipeArm.weight(p.swipe.time);
+      defense?.poseFrame('spread', weight, p.swipe.hand === 0 ? 1 : 0);
+      defense?.poseFrame('overhead', weight * swipeArm.raised(p.swipe.time), p.swipe.hand);
+      model.updateWorldMatrix(true, true);
+      swipeArm.solve(
+        p.swipe.hand,
+        p.swipe.time,
+        ballPoint,
+        scratch.forward.set(Math.sin(p.angle), 0, Math.cos(p.angle)),
+      );
+      model.updateWorldMatrix(true, true);
+    }
     const blockTarget =
       jumpActive &&
       !!opponent &&

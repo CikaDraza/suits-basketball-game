@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test, { type TestContext } from 'node:test';
+import { Quaternion, Texture, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ANIMATION_PATHS } from '../src/game/assets/manifest';
+import { config } from '../src/game/data/gameConfig';
+import { duel } from '../src/game/entities/Duel';
+import { createHandContactPose } from '../src/game/entities/handContactPose';
+import { createImportedDefense } from '../src/game/entities/importedDefense';
+import { createSwipeArm } from '../src/game/entities/swipeArm';
+import { createDefaultProfile } from '../src/game/input/controlBindings';
+import type { Fighter } from '../src/game/simulation/types';
+import { connectPads, court, dt, input, restY } from './helpers/court';
+import { loadCharacter } from './helpers/loadCharacter';
+
+const swipe = config.defense.swipe;
+
+/** A seed whose first draw of the duel's random numbers `wanted` accepts. */
+function seedFor(wanted: (draw: number) => boolean) {
+  for (let seed = 1; ; seed++)
+    if (wanted(((Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)) return seed;
+}
+
+/**
+ * Shaq guards Chuck, who has the ball `gap` metres in front of him (or with his back to him):
+ * held at the chest, dribbled on the spot in `hand`, or, by a second player, going up for a shot.
+ */
+async function guard(
+  t: TestContext,
+  handling: 'hold' | 'dribble' | 'shot',
+  { gap = 0.85, behind = false, hand = 1 } = {},
+) {
+  const pads = handling === 'shot' ? connectPads(t) : null;
+  const court1v1 = await court(t, true);
+  const { player, setup, step } = court1v1,
+    opponent = court1v1.opponent!;
+  const p = setup('shaq', 'live');
+  const o = duel.players[1];
+  duel.owner = 1;
+  o.handling = handling === 'dribble' ? 'dribble' : 'hold';
+  o.hand = hand;
+  opponent.setTranslation({ x: 7, y: restY, z: 0 }, true);
+  player.setTranslation({ x: 7, y: restY, z: -5 }, true);
+  step(60); // he turns to the rim and stands
+  const side = o.angle + (behind ? Math.PI : 0);
+  const { x, z } = opponent.translation();
+  player.setTranslation(
+    { x: x + Math.sin(side) * gap, y: restY, z: z + Math.cos(side) * gap },
+    true,
+  );
+  p.angle = side + Math.PI;
+  step(10);
+  if (pads) {
+    // The second player holds the shot button: the ball goes up and the meter fills.
+    const shoot = createDefaultProfile().offense.gamepad.ACTION_A;
+    assert.ok(shoot?.kind === 'button');
+    pads[1].buttons[shoot.index] = { pressed: true, value: 1 };
+    step(10);
+    assert.ok(o.charge > 0, 'Chuck is going up for the shot');
+  }
+  /** Steps until `done`, at most `seconds`; whether it came. */
+  const until = (done: () => boolean, seconds = 2) => {
+    for (let tick = 0; tick < Math.round(seconds / dt) && !done(); tick++) step(1);
+    return done();
+  };
+  /** The swipes he starts in `seconds`, by hand, holding the button. */
+  const swipes = (seconds: number, each?: () => void) => {
+    const hands: number[] = [];
+    let last: Fighter['swipe'] = p.swipe;
+    for (let tick = 0; tick < Math.round(seconds / dt); tick++) {
+      each?.();
+      step(1);
+      if (p.swipe && p.swipe !== last) hands.push(p.swipe.hand);
+      last = p.swipe;
+    }
+    return hands;
+  };
+  assert.equal(duel.owner, 1);
+  return { p, o, opponent, step, until, swipes };
+}
+
+test('the first swipe at a dribble only finds it: the second, at the same hand and spot, knocks it loose', async (t) => {
+  const { p, until } = await guard(t, 'dribble');
+  assert.equal(duel.ballControl.mode, 'dribble');
+  const steals = duel.steals;
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null));
+  const first = p.swipe!;
+  assert.ok(until(() => first.hit));
+  assert.equal(duel.owner, 1, 'the first swipe does not take it');
+  assert.ok(p.swipeMark, 'it marks the hand and the spot');
+  assert.ok(until(() => p.swipe !== first && p.swipe !== null && p.swipe.hit));
+  assert.equal(duel.steals, steals + 1, 'the second one does');
+  assert.notEqual(duel.owner, 1);
+});
+
+test('a dribbler who moves the ball between the swipes keeps it, until he stops again', async (t) => {
+  const { p, opponent, until } = await guard(t, 'dribble', { gap: 0.75 });
+  const steals = duel.steals;
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe?.hit === true));
+  const first = p.swipe!;
+  // Half a metre along: he takes the ball away from the hand that went for it.
+  const { x, y, z } = opponent.translation();
+  opponent.setTranslation({ x, y, z: z + 0.45 }, true);
+  assert.ok(until(() => p.swipe !== first && p.swipe !== null && p.swipe.hit));
+  const second = p.swipe!;
+  assert.equal(duel.steals, steals, 'the ball moved: the second swipe only finds it again');
+  assert.equal(duel.owner, 1);
+  // Standing on with it there, the third swipe takes it.
+  assert.ok(until(() => p.swipe !== second && p.swipe !== null && p.swipe.hit));
+  assert.equal(duel.steals, steals + 1);
+});
+
+test('a dribbler who changes hands between the swipes keeps it, and the swipe goes for the other hand with the nearer arm', async (t) => {
+  const { p, o, until, step } = await guard(t, 'dribble');
+  const steals = duel.steals;
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe?.hit === true));
+  const first = p.swipe!;
+  const mark = p.swipeMark!;
+  assert.ok(mark);
+  input().setAction('actionA', false);
+  o.hand = -o.hand;
+  assert.ok(until(() => duel.ballControl.hand === o.hand && !duel.ballControl.crossing));
+  assert.ok(until(() => p.swipe === null));
+  input().setAction('actionA', true);
+  step(1);
+  const second = p.swipe!;
+  assert.ok(second && second !== first);
+  assert.ok(duel.time - mark.time < swipe.markFor, 'the mark still holds');
+  assert.notEqual(second.hand, first.hand, 'the nearer arm: the ball is on his other side now');
+  assert.ok(until(() => second.hit));
+  assert.equal(duel.steals, steals, 'another hand: the swipe only finds it');
+  assert.equal(duel.owner, 1);
+});
+
+test('the swipe at a dribble takes the arm on the ball’s side of him', async (t) => {
+  for (const hand of [1, -1]) {
+    await t.test(`dribbling with hand ${hand}`, async (t) => {
+      const { p, until } = await guard(t, 'dribble', { hand });
+      input().setAction('actionA', true);
+      assert.ok(until(() => p.swipe !== null));
+      const ball = duel.ball;
+      // His left shoulder is on his left: (cos, −sin) of the way he faces.
+      const left = (ball.x - p.x) * Math.cos(p.angle) - (ball.z - p.z) * Math.sin(p.angle);
+      assert.ok(Math.abs(left) > 0.05, `the ball ${left.toFixed(2)} m to one side`);
+      assert.equal(p.swipe!.hand, left > 0 ? 0 : 1);
+    });
+  }
+});
+
+test('a ball held facing him is swiped at with the right hand, then the left, and only rarely ripped', async (t) => {
+  const { swipes } = await guard(t, 'hold');
+  const keep = seedFor((draw) => draw > 0.5);
+  input().setAction('actionA', true);
+  const hands = swipes(swipe.duration * 3 - dt * 3, () => (duel.seed = keep));
+  assert.deepEqual(hands, [1, 0, 1]);
+  assert.equal(duel.owner, 1);
+  assert.ok(config.ai.stealChance * config.handling.holdStealFactor < 0.1);
+});
+
+test('the button does nothing while he holds the ball with his back to the defender', async (t) => {
+  const { p, swipes } = await guard(t, 'hold', { behind: true });
+  input().setAction('actionA', true);
+  assert.deepEqual(swipes(1.5), []);
+  assert.equal(p.swipe, null);
+  assert.equal(duel.owner, 1);
+});
+
+test('a swipe slaps down at a ball going up for a shot and may knock it loose', async (t) => {
+  const { p, o, step, until } = await guard(t, 'shot');
+  const strip = seedFor((draw) => draw < swipe.shotSlapChance);
+  const steals = duel.steals;
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null));
+  const slap = p.swipe!;
+  assert.equal(slap.hand, 1, 'the right hand first');
+  while (!slap.hit) {
+    assert.ok(o.charge > 0, 'still going up');
+    duel.seed = strip;
+    step(1);
+  }
+  assert.equal(duel.steals, steals + 1);
+  assert.notEqual(duel.owner, 1);
+});
+
+test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then its palm slaps down onto the ball, the other arm spread out', async (t) => {
+  const active = await loadCharacter('shaq');
+  t.after(active.dispose);
+  const loader = new GLTFLoader();
+  loader.register(() => ({ name: 'CPUSwipe', loadTexture: async () => new Texture() }));
+  const bytes = await readFile(`public/${ANIMATION_PATHS.shaq.defense}`);
+  const source = await loader.parseAsync(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    '',
+  );
+  const defense = createImportedDefense(active.model, source.scene, source.animations);
+  const hands = createHandContactPose(active.model, 'shaq');
+  const arm = createSwipeArm(hands.arms);
+  const forward = new Vector3(0, 0, 1);
+  // A ball held at his chest in front of him, on his left (facing +z his left is +x).
+  const ball = new Vector3(0.15, 1.2, 0.6);
+  const top = ball.y + config.ball.radius;
+  /** The left arm's swipe `time` seconds in, as the character poses it. */
+  const pose = (time: number) => {
+    active.reset();
+    const weight = arm.weight(time);
+    defense.poseFrame('spread', weight, 1);
+    defense.poseFrame('overhead', weight * arm.raised(time), 0);
+    active.model.updateWorldMatrix(true, true);
+    // Untouched bones keep their numbers exactly (a filmed rest pose is not quite unit length).
+    const kept = ['RightArm', 'RightForeArm', 'RightHand', 'LeftShoulder'].map((name) => ({
+      name,
+      quaternion: active.bones[name].quaternion.toArray(),
+    }));
+    arm.solve(0, time, ball, forward);
+    active.model.updateWorldMatrix(true, true);
+    for (const { name, quaternion } of kept)
+      assert.deepEqual(active.bones[name].quaternion.toArray(), quaternion, `${name} as posed`);
+    const socket = hands.arms[0].socket;
+    return {
+      palm: socket.getWorldPosition(new Vector3()),
+      down: -new Vector3(0, 0, 1).applyQuaternion(socket.getWorldQuaternion(new Quaternion())).y,
+    };
+  };
+  const swipe = config.defense.swipe;
+  assert.equal(arm.weight(swipe.slapFrom), 1);
+  assert.equal(arm.weight(swipe.hit), 1);
+  const up = pose(swipe.slapFrom),
+    on = pose(swipe.hit);
+  assert.ok(up.palm.y > top + 0.3, `up above the ball first: ${(up.palm.y - top).toFixed(2)} m`);
+  assert.ok(up.palm.y - on.palm.y > 0.25, `then down: ${(up.palm.y - on.palm.y).toFixed(2)} m`);
+  assert.ok(on.palm.distanceTo(arm.target) < up.palm.distanceTo(arm.target) + 1e-9);
+  assert.ok(Math.abs(arm.target.y - top) < 1e-9, 'onto the top of the ball');
+  assert.ok(on.palm.x > 0, 'with the arm on the ball’s side');
+  assert.ok(up.down > 0.9 && on.down > 0.9, 'palm down');
+  // Before and after the swipe the arm is the character's own.
+  assert.equal(arm.weight(0), 0);
+  assert.equal(arm.weight(swipe.duration), 0);
+});

@@ -53,14 +53,15 @@ import {
   layupClip,
   moveBall,
   moveFamily,
+  moveRate,
   moveTiming,
   raiseTime,
   releaseRate,
   startMove,
   stepMove,
-  stepsRate,
 } from '../simulation/shotMoves';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
+import { jabFoot, jabOffsets, jabReach, type JabOffsets } from '../simulation/jabStep';
 import type { Fighter, PlayerSlot, ShotKind } from '../simulation/types';
 import { isFreeMovement, isSoloPractice, practiceAttacker, useGameStore } from '../state/gameStore';
 import {
@@ -259,7 +260,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       eligible &&
       player.mode !== 'shoot' &&
       player.mode !== 'spin' &&
-      !player.shotPivot &&
+      !player.shotPivot?.shot &&
       !player.move &&
       player.shotInput === null;
     const sample = {
@@ -447,12 +448,12 @@ const turnToRim = (p: Fighter) => {
 const rimBehind = (p: Fighter) =>
   Math.abs(turnToRim(p)) > (c.shots.pivot.minAngleDeg * Math.PI) / 180;
 /**
- * He gathers the ball and turns on the foot of the side he turns toward to face the rim; the
- * shot starts once he does. The other foot swings round, so the body circles the planted one.
+ * He turns the short way to face `to` on the foot of the side he turns toward: the other foot
+ * swings round, so the body circles the planted one. `shot`: the turn to the rim a shot waits
+ * for.
  */
-function startShotPivot(i: number) {
-  const p = duel.players[i];
-  const turn = turnToRim(p);
+function startPivot(p: Fighter, to: number, shot: boolean) {
+  const turn = Math.atan2(Math.sin(to - p.angle), Math.cos(to - p.angle));
   const direction = turn >= 0 ? 1 : -1;
   const side = direction; // the left foot (+1, on his left) for a turn to the left
   const offset = c.shots.pivot.footOffset;
@@ -462,7 +463,13 @@ function startShotPivot(i: number) {
     z: p.z - side * offset * Math.sin(p.angle),
     direction,
     remaining: Math.abs(turn),
+    shot,
   };
+}
+/** He gathers the ball and pivots to face the rim; the shot starts once he does. */
+function startShotPivot(i: number) {
+  const p = duel.players[i];
+  startPivot(p, facing(p, rim.x, rim.z), true);
   p.shotHold = 0;
   p.handling = 'hold';
   if (p.mode === 'post') p.mode = 'idle';
@@ -553,19 +560,23 @@ function stickShotFor(
   return plain(inPaint(p) ? 'floater' : 'stepBack');
 }
 /**
- * The two steps of a layup along the baseline go to the rim's left (+1) or right (−1) as he
- * looks at it, whichever way along the baseline that is. Beside the rim, its left and right
- * point off the baseline: there they go toward it.
+ * Which way along the baseline a layup's two steps go, and with them its hand: to the rim's left
+ * (+1) as he looks at it the left hand. They go on the way he is going along the baseline, the
+ * hand on that side of the rim. From the spot, or going any other way, they go to the side the
+ * stick held (`side`), whichever way along the baseline that is; beside the rim, where its left
+ * and right point off the baseline, toward it, the stick's hand.
  */
-function baselineHeading(p: Fighter, side: 1 | -1) {
-  const toRim = facing(p, rim.x, rim.z);
+function baselineLayup(p: Fighter, side: 1 | -1) {
+  const tuning = c.animation.moves.baseline;
   // The rim's left as he faces it is (cos, −sin) of that heading: its way along the baseline.
-  const along = -side * Math.sin(toRim);
-  const way =
-    Math.abs(along) >= c.animation.moves.baseline.beside
-      ? Math.sign(along)
-      : Math.sign(rim.z - p.z) || side;
-  return way > 0 ? 0 : Math.PI;
+  const rimLeft = -Math.sin(facing(p, rim.x, rim.z));
+  const beside = Math.abs(rimLeft) < tuning.beside;
+  let way: number;
+  if (Math.abs(p.moveVZ) >= tuning.alongSpeed && Math.abs(p.moveVZ) > Math.abs(p.moveVX)) {
+    way = Math.sign(p.moveVZ);
+    if (!beside) side = way * rimLeft > 0 ? 1 : -1;
+  } else way = beside ? Math.sign(rim.z - p.z) || side : Math.sign(side * rimLeft);
+  return { heading: way > 0 ? 0 : Math.PI, side };
 }
 /** A shot begins on the shot button or a held right stick, before any turn or meter. */
 function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -1 | 0 | 1 = 0) {
@@ -576,17 +587,20 @@ function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -
   p.shotKind = kind;
   p.layupSide = side;
   p.move = null;
+  // He rises out of a jab still playing: its foot fades back under him.
+  p.jab = 0;
 }
 /**
  * The recording of a move takes him: a hook, the floater or a layup's two steps with the ball
  * in his hands, the step-back on one bounce of it. A layup straight in plays the recording of
- * the hand with the ball; one along the baseline the hand on that side of the rim, its left
- * hand to the rim's left.
+ * the hand with the ball; one along the baseline the hand on the side of the rim its steps go
+ * to, its left hand to the rim's left.
  */
 function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
   const p = duel.players[i];
-  const side = isLayup(kind) ? p.layupSide : 0;
-  const hand = side || (duel.ballControl.owner === i ? duel.ballControl.hand : p.hand);
+  const baseline = isLayup(kind) && p.layupSide ? baselineLayup(p, p.layupSide) : null;
+  if (baseline) p.layupSide = baseline.side;
+  const hand = baseline?.side ?? (duel.ballControl.owner === i ? duel.ballControl.hand : p.hand);
   if (duel.ballControl.owner === i) cancelDribbleSkill(duel.ballControl);
   if (p.mode === 'post') p.mode = 'idle';
   p.jab = 0;
@@ -594,7 +608,7 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
     p,
     isLayup(kind) ? layupClip(kind, hand) : kind,
     rim,
-    side ? baselineHeading(p, side) : null,
+    baseline?.heading ?? null,
   );
   if (kind !== 'stepBack') {
     p.handling = 'hold';
@@ -615,6 +629,8 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
  */
 function holdShot(i: number, dt: number) {
   const p = duel.players[i];
+  // A shot cuts a turn on the stance button short; its own turn to the rim it waits for.
+  if (p.shotPivot && !p.shotPivot.shot) p.shotPivot = null;
   if (p.shotPivot) {
     p.shotHold = 0;
     return;
@@ -712,7 +728,7 @@ function advanceMove(p: Fighter, dt: number) {
   const move = p.move!;
   const timing = moveTiming(move.clip);
   if (move.phase === 'steps') {
-    move.time = Math.min(timing.start, move.time + dt * stepsRate(move.clip));
+    move.time = Math.min(timing.start, move.time + dt * moveRate(move.clip));
     if (isStepBack(move.clip)) {
       // One bounce: back in his hand, he gathers it for the shot.
       if (p.handling === 'dribble' && move.elapsed >= c.ballControl.period) p.handling = 'hold';
@@ -741,6 +757,25 @@ const filmedMoveBall = (p: Fighter) =>
     : null;
 /** A layup gathers the ball into the recording's hands from its first step. */
 const gatheredMove = (p: Fighter) => p.move !== null && isLayup(moveFamily(p.move.clip));
+const jabCarry: JabOffsets = { hipsLeft: 0, hipsAhead: 0, footLeft: 0, footAhead: 0 };
+/**
+ * The spot the ball is carried from while Shaq jabs: held, it goes with his hips; dribbled, it
+ * bounces as far ahead as the foot that steps out, so his hand is in front of that foot. Anyone
+ * else's jab leaves the ball where it is.
+ */
+function jabBody(p: Fighter, body: PassPoint): PassPoint {
+  const reach = hasFilmedMoves(p.legend) ? jabReach(p.jab) : 0;
+  if (reach === 0) return body;
+  const step = jabOffsets(reach, p.jabFoot, jabCarry);
+  const ahead = p.handling === 'dribble' ? step.footAhead : step.hipsAhead;
+  const sin = Math.sin(p.angle),
+    cos = Math.cos(p.angle);
+  return {
+    x: body.x + step.hipsLeft * cos + ahead * sin,
+    y: body.y,
+    z: body.z - step.hipsLeft * sin + ahead * cos,
+  };
+}
 /** Player capsules a newly solid (loose/scored) ball is pushed out of. */
 const BALL_CLEARANCE = {
   players: bodies.players,
@@ -784,6 +819,26 @@ function defensiveFacing(i: number): number | null {
 function isLowDefender(slot: number) {
   return duel.players[slot].mode === 'post' && duel.ballState === 'held' && duel.owner === 1 - slot;
 }
+/**
+ * The opponent of `slot` meets a drive along (nx, nz), the unit line from `slot` to him, set:
+ * taking a charge, his forearm bar on the driver, or low in his stance and square to him.
+ */
+function setAgainst(slot: number, nx: number, nz: number) {
+  const o = duel.players[1 - slot];
+  const barGap =
+    o.defenseHands === 'brace' || o.defenseHands === 'forearm'
+      ? currentForearmGap(1 - slot, o.defenseHands)
+      : null;
+  return (
+    o.chargeStance ||
+    (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
+    (isLowDefender(1 - slot) &&
+      -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing)
+  );
+}
+/** Bodies touch once their capsules meet, give or take a thin skin. */
+const touching = (distance: number) =>
+  distance <= 2 * c.physics.radius + c.defense.hands.bodyContactSkin;
 
 /** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
 function forearmTargetAhead(slot: number) {
@@ -924,6 +979,68 @@ function loose(i: number, reason = 'gameplay-release') {
   p.charge = 0;
   p.mode = 'idle';
 }
+/** His back to `other`: the ball he holds is shielded from that side. */
+const backTo = (p: Fighter, other: PointXZ) =>
+  Math.sin(p.angle) * (other.x - p.x) + Math.cos(p.angle) * (other.z - p.z) < 0;
+/**
+ * One tick of the shot button in defense: a swipe at the attacker's ball, one hand at a time,
+ * from above down onto it. A ball held with his back to the defender is shielded: the button
+ * does nothing. A dribble is swiped at with the nearer hand; a held ball with the right hand,
+ * then the left. Each swipe reaches the ball at `swipe.hit`.
+ */
+function stepSwipe(i: number, pressing: boolean, dt: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  const tuning = c.defense.swipe;
+  const theirs = duel.owner === 1 - i && duel.ballState === 'held';
+  if (!theirs || (p.swipeMark && duel.time - p.swipeMark.time > tuning.markFor)) p.swipeMark = null;
+  if (p.swipe) {
+    p.swipe.time += dt;
+    if (!p.swipe.hit && p.swipe.time >= tuning.hit) {
+      p.swipe.hit = true;
+      if (theirs) swipeReaches(i);
+    }
+    if (p.swipe && p.swipe.time >= tuning.duration) p.swipe = null;
+  }
+  if (!pressing || p.swipe || !theirs) return;
+  if (o.handling === 'hold' && o.charge === 0 && backTo(o, p)) return;
+  const dribbling = o.handling === 'dribble' && o.charge === 0;
+  let hand = p.swipeNext;
+  if (dribbling) {
+    // The hand on the ball's side of him.
+    const left = (duel.ball.x - p.x) * Math.cos(p.angle) - (duel.ball.z - p.z) * Math.sin(p.angle);
+    hand = left > 0 ? 0 : 1;
+  } else p.swipeNext = p.swipeNext === 1 ? 0 : 1;
+  p.swipe = { hand, time: 0, hit: false };
+}
+/**
+ * A swipe reaches the ball, if it is within his reach. A ball raised for a shot is slapped
+ * down at its height and may go loose. A dribble goes loose on the second swipe at the same
+ * hand and spot: the first only marks them, and the attacker who moves the ball or changes
+ * hands is safe. A held ball facing him is ripped as rarely as ever.
+ */
+function swipeReaches(i: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  const tuning = c.defense.swipe;
+  if (dist(p, duel.ball) > tuning.reach) return;
+  let stripped: boolean;
+  if (o.charge > 0) stripped = random() < tuning.shotSlapChance;
+  else if (o.handling === 'dribble') {
+    const mark = p.swipeMark,
+      hand = duel.ballControl.hand;
+    stripped =
+      mark !== null &&
+      mark.hand === hand &&
+      Math.hypot(duel.ball.x - mark.x, duel.ball.z - mark.z) <= tuning.moved;
+    if (!stripped) p.swipeMark = { hand, x: duel.ball.x, z: duel.ball.z, time: duel.time };
+  } else stripped = !backTo(o, p) && random() < c.ai.stealChance * c.handling.holdStealFactor;
+  if (!stripped) return;
+  p.swipeMark = null;
+  duel.steals++;
+  loose(1 - i, 'steal');
+  if (fixedAttacker() === null) say('Hostile acquisition. Loose ball!');
+}
 type InboundReason = 'start' | 'score' | 'oob' | 'violation' | 'practice-reset';
 /** Ball to the left-sideline spot; POSITIONING starts, then the PASS_WINDOW. */
 function inbound(owner: number, reason: InboundReason) {
@@ -1049,7 +1166,23 @@ export function afterDuelPhysicsStep(world: World): void {
   }
   if (import.meta.env?.DEV) motionAudit.physics(world, duel, bodies);
 }
-/** Jab step: quick fake on the pivot foot. A nearby CPU defender may bite on it. */
+/**
+ * The jump button goes up only to block or for a ball in the air: on the ball's holder, at a
+ * shot or a pass, or for a loose ball above a standing pickup. Never with the ball in his own
+ * hands. Free movement has no ball in play: there it always jumps.
+ */
+function jumpForBall(i: number) {
+  if (freeMovement()) return true;
+  if (duel.ballState === 'held') return duel.owner === 1 - i;
+  if (duel.ballState === 'shot' || duel.ballState === 'smash' || duel.ballState === 'pass')
+    return true;
+  return duel.ballState === 'loose' && duel.ball.y >= c.ball.pickupHeight;
+}
+/**
+ * Jab step: a quick fake, one foot out ahead and back while the other stays down. Flicked to
+ * his left or right, the foot on that side steps; ahead or back, the right foot. A nearby CPU
+ * defender may bite on it, toward the flick.
+ */
 function jab(i: number, wx: number, wz: number) {
   const p = duel.players[i],
     o = duel.players[1 - i];
@@ -1057,6 +1190,7 @@ function jab(i: number, wx: number, wz: number) {
   p.jab = c.handling.jabDuration;
   p.jabX = wx / l;
   p.jabZ = wz / l;
+  p.jabFoot = jabFoot(p.angle, p.jabX, p.jabZ);
   duel.jabs++;
   sound('post');
   const cpuDefender = 1 - i === 1 && !duel.p2Human;
@@ -1726,7 +1860,7 @@ export function tickDuel(delta: number) {
       !p.move;
     if ((input.jump && !p.prevJump) || input.jumpPressed) {
       const id = import.meta.env?.DEV ? motionAudit.request(i, 'jump') : 0;
-      const accepted = requestSmallJump(p.jump, jumpAllowed);
+      const accepted = requestSmallJump(p.jump, jumpAllowed && jumpForBall(i));
       if (accepted) p.jump.commandId = id;
       if (import.meta.env?.DEV)
         motionAudit.decision(
@@ -1737,7 +1871,9 @@ export function tickDuel(delta: number) {
           p.jump.reason || undefined,
         );
     }
-    if (stepSmallJump(p.jump, dt, jumpAllowed)) {
+    // Given the ball while he crouches for it, he stays down with it.
+    const withBall = duel.ballState === 'held' && duel.owner === i && !freeMovement();
+    if (stepSmallJump(p.jump, dt, jumpAllowed && !withBall)) {
       b.setLinvel({ x: b.linvel().x, y: c.smallJump.launchSpeed, z: b.linvel().z }, true);
       if (import.meta.env?.DEV)
         motionAudit.executed(i, p.jump.commandId, 'jump', {
@@ -1850,6 +1986,10 @@ export function tickDuel(delta: number) {
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
           if (!owner) p.defenseReleased = false;
+          // With the ball he turns on one foot as into a shot: his back to the rim into the
+          // post, his face to it out of it.
+          if (owner && p.charge === 0 && p.shotInput === null)
+            startPivot(p, facing(p, rim.x, rim.z) + (p.mode === 'post' ? Math.PI : 0), false);
           sound('post');
           say(
             i === 0 ? 'Back down. Business is personal.' : 'Chuck: “You cannot move this office.”',
@@ -2034,10 +2174,24 @@ export function tickDuel(delta: number) {
         }
       }
     }
-    // ---- release a short tap to jab; a continuing press commits straight to the dribble
+    // ---- release a short tap to jab; a continuing press commits straight to the dribble.
+    // Dribbling on the spot (a human player), a press from the middle waits the same tap window
+    // without moving or turning him: let go in time it is a jab, held on it runs him.
     const stick = Math.min(1, Math.hypot(input.x, input.z));
+    const pressed = stick > c.player.minMove;
     const holding = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    if (holding && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
+    const dribbleJab =
+      human &&
+      owner &&
+      p.handling === 'dribble' &&
+      duel.ballControl.owner === i &&
+      !duel.ballControl.crossing &&
+      duel.ballControl.skill === null &&
+      p.mode === 'idle' &&
+      p.jump.grounded &&
+      (p.dirHeld > 0 || (!p.jabLatch && Math.hypot(p.moveVX, p.moveVZ) < c.handling.jabStandSpeed));
+    let jabWait = false;
+    if ((holding || dribbleJab) && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
       const action =
         input.heldFor === undefined
           ? stepHeldMovement(p, input.x, input.z, dt, c.player.minMove, c.handling.jabTapWindow)
@@ -2069,19 +2223,30 @@ export function tickDuel(delta: number) {
           if (accepted) motionAudit.executed(i, id, 'jab', { evidence: 'jab-started' });
         }
       } else if (action === 'dribble') {
-        p.handling = 'dribble';
+        // The press goes on and moves him: a jab still playing gives way to it.
         p.jab = 0;
-        duel.dribbles++;
-        sound('dribble');
-        if (import.meta.env?.DEV) {
-          const id = motionAudit.request(i, 'dribble');
-          motionAudit.decision(i, id, 'dribble', 'accepted');
-          motionAudit.executed(i, id, 'dribble', { evidence: 'held-movement-classified' });
+        p.jabLatch = pressed;
+        if (holding) {
+          p.handling = 'dribble';
+          duel.dribbles++;
+          sound('dribble');
+          if (import.meta.env?.DEV) {
+            const id = motionAudit.request(i, 'dribble');
+            motionAudit.decision(i, id, 'dribble', 'accepted');
+            motionAudit.executed(i, id, 'dribble', { evidence: 'held-movement-classified' });
+          }
         }
       }
-    } else cancelHeldMovement(p);
+      // A press still being told apart from a jab holds him where he dribbles, facing as he
+      // was, from its first tick (a touch can arrive with no time held yet).
+      jabWait = dribbleJab && pressed && action !== 'dribble';
+    } else {
+      cancelHeldMovement(p);
+      if (pressed) p.jabLatch = true;
+    }
+    if (!pressed) p.jabLatch = false;
     const anchored = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    const moving = disabled || anchored || p.chargeStance || staggering ? 0 : stick;
+    const moving = disabled || anchored || jabWait || p.chargeStance || staggering ? 0 : stick;
     const pivoting = !disabled && p.shotPivot !== null;
     const direction = stickToWorld(input.x, input.z);
     p.moving = moving;
@@ -2183,7 +2348,7 @@ export function tickDuel(delta: number) {
     let x = 0,
       z = 0;
     if (!disabled) {
-      if (!anchored && !p.chargeStance && !staggering) {
+      if (!anchored && !jabWait && !p.chargeStance && !staggering) {
         x = (p.sliding ? sideX * slideSide * stick : direction.x) * speed;
         z = (p.sliding ? sideZ * slideSide * stick : direction.z) * speed;
       }
@@ -2250,6 +2415,17 @@ export function tickDuel(delta: number) {
         if (distance > 1e-5 && distance < contactRange) {
           const nx = (o.x - p.x) / distance,
             nz = (o.z - p.z) / distance;
+          const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
+          x -= excess * nx;
+          z -= excess * nz;
+        }
+      }
+      // A set defender stops a drive into his chest: touching him, the driver only leans on,
+      // and keeps whatever of his stick goes past him.
+      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5 && touching(distance)) {
+        const nx = (o.x - p.x) / distance,
+          nz = (o.z - p.z) / distance;
+        if (setAgainst(i, nx, nz)) {
           const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
           x -= excess * nx;
           z -= excess * nz;
@@ -2386,8 +2562,11 @@ export function tickDuel(delta: number) {
         say('Out of gas. In a three-piece suit.', i);
       }
     }
-    // steals: a two-hand hold at the chest is much harder to rip than a live dribble
+    // A human defender's shot button swipes at the ball, one hand at a time.
+    if (human) stepSwipe(i, input.r && !p.chargeStance && !staggering && !disabled, dt);
+    // CPU steals: a two-hand hold at the chest is much harder to rip than a live dribble
     if (
+      !human &&
       duel.owner === 1 - i &&
       input.r &&
       !p.chargeStance &&
@@ -2634,53 +2813,68 @@ export function tickDuel(delta: number) {
   // ---- body contact
   const [a, b] = duel.players,
     d = dist(a, b) || 0.001;
-  if (bodies.players[1] && d < c.physics.radius * 2 + c.physics.contactPadding) {
-    duel.players.forEach((p, i) => {
-      const o = duel.players[1 - i];
-      const nx = (o.x - p.x) / d,
-        nz = (o.z - p.z) / d;
-      const pressing = p.moveVX * nx + p.moveVZ * nz > c.player.minMove;
-      if (o.mode === 'down' && pressing && p.mode !== 'down' && p.grace <= 0) {
-        p.mode = 'down';
-        p.fallBackward = false;
-        p.timer = c.player.downDuration;
-        if (duel.owner === i) loose(i, 'trip-contact');
-        p.mode = 'down';
-        impact(p, true);
-        say('Trip hazard. No workers’ comp.', i);
-      } else if (
-        p.mode !== 'down' &&
-        p.mode !== 'stun' &&
-        p.jump.grounded &&
-        o.jump.grounded &&
-        !isLowDefender(i) &&
-        pressing &&
-        p.cooldown <= 0
-      ) {
-        const power =
-          c.player[p.legend].power *
-          (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
-          (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
-        const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
-        const barGap =
-          o.defenseHands === 'brace' || o.defenseHands === 'forearm'
-            ? currentForearmGap(1 - i, o.defenseHands)
-            : null;
-        const planted =
-          o.chargeStance ||
-          (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
-          (isLowDefender(1 - i) &&
-            -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing);
-        if (planted && d > c.physics.radius * 2 + c.defense.hands.bodyContactSkin) return;
-        const kick = power * ratio * (planted ? c.defense.hands.plantedBumpScale : 1);
-        o.vx += nx * kick;
-        o.vz += nz * kick;
-        p.cooldown = c.player.bumpCooldown;
-        duel.bumps++;
-        impact(p);
-      }
-    });
-  }
+  duel.players.forEach((p, i) => {
+    const o = duel.players[1 - i];
+    const nx = (o.x - p.x) / d,
+      nz = (o.z - p.z) / d;
+    const into = p.moveVX * nx + p.moveVZ * nz;
+    const pressing = into > c.player.minMove;
+    // One bump a drive: he eases off before his next one, so steady pressure only leans.
+    if (!pressing) p.bumpReady = true;
+    if (!bodies.players[1] || d >= c.physics.radius * 2 + c.physics.contactPadding) return;
+    if (o.mode === 'down' && pressing && p.mode !== 'down' && p.grace <= 0) {
+      p.mode = 'down';
+      p.fallBackward = false;
+      p.timer = c.player.downDuration;
+      if (duel.owner === i) loose(i, 'trip-contact');
+      p.mode = 'down';
+      impact(p, true);
+      say('Trip hazard. No workers’ comp.', i);
+    } else if (
+      // Contact range only readies arms, lean and hips: the bump waits for the bodies to touch.
+      touching(d) &&
+      p.bumpReady &&
+      p.mode !== 'down' &&
+      p.mode !== 'stun' &&
+      p.jump.grounded &&
+      o.jump.grounded &&
+      !isLowDefender(i) &&
+      pressing &&
+      p.cooldown <= 0
+    ) {
+      // Along the line between them, as hard as the drive is square to it: head-on in full,
+      // past a shoulder only a little.
+      const square = into / Math.hypot(p.moveVX, p.moveVZ);
+      const power =
+        c.player[p.legend].power *
+        (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
+        (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
+      const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
+      const kick = power * ratio * square;
+      const set = setAgainst(i, nx, nz);
+      // A set defender gives a short step and the driver takes the weight: he is stopped
+      // and rocked back. Anyone else takes the whole bump. Either way the driver gives back
+      // a little of his drive: past a shoulder, that bends his path.
+      const shoved = set ? kick * c.defense.hands.plantedBumpScale : kick;
+      o.vx += nx * shoved;
+      o.vz += nz * shoved;
+      p.vx -= nx * into * c.player.bumpRecoil;
+      p.vz -= nz * into * c.player.bumpRecoil;
+      const taker = set ? p : o;
+      taker.nudgedAt = duel.time;
+      taker.nudgeYaw = set ? Math.atan2(-nx, -nz) : Math.atan2(nx, nz);
+      p.bumpReady = false;
+      p.cooldown = c.player.bumpCooldown;
+      duel.bumps++;
+      impact(p);
+      if (import.meta.env?.DEV)
+        motionRecorder.event(
+          'contact.bump',
+          { target: 1 - i, gap: d - 2 * c.physics.radius, square, set, shoved },
+          { slot: i, reason: 'touch' },
+        );
+    }
+  });
   // ---- ball
   const ball = bodies.ball;
   if (ball && !freeMovement()) {
@@ -2702,7 +2896,7 @@ export function tickDuel(delta: number) {
         duel.ballControl,
         duel.owner,
         p.legend,
-        body,
+        jabBody(p, body),
         p.angle,
         p.handling,
         p.hand,

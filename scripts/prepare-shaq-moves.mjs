@@ -20,6 +20,9 @@
 //      classic shot's upper body (shaq_shoot_clean.glb) rises with the meter, as the classic
 //      shot's layer plays it (src/game/entities/importedShot.ts);
 //    - the running floater: the hook's arms for the hand with the ball, same second.
+// 3. Measures the jab: the layup's first step, the right foot out while the left one stays
+//    down (animation.moves.jab): where his hips and that foot go. The simulation carries the
+//    ball with them; the renderer plays the step's legs, hips and back (importedJab.ts).
 import { writeFile } from 'node:fs/promises';
 import { Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -39,9 +42,14 @@ const HOOK = 'public/models/animations/shaq_hook_clean.glb';
 const LAYUP = 'public/models/animations/shaq_layup_clean.glb';
 const SHOT = 'public/models/animations/shaq_shoot_clean.glb';
 const tuning = config.animation.moves;
-/** The meter takes the two steps into the classic shot from here; its arms hold from `set`. */
-const PULL_UP = tuning.layupJumper.start;
-const PULL_UP_SET = PULL_UP + GREEN_END;
+/**
+ * The meter takes the two steps into the classic shot from here, the steps going on at the
+ * layup's `rate` while its arms rise at their own meter: the green meets the ball at his
+ * forehead at `forehead` of the steps. Its arms hold from `set`.
+ */
+const PULL_UP_RATE = tuning.layupJumper.rate;
+const PULL_UP = tuning.layupJumper.forehead - GREEN_START * PULL_UP_RATE;
+const PULL_UP_SET = PULL_UP + GREEN_END * PULL_UP_RATE;
 /**
  * The frames kept per move. `arms` lays another recording's arms over the two steps; `shot`
  * the classic shot's upper body from the meter's start.
@@ -60,8 +68,8 @@ const MOVES = {
   floater: { file: LAYUP, clip: 'shaq_layup_right', hand: 'Right', from: 2.4, to: 3.6 },
   layupRight: layup('shaq_layup_right', 'Right'),
   layupLeft: layup('shaq_layup_left', 'Left'),
-  layupJumperRight: layup('shaq_layup_right', 'Right', { shot: PULL_UP }),
-  layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP }),
+  layupJumperRight: layup('shaq_layup_right', 'Right', { shot: PULL_UP, rate: PULL_UP_RATE }),
+  layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP, rate: PULL_UP_RATE }),
   runningFloaterRight: layup('shaq_layup_right', 'Right', { arms: 'shaq_hook' }),
   runningFloaterLeft: layup('shaq_layup_left', 'Left', { arms: 'shaq_hook_left' }),
 };
@@ -186,9 +194,11 @@ function measure(name, move) {
           into,
         );
     if (upper.length && time >= move.shot) {
-      // From the pose he has when the meter starts, as the classic shot's layer blends in.
-      const weight = smooth(Math.min(1, (time - move.shot) / blendIn));
-      const at = shotClipTime(time - move.shot);
+      // From the pose he has when the meter starts, as the classic shot's layer blends in: the
+      // meter's seconds, while the steps under it play `rate` of theirs a second.
+      const charge = (time - move.shot) / move.rate;
+      const weight = smooth(Math.min(1, charge / blendIn));
+      const at = shotClipTime(charge);
       for (const track of upper)
         track.bone.quaternion.slerpQuaternions(
           track.from,
@@ -277,7 +287,7 @@ function measure(name, move) {
   const measured =
     below.time + ((forehead - below.at.y) / (above.at.y - below.at.y)) * (above.time - below.time);
   // The classic shot's arms meet the green at the forehead by its own meter (shotClipTime).
-  const foreheadTime = upper.length ? move.shot + GREEN_START : measured;
+  const foreheadTime = upper.length ? move.shot + GREEN_START * move.rate : measured;
   const late = balls.find(({ time }) => time >= ball.release - 1e-6) ?? balls.at(-1);
   const early = balls.find(({ time }) => time >= late.time - 0.1 - 1e-6);
   // The aim: where the releasing hand carries the ball across the court, from the start's facing;
@@ -302,16 +312,73 @@ function measure(name, move) {
   };
 }
 
+/**
+ * The jab: the layup's first step (animation.moves.jab), the right foot out ahead and down while
+ * the left one stays where it stands. Per frame, from the first one and in the frame his hips
+ * faced then: where his hips go and where the right foot goes, to his left and ahead. A jab with
+ * the left foot is its mirror image.
+ */
+function measureJab() {
+  const { from, to } = tuning.jab;
+  const model = clone(active.scene);
+  isolateWalkingCharacter(model);
+  const bones = {};
+  model.traverse((node) => node.isBone && (bones[node.name.replace(/^mixamorig:?/, '')] = node));
+  const clip = recordings[LAYUP].animations.find(({ name }) => name === 'shaq_layup_right');
+  if (!clip) throw new Error(`Missing shaq_layup_right in ${LAYUP}`);
+  const tracks = clip.tracks.flatMap((track) => {
+    const [node, property] = track.name.split('.');
+    const bone = bones[node.replace(/^mixamorig:?/, '')];
+    if (!bone) throw new Error(`Missing bone for ${track.name}`);
+    return property === 'quaternion' || (property === 'position' && bone === bones.Hips)
+      ? [{ bone, property, sample: track.createInterpolant() }]
+      : [];
+  });
+  model.updateWorldMatrix(true, true);
+  const restInverse = bones.Hips.getWorldQuaternion(new Quaternion()).invert();
+  const facing = new Vector3();
+  const frames = [];
+  let start;
+  for (let frame = Math.round(from * FPS); frame <= Math.round(to * FPS); frame++) {
+    for (const track of tracks) {
+      const value = track.sample.evaluate(frame / FPS);
+      if (track.property === 'quaternion') track.bone.quaternion.fromArray(value).normalize();
+      else track.bone.position.fromArray(value);
+    }
+    model.updateWorldMatrix(true, true);
+    const hips = bones.Hips.getWorldPosition(new Vector3()),
+      foot = bones.RightFoot.getWorldPosition(new Vector3());
+    if (!start) {
+      facing
+        .set(0, 0, 1)
+        .applyQuaternion(bones.Hips.getWorldQuaternion(new Quaternion()).multiply(restInverse));
+      start = { yaw: Math.atan2(facing.x, facing.z), hips, foot };
+    }
+    // To his left and ahead, as the moves' hips are.
+    const local = (point, origin) => {
+      const dx = point.x - origin.x,
+        dz = point.z - origin.z;
+      return [
+        dx * Math.cos(start.yaw) - dz * Math.sin(start.yaw),
+        dx * Math.sin(start.yaw) + dz * Math.cos(start.yaw),
+      ];
+    };
+    frames.push(...local(hips, start.hips), ...local(foot, start.foot));
+  }
+  return { clip: clip.name, from, to, stride: 4, frames: frames.map(round) };
+}
+
 const measured = Object.fromEntries(
   Object.entries(MOVES).map(([name, move]) => [name, measure(name, move)]),
 );
+const jab = measureJab();
 // The measured forehead only goes to the report: JSON leaves out what is undefined.
 const moves = Object.fromEntries(
   Object.entries(measured).map(([name, move]) => [name, { ...move, measuredForehead: undefined }]),
 );
 await writeFile(
   PATH,
-  await format(JSON.stringify({ fps: FPS, stride: 7, moves }), {
+  await format(JSON.stringify({ fps: FPS, stride: 7, moves, jab }), {
     ...(await resolveConfig(PATH)),
     parser: 'json',
   }),
@@ -334,6 +401,12 @@ console.log(
           },
         ]),
       ),
+      jab: {
+        frames: jab.frames.length / jab.stride,
+        hipsAhead: jab.frames.at(-3),
+        footAhead: jab.frames.at(-1),
+        footLeft: jab.frames.at(-2),
+      },
     },
     null,
     2,

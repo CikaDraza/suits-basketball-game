@@ -47,6 +47,7 @@
     "fumbleInterval": 2.7,
     "fumbleChance": 0.48,
     "bumpCooldown": 0.5,
+    "bumpRecoil": 0.3,
     "modeCooldown": 0.22,
     "minMove": 0.15,
     "jukeImpulse": 1.6,
@@ -81,40 +82,42 @@
       "releaseBlend": 0.08,
       "blendOut": 0.3
     },
+    "dunkGrip": { "armsBlend": 0.12, "gripBlend": 0.1 },
     "moves": {
       "hook": { "set": 3.4, "end": 3.767, "releaseRate": 1.5, "offAim": 60, "turnTime": 0.5 },
       "floater": { "set": 3.5, "end": 3.6, "releaseRate": 1, "offAim": 12, "turnTime": 0.25 },
       "stepBack": { "from": 1.6, "to": 2.4, "rate": 1, "turnTime": 0.2 },
       "layup": {
         "from": 2.2,
-        "rate": 1,
+        "rate": 1.25,
         "set": 3.5,
         "end": 3.6,
-        "releaseRate": 1,
+        "releaseRate": 1.25,
         "offAim": 12,
         "turnTime": 0.25
       },
       "layupJumper": {
         "from": 2.2,
-        "rate": 1,
-        "start": 2.54,
+        "rate": 1.25,
+        "forehead": 3.09,
         "end": 3.6,
-        "releaseRate": 1,
+        "releaseRate": 1.25,
         "offAim": 8,
         "turnTime": 0.25
       },
       "runningFloater": {
         "from": 2.2,
-        "rate": 1,
+        "rate": 1.25,
         "set": 3.4,
         "end": 3.6,
-        "releaseRate": 1,
+        "releaseRate": 1.25,
         "offAim": 30,
         "turnTime": 0.25,
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
-      "baseline": { "bendFrom": 2.5, "turnTime": 0.3, "beside": 0.5 },
+      "baseline": { "turnFrom": 2.95, "turnTime": 0.3, "beside": 0.5, "alongSpeed": 0.5 },
+      "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3
@@ -417,9 +420,10 @@
     }
   },
   "handling": {
-    "jabTapWindow": 0.1,
+    "jabTapWindow": 0.3,
     "jabDuration": 0.34,
     "jabCooldown": 0.2,
+    "jabStandSpeed": 0.8,
     "jabFakeRange": 2.6,
     "biteChance": 0.6,
     "jabBite": 0.42,
@@ -503,6 +507,17 @@
     "blendDuration": 0.14
   },
   "defense": {
+    "swipe": {
+      "duration": 0.7,
+      "slapFrom": 0.28,
+      "hit": 0.49,
+      "reach": 1.3,
+      "moved": 0.3,
+      "markFor": 2,
+      "shotSlapChance": 0.5,
+      "above": 0.5,
+      "dribbleHandHeight": 0.85
+    },
     "hands": {
       "waveRate": 2.5,
       "waveAmplitude": 0.3,

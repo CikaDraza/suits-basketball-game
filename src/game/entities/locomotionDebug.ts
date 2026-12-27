@@ -6,6 +6,7 @@ import type { createImportedJump } from './importedJump';
 import type { createImportedPush } from './importedPush';
 import type { createImportedShot } from './importedShot';
 import type { createImportedMove } from './importedMove';
+import type { createImportedJab } from './importedJab';
 
 type Point = { x: number; y: number; z: number };
 export interface MovementRequest {
@@ -57,6 +58,7 @@ export interface LocomotionSnapshot {
   importedPush?: ReturnType<typeof createImportedPush>['debug'];
   importedShot?: ReturnType<typeof createImportedShot>['debug'];
   importedMove?: ReturnType<typeof createImportedMove>['debug'];
+  importedJab?: ReturnType<typeof createImportedJab>['debug'];
   feet: {
     planted: boolean;
     target: Point;

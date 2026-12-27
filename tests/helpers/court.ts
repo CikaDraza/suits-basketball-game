@@ -19,6 +19,20 @@ import { useSceneStore } from '../../src/game/state/sceneStore';
 
 const initialized = RAPIER.init();
 export const dt = 1 / config.physics.timestep;
+/**
+ * The touch sticks are timed by performance.now, which in the game moves on with the court.
+ * Here it moves a tick at a time too, so a press held for some ticks lasts that long.
+ */
+const clocks = new WeakMap<TestContext, { now: number }>();
+function courtClock(t: TestContext) {
+  let clock = clocks.get(t);
+  if (!clock) {
+    const started = { now: performance.now() };
+    t.mock.method(performance, 'now', () => started.now);
+    clocks.set(t, (clock = started));
+  }
+  return clock;
+}
 export const restY = config.physics.halfHeight + config.physics.radius;
 export const { worldToStick } = createMovementTransform(config.camera.inputAngle);
 export const input = () => useInputStore.getState();
@@ -26,6 +40,7 @@ export const input = () => useInputStore.getState();
 /** The real simulation on a physical floor, without a renderer. */
 export async function court(t: TestContext, withOpponent = false) {
   await initialized;
+  const clock = courtClock(t);
   const world = new RAPIER.World({ x: 0, y: config.physics.gravity[1], z: 0 });
   world.timestep = dt;
   world.createCollider(
@@ -82,6 +97,7 @@ export async function court(t: TestContext, withOpponent = false) {
       tickDuel(dt);
       world.step();
       afterDuelPhysicsStep(world);
+      clock.now += dt * 1000;
     }
   }
 

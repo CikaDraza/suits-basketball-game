@@ -35,7 +35,18 @@ Guranje obema rukama: drži dugme za stav (L1/LB, Q/J) i dvaput brzo pritisni R1
 Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. Pritisak na
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
-obe podignute ruke računaju se kao contest. Četiri Axis smera mogu se podesiti
+obe podignute ruke računaju se kao contest. □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
+dlanom odozgo dole na nju (0,7 s po zamahu). Na driblovanu loptu ide bliža ruka: prvi zamah
+samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
+ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
+leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
+pola slučajeva. Ovo važi za igrača; CPU branilac krade po starom pravilu.
+Sudar tela: bump čeka da se tela stvarno dodirnu (kapsule na 4 cm). Ide po liniji između
+njih, jak onoliko koliko naboj ide pravo u drugog igrača, pa prolaz uz rame samo malo
+skrene putanju. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
+novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
+napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu
+i dalje se samo naslanja. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
 
 Desna palica prati telo igrača i kameru: ka strani lopte daje dva brza bočna
@@ -55,9 +66,13 @@ Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve p
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
-ruke u odbrani, i □/△/○/✕. Posle gubitka poseda u otvorenoj igri igrač može odmah
+ruke u odbrani, i □/△/○/✕. Skok (△/Y na gamepadu, F na tastaturi) radi samo bez lopte: na
+blok igrača sa loptom, na šut ili dodavanje u vazduhu i za odbijenu loptu iznad 1,7 m. Sa
+loptom u rukama dugme za skok ne radi ništa. Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
-odbrani. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
+odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: noga na strani
+okreta stoji, a druga ide u krug. Prvi pritisak ga okrene leđima košu, a sledeći licem ka
+košu. Šut u toku tog okreta ga prekida i odmah kreće. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
 spusti u raširene ruke i tu ostaje. LS u stavu pomera samo noge, a ramena i ruke ostaju
 u pozi stava. RS ili □/X preuzimaju ruke i prekidaju ulaz u niski stav. Kod Shaqa ruke
 tada uzimaju poze iz snimljenog stava: neutralno su raširene levo i desno, RS u stranu
@@ -113,7 +128,7 @@ penje.
 
 [Shaq: snimljeni šut, okret na pivot nozi i šut metar](docs/shaq-shot.md).
 
-[Shaq: hook, floater, step-back na RS, dvokorak iz sprinta i finta šuta](docs/shaq-moves.md).
+[Shaq: hook, floater, step-back na RS, dvokorak iz sprinta, finta šuta i jab step](docs/shaq-moves.md).
 
 [Gameplay Foundation v2: plan, status S00–S16 i regresioni baseline](plan.md).
 

@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { config } from '../src/game/data/gameConfig';
+import { duel } from '../src/game/entities/Duel';
+import { connectPads, court, distance, dt, input, restY, worldToStick } from './helpers/court';
+
+const { radius } = config.physics;
+const skin = config.defense.hands.bodyContactSkin;
+const ticks = (seconds: number) => Math.round(seconds / dt);
+
+/**
+ * Shaq with the ball at `from`, dribbling on the spot, and Chuck at `chuck` facing him: upright,
+ * or set in his low stance on the second player's L1.
+ */
+async function meet(
+  t: TestContext,
+  from: { x: number; z: number },
+  chuck: { x: number; z: number },
+  stance: boolean,
+) {
+  const [, pad] = connectPads(t);
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  const o = duel.players[1];
+  p.handling = 'dribble';
+  player.setTranslation({ ...from, y: restY }, true);
+  opponent!.setTranslation({ ...chuck, y: restY }, true);
+  o.angle = Math.atan2(from.x - chuck.x, from.z - chuck.z);
+  step(5);
+  if (stance) {
+    pad.buttons[4] = { pressed: true, value: 1 };
+    step(2);
+    pad.buttons[4] = { pressed: false, value: 0 };
+    step(20);
+    assert.equal(o.mode, 'post', 'Chuck is down in his stance');
+  }
+  const gap = () => distance(player.translation(), opponent!.translation()) - 2 * radius;
+  /** Shaq's stick, in world terms. */
+  const drive = (x: number, z: number) => {
+    const stick = worldToStick(x, z);
+    input().setAxis(stick.x, stick.z);
+  };
+  return { p, o, player, opponent: opponent!, step, gap, drive };
+}
+
+test('a drive is no bump while there is still air between the bodies: it waits for them to touch', async (t) => {
+  const { o, opponent, step, gap, drive } = await meet(t, { x: 7, z: 0 }, { x: 4.6, z: 0 }, false);
+  const start = opponent.translation();
+  drive(-1, 0);
+  let bumpedAt: number | null = null;
+  for (let tick = 0; tick < ticks(2) && bumpedAt === null; tick++) {
+    const before = gap(),
+      bumps = duel.bumps;
+    if (before > skin + 0.05)
+      assert.ok(distance(opponent.translation(), start) < 0.001, `Chuck moved ${before} m away`);
+    step(1);
+    if (duel.bumps > bumps) bumpedAt = before;
+  }
+  assert.ok(bumpedAt !== null, 'the bodies met');
+  assert.ok(bumpedAt <= skin + 0.05, `bumped ${bumpedAt.toFixed(3)} m apart`);
+  // Chuck was not set: he takes the bump, rocked the way it goes.
+  assert.ok(duel.time - o.nudgedAt < 0.05);
+  assert.ok(Math.cos(o.nudgeYaw - -Math.PI / 2) > 0.99, 'rocked back toward the rim');
+});
+
+test('a drive straight into a set defender’s chest is stopped: the driver takes the weight, the defender gives a short step', async (t) => {
+  const { p, player, opponent, step, gap, drive } = await meet(
+    t,
+    { x: 7, z: 0 },
+    { x: 4.6, z: 0 },
+    true,
+  );
+  drive(-1, 0);
+  const bumps = duel.bumps;
+  let speed = 0;
+  for (let tick = 0; tick < ticks(2) && gap() > 0.002; tick++) {
+    step(1);
+    speed = Math.max(speed, -player.linvel().x);
+  }
+  assert.ok(speed > 2, `he came in at ${speed.toFixed(2)} m/s`);
+  const met = opponent.translation();
+  step(ticks(0.1));
+  assert.equal(duel.bumps, bumps + 1);
+  assert.ok(duel.time - p.nudgedAt < 0.15, 'Shaq is rocked');
+  assert.ok(Math.cos(p.nudgeYaw - Math.PI / 2) > 0.99, 'back the way he came');
+  step(ticks(0.4));
+  // Leaning on him now: he gets no further than a set defender gives.
+  const leaning = opponent.translation();
+  for (let tick = 0; tick < ticks(1.5); tick++) {
+    step(1);
+    assert.ok(
+      -player.linvel().x <= config.defense.hands.pressureApproachSpeed + 0.05,
+      `driving on at ${-player.linvel().x}`,
+    );
+    assert.ok(gap() < skin, 'still on him');
+  }
+  assert.equal(duel.bumps, bumps + 1, 'one bump for one drive');
+  const step1 = distance(leaning, met),
+    given = distance(opponent.translation(), met);
+  assert.ok(step1 > 0.03 && step1 < 0.3, `a short step: ${step1.toFixed(2)} m`);
+  assert.ok(given < 1, `the set defender gave ${given.toFixed(2)} m in 2 s`);
+});
+
+test('past a shoulder the contact bends his path a little: he keeps going the way his stick says', async (t) => {
+  // Shaq comes past Chuck's shoulder, the bodies overlapping by 4 cm as he goes by.
+  const offset = 2 * radius - 0.04;
+  const { player, opponent, step, drive } = await meet(
+    t,
+    { x: 7, z: offset },
+    { x: 4.6, z: 0 },
+    false,
+  );
+  drive(-1, 0);
+  const bumps = duel.bumps;
+  let before = 0;
+  for (let tick = 0; tick < ticks(1.5) && player.translation().x > 5.6; tick++) {
+    step(1);
+    before = -player.linvel().x;
+  }
+  const chuck = opponent.translation();
+  for (let tick = 0; tick < ticks(1.5) && player.translation().x > 3.4; tick++) step(1);
+  assert.ok(player.translation().x <= 3.4, 'he got past');
+  const v = player.linvel();
+  assert.ok(-v.x > 0.85 * before, `on at ${(-v.x).toFixed(2)} of ${before.toFixed(2)} m/s`);
+  assert.ok(Math.abs(v.z) < 0.3 * -v.x, 'still along his stick');
+  const bent = player.translation().z - offset;
+  assert.ok(bent > 0.01 && bent < 0.15, `his path bent ${bent.toFixed(3)} m`);
+  assert.ok(distance(opponent.translation(), chuck) < 0.25, 'Chuck only brushed');
+  assert.ok(duel.bumps - bumps <= 1);
+});
+
+test('backing into his guard, the bodies stay leaning while he presses: a new press is a new bump', async (t) => {
+  const { p, player, opponent, step, gap, drive } = await meet(
+    t,
+    { x: 4.5, z: 0 },
+    { x: 1.9, z: 4 },
+    true,
+  );
+  // L1 with the ball: he turns his back to the rim. Then Chuck behind him, toward the rim.
+  input().setAction('actionB', true);
+  step(2);
+  input().setAction('actionB', false);
+  step(ticks(1));
+  assert.equal(p.mode, 'post');
+  const at = player.translation();
+  opponent.setTranslation({ x: at.x - 2 * radius - 0.1, y: restY, z: at.z }, true);
+  step(5);
+  const bumps = duel.bumps;
+  drive(-1, 0);
+  step(ticks(1));
+  assert.equal(duel.bumps, bumps + 1, 'his first press is a bump');
+  for (let tick = 0; tick < ticks(2); tick++) {
+    step(1);
+    assert.ok(gap() < skin, `leaning: ${gap().toFixed(3)} m apart`);
+  }
+  assert.equal(duel.bumps, bumps + 1, 'steady pressure is no new bump');
+  drive(0, 0);
+  step(ticks(0.5));
+  drive(-1, 0);
+  step(ticks(0.3));
+  assert.equal(duel.bumps, bumps + 2, 'the next press is');
+});

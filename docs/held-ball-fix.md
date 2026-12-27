@@ -11,9 +11,10 @@ Izmena hvata važi za držanje lopte, dok poza post driblinga i traženje lopte 
 posedovanja zadržavaju svoje ponašanje.
 
 Jab step počinje tek kada igrač otpusti kratak tap pravca. Ako pravac ostane
-pritisnut, posle 0.1 s prepoznavanja počinju dribling i kretanje, bez prethodne
+pritisnut duže od 0.3 s, počinju dribling i kretanje, bez prethodne
 jab animacije i bez starog čekanja od 0.8 s. Promena pravca bez otpuštanja svih
-aktivnih pravaca ne započinje novo čekanje.
+aktivnih pravaca ne započinje novo čekanje. Isto važi i za dribling u mestu: brz LS je jab,
+a držanje LS pokreće igrača posle istih 0,3 s ([jab step](shaq-moves.md#jab-step)).
 
 Trajanje tastature i touch/joystick inputa meri se na događajima, pa tap ostaje
 sačuvan i kada ceo pritisak prođe između dva fizička frejma. Više Rapier koraka

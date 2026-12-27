@@ -16,6 +16,28 @@ toward the defender inside the existing body contact skin.
 CPU proximity guard and CPU inbound denial still follow their original rules. A human
 inbound defender walks and sprints upright until L1, then takes the same low stance.
 
+Square/X in defense is a swipe at the ball for a human defender (`stepSwipe` in
+`Duel.ts`, tuning in `defense.swipe`): one arm at a time, 0.7 s each, reaching the
+ball at 0.49 s within 1.3 m. A dribble is swiped at with the arm on the ball's side.
+The first swipe only marks the dribbling hand and the ball's spot; the next one strips
+it if the hand is the same and the ball moved less than 0.3 m (the mark lasts 2 s).
+A held ball is swiped at right, then left, and ripped with the old held-ball chance;
+with the holder's back to the defender the button does nothing. A ball raised for a
+shot is slapped at its height and goes loose half the time. The CPU defender keeps
+its original steal rule and contest arms.
+
+Body contact: the bump waits for the bodies to touch, their capsules within
+`bodyContactSkin` (4 cm). Contact range (`contactPadding`, 23 cm) only readies the arms,
+lean and hips (`contactCloseness`). The bump acts along the line between the centres,
+scaled by how square the drive is to it (`into / speed`): head-on in full, past a shoulder
+a little. The driver gives back `player.bumpRecoil` of his drive, which bends his path past
+a shoulder. One bump per drive: `Fighter.bumpReady` is spent on a bump and re-armed only
+when the driver eases off (`minMove`), so steady pressure leans without repeated impulses;
+`bumpCooldown` still spaces them. A set defender (charge stance, forearm bar in contact,
+or the low stance square to the driver) stops the drive: touching him, the driver's stick
+into him is capped at `pressureApproachSpeed`, the defender gets `plantedBumpScale` of the
+bump and the driver is nudged, having taken the weight. Otherwise the bumped player is.
+
 ## Slice A — stance and locomotion
 
 Root causes:

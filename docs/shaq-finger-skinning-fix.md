@@ -24,7 +24,8 @@ Popravljena su oba odgovarajuća primerka:
 - `public/models/shaquille_oneal.glb` — model koji učitava igra;
 - `Basketball_Characters/models/shaquille_oneal.glb` — odgovarajući izvorni primerak.
 
-Original je sačuvan u `.backup/2026-11-07-shaq-fingers/shaquille_oneal.glb`.
+Original je sačuvan u git istoriji: commit `4978a24`, putanja
+`.backup/2026-11-07-shaq-fingers/shaquille_oneal.glb`. Sam folder `.backup` je obrisan 26. decembra 2026.
 
 Skripta uklanja uticaje suprotne šake i udaljenih kostiju, razdvaja uticaje distalnih
 površina prema povezanim komponentama prstiju i ispravlja pogrešne dodele iz obližnjih
@@ -74,11 +75,23 @@ npm test
 
 Skripta radi samo nad očekivanim originalnim checksum-om i odbija prepisivanje
 modela koji je u međuvremenu zasebno izmenjen. Ponovna primena ne ublažava težine
-ponovo: uvek računa iz originalne rezervne kopije.
+ponovo: uvek računa iz originala, koji čita iz git istorije.
+
+Stanje 26. decembra 2026: sa numpy 2.2.6 i scipy 1.15.3 read-only provera javlja
+„Repair not applied“, jer novo izračunavanje više nije bajt-identično modelu u igri.
+Model u igri i dalje odgovara izveštaju, a `tests/shaq-skinning.test.ts` prolazi.
+Ne pokreći `--write` dok se ta razlika ne objasni, jer bi prepisao model u igri.
+
+Viewer levo prikazuje original, pa ga prvo vrati iz git istorije u `playtest/`, koji git ignoriše:
+
+```bash
+mkdir -p playtest/hand-skinning
+git show 4978a24:.backup/2026-11-07-shaq-fingers/shaquille_oneal.glb > playtest/hand-skinning/shaquille_oneal.original.glb
+```
 
 Uz pokrenut `npm run dev`, poređenje je na
 `http://localhost:5173/game/scripts/inspect-hands.html`.
-Levo je rezervni original, desno aktivni popravljeni model. Poza se može zadati kroz
+Levo je original, desno aktivni popravljeni model. Poza se može zadati kroz
 `window.__HAND_VIEW__.pose({ view: 'Right', side: 'Left', finger: 'Pinky', axis: 'x', angle: 70 })`.
 Viewer je razvojni alat, odvojen od igre i produkcionog build-a. Sačuvani snimci su u
 `playtest/hand-skinning/`.

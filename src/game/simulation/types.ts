@@ -64,7 +64,18 @@ export interface Fighter {
   clumsy: number;
   moving: number;
   cooldown: number;
+  /** His next drive into the other may bump him: it is spent on a bump until he eases off. */
+  bumpReady: boolean;
   steal: number;
+  /**
+   * A swipe at the ball on the shot button in defense, one hand at a time from above down onto
+   * it: which hand (0 left, 1 right), seconds into it, and whether it has reached the ball.
+   */
+  swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
+  /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */
+  swipeMark: { hand: number; x: number; z: number; time: number } | null;
+  /** The hand his next swipe at a held ball takes: the right first, then the left. */
+  swipeNext: 0 | 1;
   flopClock: number;
   legend: Legend;
   /** A catch starts with a two-hand chest hold before a live dribble. */
@@ -78,6 +89,10 @@ export interface Fighter {
   jabX: number;
   jabZ: number;
   jabCd: number;
+  /** The foot that jabs: +1 the left one, −1 the right one. */
+  jabFoot: number;
+  /** A press that went on to move him while he dribbles: it is no jab, up to its release. */
+  jabLatch: boolean;
   bite: number;
   biteX: number;
   biteZ: number;
@@ -106,7 +121,10 @@ export interface Fighter {
   passCallSince: number;
   /** Seconds the shot button has been held with the rim behind him, before he pivots. */
   shotHold: number;
-  /** A turn on one planted foot to face the rim before the shot: the meter waits for it. */
+  /**
+   * A turn on one planted foot: to face the rim before the shot (the meter waits for it), or on
+   * the stance button with the ball, into the post or out of it.
+   */
   shotPivot: ShotPivot | null;
   /** The shot he is getting up, chosen when its button or stick hold began. */
   shotKind: ShotKind;
@@ -166,16 +184,11 @@ export interface ShotMove {
   /** Seconds since the move began. */
   elapsed: number;
   /**
-   * A layup along the baseline: the turn its way forward takes on from `frame` over his second
-   * step, so his shoulders face the rim at the green and hold it from there. Null: the recording
-   * plays straight from `frame`.
+   * A layup along the baseline: the turn his body takes on from `frame` once his second step is
+   * down, so his shoulders face the rim at the green and hold it from there. His steps go on
+   * straight along `frame`. Null: the recording plays straight from `frame`.
    */
   bend: number | null;
-  /** That layup's hips path laid on the court: up to recording second `pathTime`, this far
-   * from `x`/`z`. */
-  pathTime: number;
-  pathX: number;
-  pathZ: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */
@@ -189,6 +202,8 @@ export interface ShotPivot {
   direction: 1 | -1;
   /** Turn still to go (rad). */
   remaining: number;
+  /** Turning to the rim for a shot; otherwise on the stance button, and a shot cuts it short. */
+  shot: boolean;
 }
 
 export interface PhysicalInboundPass extends InboundPassPlan {

@@ -2,8 +2,9 @@
 """Repair the existing Shaq GLB skin attributes without re-exporting its geometry.
 
 Install scripts/requirements-skinning.txt, then run with --write once. A plain run
-checks the active and authoring copies against a repair computed from the backup.
-The input checksum deliberately binds this operation to the audited asset.
+checks the active and authoring copies against a repair computed from the original,
+which is read from git history. The input checksum deliberately binds this operation
+to the audited asset.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import argparse
 import hashlib
 import json
 import struct
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +24,8 @@ from scipy.spatial.transform import Rotation
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVE = ROOT / "public/models/shaquille_oneal.glb"
 AUTHORING = ROOT / "Basketball_Characters/models/shaquille_oneal.glb"
-BACKUP = ROOT / ".backup/2026-11-07-shaq-fingers/shaquille_oneal.glb"
+# The audited original lives on in git history: the .backup folder that held it was removed.
+ORIGINAL = "4978a24:.backup/2026-11-07-shaq-fingers/shaquille_oneal.glb"
 REPORT = ROOT / "docs/shaq-skinning-report.json"
 ORIGINAL_SHA256 = "3d687fbc0d8b47716bd73e255086229a2f134cd118ee54e48a74e54d44e5ee27"
 DTYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
@@ -294,10 +297,9 @@ def repair(glb: Glb):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="Back up and update both matching Shaq copies.")
+    parser.add_argument("--write", action="store_true", help="Update both matching Shaq copies.")
     args = parser.parse_args()
-    source = BACKUP if BACKUP.exists() else ACTIVE
-    data = source.read_bytes()
+    data = subprocess.run(["git", "show", ORIGINAL], cwd=ROOT, check=True, capture_output=True).stdout
     if sha256(data) != ORIGINAL_SHA256:
         raise SystemExit("Source differs from the audited Shaq asset; refusing an unaudited repair.")
     candidate, report = repair(Glb(data))
@@ -309,9 +311,6 @@ def main():
         for path in (ACTIVE, AUTHORING):
             if sha256(path.read_bytes()) not in (ORIGINAL_SHA256, report["repairedSha256"]):
                 raise SystemExit(f"Refusing to overwrite a separately modified asset: {path}")
-        BACKUP.parent.mkdir(parents=True, exist_ok=True)
-        if not BACKUP.exists():
-            BACKUP.write_bytes(data)
         for path in (ACTIVE, AUTHORING):
             if path.read_bytes() != candidate:
                 path.write_bytes(candidate)

@@ -27,10 +27,12 @@ test('a short direction tap jabs only on release and retains its direction', () 
   }
 });
 
-test('continuing or changing held directions enters dribble directly within the tap window', () => {
+test('continuing or changing held directions enters dribble directly past the tap window', () => {
   const gesture = fresh();
-  assert.equal(stepHeldMovement(gesture, 1, 0, 0.05, min, jabTapWindow), null);
-  assert.equal(stepHeldMovement(gesture, 0, -1, 0.05, min, jabTapWindow), 'dribble');
+  assert.equal(stepHeldMovement(gesture, 1, 0, jabTapWindow / 2, min, jabTapWindow), null);
+  // Up to the window itself it is still a tap in the making.
+  assert.equal(stepHeldMovement(gesture, 0, -1, jabTapWindow / 2, min, jabTapWindow), null);
+  assert.equal(stepHeldMovement(gesture, 0, -1, 0.01, min, jabTapWindow), 'dribble');
   assert.equal(gesture.dirHeld, 0);
   assert.equal(stepHeldMovement(gesture, 0, 0, 0.016, min, jabTapWindow), null);
 });
@@ -53,9 +55,42 @@ test('input-event timing preserves an entire tap between frames without multiply
     );
   assert.ok(Math.abs(gesture.dirHeld - 0.04) < 1e-8);
   assert.equal(
-    stepTimedHeldMovement(gesture, 0, 1, tracker.duration(11.11), [], min, jabTapWindow),
+    stepTimedHeldMovement(
+      gesture,
+      0,
+      1,
+      tracker.duration(11 + jabTapWindow),
+      [],
+      min,
+      jabTapWindow,
+    ),
+    null,
+  );
+  assert.equal(
+    stepTimedHeldMovement(
+      gesture,
+      0,
+      1,
+      tracker.duration(11 + jabTapWindow + 0.01),
+      [],
+      min,
+      jabTapWindow,
+    ),
     'dribble',
   );
+});
+
+test('a tap let go at the window itself is still a jab', () => {
+  const tracker = createMovementTracker(min);
+  tracker.update(1, 0, 20);
+  tracker.update(0, 0, 20 + jabTapWindow);
+  assert.equal(
+    stepTimedHeldMovement(fresh(), 0, 0, 0, tracker.takeReleases(), min, jabTapWindow),
+    'jab',
+  );
+  const gesture = fresh();
+  assert.equal(stepHeldMovement(gesture, 0, 1, jabTapWindow, min, jabTapWindow), null);
+  assert.equal(stepHeldMovement(gesture, 0, 0, 0.016, min, jabTapWindow), 'jab');
 });
 
 test('flush/charge cancellation discards pending taps and held directions', () => {

@@ -8,9 +8,11 @@
 //    The simulation holds the ball there while he raises it, so the ball is in the filmed
 //    hands instead of the hands reaching for a ball. Which frames play is
 //    config.animation.importedShot.
+// 3. Measures his hips' height above the court in every frame, with the clip's hips position on
+//    the game's Shaq: the dip of his knees into the shot and back up (simulation/shotMotion.ts).
 import { writeFile } from 'node:fs/promises';
 import { format, resolveConfig } from 'prettier';
-import { Quaternion, Vector3 } from 'three';
+import { PropertyBinding, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { config } from '../src/game/data/gameConfig.ts';
 import { isolateWalkingCharacter } from '../src/game/entities/importedWalk.ts';
@@ -40,12 +42,23 @@ const palms = [createPalmSocket(bone('LeftHand'), 'shaq', 'Left')];
 palms.push(createPalmSocket(bone('RightHand'), 'shaq', 'Right'));
 model.updateWorldMatrix(true, true);
 const hipsHeight = bone('Hips').getWorldPosition(new Vector3()).y;
+const hipsTrack = clip.tracks.find((track) => {
+  const parsed = PropertyBinding.parseTrackName(track.name);
+  return (
+    parsed.propertyName === 'position' &&
+    PropertyBinding.findNode(model, parsed.nodeName) === bone('Hips')
+  );
+});
+if (!hipsTrack) throw new Error('The shot has no hips position');
+const hipsAt = hipsTrack.createInterpolant();
+const hipsRest = bone('Hips').position.clone();
 const forehead = config.player.shaq.height - config.ball.foreheadOffset;
 
 // The last key closes the loop back to the first pose; the shot itself ends one frame before.
 const frames = Math.round(clip.duration * FPS);
 const points = [];
 const heights = [];
+const hips = [];
 const ball = new Vector3(),
   palm = new Vector3(),
   normal = new Vector3(),
@@ -63,6 +76,10 @@ for (let frame = 0; frame < frames; frame++) {
   ball.multiplyScalar(0.5);
   points.push(...ball.toArray().map((value) => Math.round(value * 1e4) / 1e4));
   heights.push(ball.y);
+  bone('Hips').position.fromArray(hipsAt.evaluate(frame / FPS));
+  model.updateWorldMatrix(true, true);
+  hips.push(Math.round(bone('Hips').getWorldPosition(palm).y * 1e4) / 1e4);
+  bone('Hips').position.copy(hipsRest);
 }
 const rise = heights.findIndex((height) => height >= forehead);
 if (rise < 1) throw new Error('The recorded ball never rises to the forehead');
@@ -79,6 +96,7 @@ await writeFile(
       hipsHeight: Math.round(hipsHeight * 1e4) / 1e4,
       foreheadTime: Math.round(foreheadTime * 1e4) / 1e4,
       points,
+      hips,
     }),
     { ...(await resolveConfig(PATH)), parser: 'json' },
   ),

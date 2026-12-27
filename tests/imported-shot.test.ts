@@ -7,6 +7,7 @@ import { loadCharacter } from './helpers/loadCharacter';
 import { ANIMATION_PATHS } from '../src/game/assets/manifest';
 import { config } from '../src/game/data/gameConfig';
 import { createImportedShot, SHAQ_SHOT_CLIP } from '../src/game/entities/importedShot';
+import { createLegRig } from '../src/game/entities/legRig';
 import { createPalmSocket } from '../src/game/entities/palmSockets';
 import {
   GREEN_END,
@@ -15,6 +16,7 @@ import {
   releaseBonus,
   releasePrecision,
   shotClipTime,
+  shotDip,
 } from '../src/game/simulation/shotMotion';
 
 const DT = 1 / 60;
@@ -108,6 +110,7 @@ test('the raised ball sits between the filmed palms and reaches the forehead as 
   t.after(active.dispose);
   const source = await shotRecording();
   const layer = createImportedShot(active.model, source.scene, source.animations);
+  const legs = createLegRig(active.model, active.bones)!;
   const palms = [
     createPalmSocket(active.bones.LeftHand, 'shaq', 'Left'),
     createPalmSocket(active.bones.RightHand, 'shaq', 'Right'),
@@ -126,6 +129,9 @@ test('the raised ball sits between the filmed palms and reaches the forehead as 
       layer.step(DT, charge, false, false);
       layer.apply();
     }
+    active.model.updateWorldMatrix(true, true);
+    // His knees take the shot's dip, as Character does: the hands go down with his hips.
+    legs.sink(-layer.dip());
     active.model.updateWorldMatrix(true, true);
     ball.set(0, 0, 0);
     for (const socket of palms) {
@@ -147,12 +153,66 @@ test('the raised ball sits between the filmed palms and reaches the forehead as 
     );
   }
   assert.ok(filmedShotBall('shaq', GREEN_START, path));
-  assert.ok(Math.abs(path.y - (forehead - drop)) < 0.005, `${path.y} at the green`);
+  // At his forehead, which the dip has taken that much down.
+  const dipped = forehead - drop + shotDip('shaq', shotClipTime(GREEN_START));
+  assert.ok(Math.abs(path.y - dipped) < 0.005, `${path.y} at the green`);
   assert.ok(filmedShotBall('shaq', GREEN_START - 0.05, path));
-  assert.ok(path.y < forehead - drop - 0.02, 'below the forehead before the green');
+  assert.ok(path.y < dipped - 0.02, 'below the forehead before the green');
   assert.ok(filmedShotBall('shaq', shots.perfectTime, path));
-  assert.ok(path.y > forehead - drop + 0.02, 'held on up toward the set point across the green');
+  assert.ok(path.y > dipped + 0.02, 'held on up toward the set point across the green');
   assert.equal(filmedShotBall('chuck', GREEN_START, path), null);
+});
+
+test('his knees bend into the shot as the recording’s: his hips go down, his shoes stay', async (t) => {
+  // The recording's hips, from the gather on: down about 5 cm by the set point and the release,
+  // back up as it rises onto its toes (which his shoes do not).
+  assert.equal(shotDip('shaq', filmed.gatherTime), 0);
+  for (const time of [filmed.setTime, filmed.releaseFrom]) {
+    const dip = shotDip('shaq', time);
+    assert.ok(dip < -0.04 && dip > -0.07, `${dip} m at ${time} s`);
+  }
+  assert.equal(shotDip('shaq', filmed.releaseTime), 0);
+  for (let time = 0; time <= 3; time += 0.05) assert.ok(shotDip('shaq', time) <= 0);
+  assert.equal(shotDip('chuck', filmed.setTime), 0);
+
+  const active = await loadCharacter('shaq');
+  t.after(active.dispose);
+  const source = await shotRecording();
+  const layer = createImportedShot(active.model, source.scene, source.animations);
+  const legs = createLegRig(active.model, active.bones)!;
+  const at = (bone: string) => active.bones[bone].getWorldPosition(new Vector3());
+  const knee = (side: 'Left' | 'Right') => {
+    const joint = at(`${side}Leg`);
+    return at(`${side}UpLeg`)
+      .sub(joint)
+      .angleTo(at(`${side}Foot`).sub(joint));
+  };
+  active.reset();
+  const rest = { hips: at('Hips'), left: at('LeftFoot'), right: at('RightFoot') };
+  const straight = { left: knee('Left'), right: knee('Right') };
+  for (let f = 0; f < 20; f++) {
+    active.reset();
+    layer.step(DT, GREEN_END, false, false);
+    layer.apply();
+  }
+  const dip = layer.dip();
+  assert.ok(Math.abs(dip - shotDip('shaq', shotClipTime(GREEN_END))) < 1e-9);
+  assert.ok(dip < -0.04, `${dip}`);
+  active.model.updateWorldMatrix(true, true);
+  legs.sink(-dip);
+  active.model.updateWorldMatrix(true, true);
+  assert.ok(Math.abs(at('Hips').y - rest.hips.y - dip) < 0.002, 'his hips go down the dip');
+  assert.ok(at('LeftFoot').distanceTo(rest.left) < 0.002, 'his left shoe stays');
+  assert.ok(at('RightFoot').distanceTo(rest.right) < 0.002, 'his right shoe stays');
+  // An inner knee angle under the straight leg's: bent.
+  assert.ok(knee('Left') < straight.left - 0.2, `left knee ${knee('Left')} from ${straight.left}`);
+  assert.ok(
+    knee('Right') < straight.right - 0.2,
+    `right knee ${knee('Right')} from ${straight.right}`,
+  );
+  // Let go of before the green, the fake takes the dip back out.
+  for (let f = 0; f < 40; f++) layer.step(DT, 0, false, false);
+  assert.equal(layer.dip(), 0);
 });
 
 test('the release is graded: best in the middle of the green, half the bonus at its edges, none outside', () => {

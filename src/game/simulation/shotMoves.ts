@@ -77,6 +77,16 @@ export const hasFilmedMoves = (legend: Legend) => legend === 'shaq';
 export const classicArms = (kind: ShotKind) => kind === 'jumper' || kind === 'layupJumper';
 
 /**
+ * How fast a move plays, recording seconds per second: the steps before a shot and, on a layup,
+ * the raise with the meter after them too, so the whole layup keeps the pace of its two steps.
+ * A hook and the floater rise with the meter as filmed.
+ */
+export const moveRate = (clip: MoveClip) => {
+  const family = moveFamily(clip);
+  return family === 'stepBack' || isLayup(family) ? tuning[family].rate : 1;
+};
+
+/**
  * Recording seconds of a move: it plays from `from`, the meter takes over at `start`, where the
  * green meets the ball at his forehead (as the classic shot), rises to `set` and lets go from
  * there to `end`. A hook or the floater starts on the meter; the step-back only has its steps;
@@ -89,9 +99,10 @@ export function moveTiming(clip: MoveClip) {
     return { from: steps.from, start: steps.to, set: steps.to, release: steps.to, end: steps.to };
   }
   const recording = RECORDINGS[recordingOf(clip)];
-  const start = recording.foreheadTime - GREEN_START;
+  const rate = moveRate(clip);
+  const start = recording.foreheadTime - GREEN_START * rate;
   if (family === 'layupJumper') {
-    const set = start + GREEN_END;
+    const set = start + GREEN_END * rate;
     return { from: tuning.layupJumper.from, start, set, release: set, end: tuning.layupJumper.end };
   }
   const shot = tuning[family];
@@ -103,11 +114,6 @@ export function moveTiming(clip: MoveClip) {
     end: shot.end,
   };
 }
-/** How fast the steps before a shot play, recording seconds per second. */
-export const stepsRate = (clip: MoveClip) => {
-  const family = moveFamily(clip);
-  return family === 'stepBack' || isLayup(family) ? tuning[family].rate : 1;
-};
 /** How fast the follow-through plays once the ball is away. */
 export const releaseRate = (clip: MoveClip) => {
   const family = moveFamily(clip);
@@ -167,25 +173,22 @@ function onCourt(heading: number, left: number, ahead: number, out: { x: number;
 const first = createMoveSample(),
   release = createMoveSample(),
   now = createMoveSample(),
-  pathFrom = createMoveSample(),
-  pathTo = createMoveSample(),
   squared = createMoveSample(),
-  step = { x: 0, z: 0 },
-  piece = { x: 0, z: 0 };
+  step = { x: 0, z: 0 };
 
 /** The recording second his shoulders square up to the rim on a layup along the baseline. */
 const greenTime = (clip: MoveClip) => RECORDINGS[recordingOf(clip)].foreheadTime;
 
 /**
- * The court heading the recording's way forward has at recording second `time`: the move's
- * frame. A layup along the baseline bends it toward the rim over his second step, so his
- * shoulders face the rim at the green; from there they hold it, the recording's own turn in the
- * air taken back.
+ * The court heading his body has at recording second `time`: the move's frame. On a layup along
+ * the baseline it turns toward the rim once his second step is down, so his shoulders face the
+ * rim at the green; from there they hold it, the recording's own turn in the air taken back.
+ * His steps stay on the frame: they go on along the baseline while he turns.
  */
 function headingAt(move: ShotMove, time: number) {
   if (move.bend === null) return move.frame;
   const green = greenTime(move.clip),
-    from = tuning.baseline.bendFrom;
+    from = tuning.baseline.turnFrom;
   if (time < green)
     return (
       move.frame + move.bend * smooth(Math.min(1, Math.max(0, (time - from) / (green - from))))
@@ -195,33 +198,13 @@ function headingAt(move: ShotMove, time: number) {
 }
 
 /**
- * Lays a bent layup's hips path on the court up to recording second `time`, a frame at a time,
- * each piece along the heading he walked it in, so his feet go where he faces.
- */
-function advancePath(move: ShotMove, time: number) {
-  while (move.pathTime < time - 1e-9) {
-    const to = Math.min(time, move.pathTime + 1 / moveData.fps);
-    sampleMove(move.clip, move.pathTime, pathFrom);
-    sampleMove(move.clip, to, pathTo);
-    onCourt(
-      headingAt(move, (move.pathTime + to) / 2),
-      pathTo.left - pathFrom.left,
-      pathTo.ahead - pathFrom.ahead,
-      piece,
-    );
-    move.pathX += piece.x;
-    move.pathZ += piece.z;
-    move.pathTime = to;
-  }
-}
-
-/**
  * Start `clip` on `p`. The recording plays as filmed from the way he faces. A shot that would
  * then leave his hand more than the move's `offAim` from the rim turns him by the rest as he
  * goes, so a hook goes up side-on to the rim and a floater faces it; a layup's two steps bend
  * toward the rim the same way. The step-back starts square to the rim, so its two steps take
  * him away from it. A layup given a `baseline` heading takes its two steps that way, parallel to
- * the baseline, and turns over the second one to face the rim with his shoulders at the green.
+ * the baseline, and goes on that way; from his second step down he turns to face the rim with
+ * his shoulders at the green.
  */
 export function startMove(
   p: Fighter,
@@ -240,16 +223,11 @@ export function startMove(
   else if (baseline !== null && isLayup(family)) {
     frame = baseline - first.yaw;
     turnTime = tuning.baseline.turnTime;
-    // Where his second step takes him decides the turn, and the turn bends where it goes.
+    // Where his steps have taken him along the baseline by the green decides the turn.
     const green = greenTime(clip);
-    const shoulders = sampleMove(clip, green, release).shoulders;
-    bend = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      const probe = newMove(clip, timing, p, frame, 0, turnTime, bend);
-      advancePath(probe, green);
-      const toRim = Math.atan2(rim.x - p.x - probe.pathX, rim.z - p.z - probe.pathZ);
-      bend = wrap(toRim - frame - shoulders);
-    }
+    sampleMove(clip, green, release);
+    onCourt(frame, release.left - first.left, release.ahead - first.ahead, step);
+    bend = wrap(Math.atan2(rim.x - p.x - step.x, rim.z - p.z - step.z) - frame - release.shoulders);
   } else {
     const recording = RECORDINGS[recordingOf(clip)];
     const shot = tuning[family];
@@ -288,9 +266,6 @@ const newMove = (
   turnTime,
   elapsed: 0,
   bend,
-  pathTime: timing.from,
-  pathX: 0,
-  pathZ: 0,
 });
 
 /**
@@ -303,14 +278,8 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   const heading = headingAt(move, move.time);
   sampleMove(move.clip, move.time, now);
   p.angle = heading + now.yaw + move.turn * (1 - settle);
-  if (move.bend === null) {
-    sampleMove(move.clip, move.origin, first);
-    onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
-  } else {
-    advancePath(move, move.time);
-    step.x = move.pathX;
-    step.z = move.pathZ;
-  }
+  sampleMove(move.clip, move.origin, first);
+  onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
   const vx = (move.x + step.x - p.x) / dt,
     vz = (move.z + step.z - p.z) / dt;
   const limit = Math.min(1, tuning.maxSpeed / Math.max(Math.hypot(vx, vz), 1e-6));
@@ -318,9 +287,10 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   out.z = vz * limit;
 }
 
-/** Recording time while he raises the ball: one second of it per second of meter, up to `set`. */
+/** Recording time while he raises the ball: `moveRate` seconds of it per second of meter, up to
+ * `set`. */
 export const raiseTime = (move: ShotMove, charge: number) =>
-  Math.min(moveTiming(move.clip).set, move.start + charge);
+  Math.min(moveTiming(move.clip).set, move.start + charge * moveRate(move.clip));
 
 /** The ball in his hands at the move's current frame, in the frame of his hips. */
 export const moveBall = (move: ShotMove, out: MoveSample) =>
