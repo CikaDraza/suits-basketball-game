@@ -819,6 +819,26 @@ function defensiveFacing(i: number): number | null {
 function isLowDefender(slot: number) {
   return duel.players[slot].mode === 'post' && duel.ballState === 'held' && duel.owner === 1 - slot;
 }
+/**
+ * The opponent of `slot` meets a drive along (nx, nz), the unit line from `slot` to him, set:
+ * taking a charge, his forearm bar on the driver, or low in his stance and square to him.
+ */
+function setAgainst(slot: number, nx: number, nz: number) {
+  const o = duel.players[1 - slot];
+  const barGap =
+    o.defenseHands === 'brace' || o.defenseHands === 'forearm'
+      ? currentForearmGap(1 - slot, o.defenseHands)
+      : null;
+  return (
+    o.chargeStance ||
+    (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
+    (isLowDefender(1 - slot) &&
+      -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing)
+  );
+}
+/** Bodies touch once their capsules meet, give or take a thin skin. */
+const touching = (distance: number) =>
+  distance <= 2 * c.physics.radius + c.defense.hands.bodyContactSkin;
 
 /** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
 function forearmTargetAhead(slot: number) {
@@ -2400,6 +2420,17 @@ export function tickDuel(delta: number) {
           z -= excess * nz;
         }
       }
+      // A set defender stops a drive into his chest: touching him, the driver only leans on,
+      // and keeps whatever of his stick goes past him.
+      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5 && touching(distance)) {
+        const nx = (o.x - p.x) / distance,
+          nz = (o.z - p.z) / distance;
+        if (setAgainst(i, nx, nz)) {
+          const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
+          x -= excess * nx;
+          z -= excess * nz;
+        }
+      }
       if (pivoting) {
         stepShotPivot(p, dt, pivotVelocity);
         x = pivotVelocity.x;
@@ -2782,53 +2813,68 @@ export function tickDuel(delta: number) {
   // ---- body contact
   const [a, b] = duel.players,
     d = dist(a, b) || 0.001;
-  if (bodies.players[1] && d < c.physics.radius * 2 + c.physics.contactPadding) {
-    duel.players.forEach((p, i) => {
-      const o = duel.players[1 - i];
-      const nx = (o.x - p.x) / d,
-        nz = (o.z - p.z) / d;
-      const pressing = p.moveVX * nx + p.moveVZ * nz > c.player.minMove;
-      if (o.mode === 'down' && pressing && p.mode !== 'down' && p.grace <= 0) {
-        p.mode = 'down';
-        p.fallBackward = false;
-        p.timer = c.player.downDuration;
-        if (duel.owner === i) loose(i, 'trip-contact');
-        p.mode = 'down';
-        impact(p, true);
-        say('Trip hazard. No workers’ comp.', i);
-      } else if (
-        p.mode !== 'down' &&
-        p.mode !== 'stun' &&
-        p.jump.grounded &&
-        o.jump.grounded &&
-        !isLowDefender(i) &&
-        pressing &&
-        p.cooldown <= 0
-      ) {
-        const power =
-          c.player[p.legend].power *
-          (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
-          (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
-        const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
-        const barGap =
-          o.defenseHands === 'brace' || o.defenseHands === 'forearm'
-            ? currentForearmGap(1 - i, o.defenseHands)
-            : null;
-        const planted =
-          o.chargeStance ||
-          (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
-          (isLowDefender(1 - i) &&
-            -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing);
-        if (planted && d > c.physics.radius * 2 + c.defense.hands.bodyContactSkin) return;
-        const kick = power * ratio * (planted ? c.defense.hands.plantedBumpScale : 1);
-        o.vx += nx * kick;
-        o.vz += nz * kick;
-        p.cooldown = c.player.bumpCooldown;
-        duel.bumps++;
-        impact(p);
-      }
-    });
-  }
+  duel.players.forEach((p, i) => {
+    const o = duel.players[1 - i];
+    const nx = (o.x - p.x) / d,
+      nz = (o.z - p.z) / d;
+    const into = p.moveVX * nx + p.moveVZ * nz;
+    const pressing = into > c.player.minMove;
+    // One bump a drive: he eases off before his next one, so steady pressure only leans.
+    if (!pressing) p.bumpReady = true;
+    if (!bodies.players[1] || d >= c.physics.radius * 2 + c.physics.contactPadding) return;
+    if (o.mode === 'down' && pressing && p.mode !== 'down' && p.grace <= 0) {
+      p.mode = 'down';
+      p.fallBackward = false;
+      p.timer = c.player.downDuration;
+      if (duel.owner === i) loose(i, 'trip-contact');
+      p.mode = 'down';
+      impact(p, true);
+      say('Trip hazard. No workers’ comp.', i);
+    } else if (
+      // Contact range only readies arms, lean and hips: the bump waits for the bodies to touch.
+      touching(d) &&
+      p.bumpReady &&
+      p.mode !== 'down' &&
+      p.mode !== 'stun' &&
+      p.jump.grounded &&
+      o.jump.grounded &&
+      !isLowDefender(i) &&
+      pressing &&
+      p.cooldown <= 0
+    ) {
+      // Along the line between them, as hard as the drive is square to it: head-on in full,
+      // past a shoulder only a little.
+      const square = into / Math.hypot(p.moveVX, p.moveVZ);
+      const power =
+        c.player[p.legend].power *
+        (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
+        (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
+      const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
+      const kick = power * ratio * square;
+      const set = setAgainst(i, nx, nz);
+      // A set defender gives a short step and the driver takes the weight: he is stopped
+      // and rocked back. Anyone else takes the whole bump. Either way the driver gives back
+      // a little of his drive: past a shoulder, that bends his path.
+      const shoved = set ? kick * c.defense.hands.plantedBumpScale : kick;
+      o.vx += nx * shoved;
+      o.vz += nz * shoved;
+      p.vx -= nx * into * c.player.bumpRecoil;
+      p.vz -= nz * into * c.player.bumpRecoil;
+      const taker = set ? p : o;
+      taker.nudgedAt = duel.time;
+      taker.nudgeYaw = set ? Math.atan2(-nx, -nz) : Math.atan2(nx, nz);
+      p.bumpReady = false;
+      p.cooldown = c.player.bumpCooldown;
+      duel.bumps++;
+      impact(p);
+      if (import.meta.env?.DEV)
+        motionRecorder.event(
+          'contact.bump',
+          { target: 1 - i, gap: d - 2 * c.physics.radius, square, set, shoved },
+          { slot: i, reason: 'touch' },
+        );
+    }
+  });
   // ---- ball
   const ball = bodies.ball;
   if (ball && !freeMovement()) {

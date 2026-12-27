@@ -47,6 +47,7 @@
     "fumbleInterval": 2.7,
     "fumbleChance": 0.48,
     "bumpCooldown": 0.5,
+    "bumpRecoil": 0.3,
     "modeCooldown": 0.22,
     "minMove": 0.15,
     "jukeImpulse": 1.6,

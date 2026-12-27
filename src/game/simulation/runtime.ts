@@ -57,6 +57,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     clumsy: 0,
     moving: 0,
     cooldown: 0,
+    bumpReady: true,
     steal: 0,
     swipe: null,
     swipeMark: null,

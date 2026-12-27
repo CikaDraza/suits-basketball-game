@@ -40,7 +40,13 @@ dlanom odozgo dole na nju (0,7 s po zamahu). Na driblovanu loptu ide bliža ruka
 samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
 leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
-pola slučajeva. Ovo važi za igrača; CPU branilac krade po starom pravilu. Četiri Axis smera mogu se podesiti
+pola slučajeva. Ovo važi za igrača; CPU branilac krade po starom pravilu.
+Sudar tela: bump čeka da se tela stvarno dodirnu (kapsule na 4 cm). Ide po liniji između
+njih, jak onoliko koliko naboj ide pravo u drugog igrača, pa prolaz uz rame samo malo
+skrene putanju. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
+novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
+napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu
+i dalje se samo naslanja. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
 
 Desna palica prati telo igrača i kameru: ka strani lopte daje dva brza bočna

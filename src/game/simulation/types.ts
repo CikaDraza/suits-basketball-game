@@ -64,6 +64,8 @@ export interface Fighter {
   clumsy: number;
   moving: number;
   cooldown: number;
+  /** His next drive into the other may bump him: it is spent on a bump until he eases off. */
+  bumpReady: boolean;
   steal: number;
   /**
    * A swipe at the ball on the shot button in defense, one hand at a time from above down onto
