@@ -725,6 +725,7 @@ function holdShot(i: number, dt: number) {
       p.shotHold += dt;
       if (p.shotHold < c.shots.minHold) return;
     }
+    if (drivingIn(i)) return;
     startShotMove(i, p.shotKind);
     return;
   }
@@ -1484,6 +1485,25 @@ function wayOpen(i: number) {
   const t = clamp(((o.x - p.x) * dx + (o.z - p.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(o.x - p.x - dx * t, o.z - p.z - dz * t) > c.shots.driveDunk.lane;
 }
+/**
+ * A drive held at an open rim (the sprint, the right stick toward it) from too far out to dunk
+ * off two steps: he dribbles on at the rim on the sprint, the left stick or not, and takes the
+ * two steps once it is close enough, or straight away once the way closes.
+ */
+function drivingIn(i: number) {
+  const p = duel.players[i];
+  if (!p.driveDunk || p.layupSide !== 0 || p.handling !== 'dribble') return false;
+  if (p.shotKind !== 'layup' && p.shotKind !== 'layupJumper') return false;
+  if (dist(p, rim) <= c.shots.driveDunk.startWithin || p.energy <= c.shots.dunkEnergy) {
+    // Into the paint on the way: the layup now, not the two steps into the classic shot.
+    const kind = layupKind(p);
+    if (kind !== 'jumper') p.shotKind = kind;
+    return false;
+  }
+  if (!wayOpen(i)) return false;
+  p.drivingIn = true;
+  return true;
+}
 /** Close enough to the rim, legs left and the way to it open: a layup can go on into the dunk. */
 function dunkOpen(i: number) {
   const p = duel.players[i];
@@ -2084,6 +2104,8 @@ export function tickDuel(delta: number) {
     const b = bodies.players[i];
     if (!b) return;
     const input = controls(i, dt);
+    // Only a shot held this tick keeps a drive going at the rim.
+    p.drivingIn = false;
     // A shot held on past its top went up by itself: the shot button does nothing more (no
     // contest, no swipe, no new shot on a rebound) until it lets go.
     if (p.shotSpent && !input.r) p.shotSpent = false;
@@ -2557,9 +2579,13 @@ export function tickDuel(delta: number) {
     // ---- release a short tap to jab; a continuing press commits straight to the dribble.
     // Dribbling on the spot (a human player), a press from the middle waits the same tap window
     // without moving or turning him: let go in time it is a jab, held on it runs him.
-    const stick = Math.min(1, Math.hypot(input.x, input.z));
+    // A drive held at the rim goes at it, the left stick or not.
+    const rimward = p.drivingIn ? dist(p, rim) || 1 : 0;
+    const stick = p.drivingIn ? 1 : Math.min(1, Math.hypot(input.x, input.z));
     const pressed = stick > c.player.minMove;
-    const direction = stickToWorld(input.x, input.z);
+    const direction = p.drivingIn
+      ? { x: (rim.x - p.x) / rimward, z: (rim.z - p.z) / rimward }
+      : stickToWorld(input.x, input.z);
     // A stick held into a layup only chose the way of its two steps: from then on it neither
     // turns nor moves him, through the shot and its landing, until it lets go or points
     // somewhere new.

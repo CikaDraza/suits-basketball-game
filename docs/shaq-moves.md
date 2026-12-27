@@ -172,6 +172,13 @@ ruke, držanje obruča i povlačenje konstrukcije. Branilac ga i dalje može blo
 Ako uslov nije ispunjen, ostaje običan dvokorak: šut ide kada se palica pusti. Isto važi i za
 klasičan šut (bez snimka, npr. Chuck) uz R1 i RS ka košu.
 
+Ako je put otvoren, a igrač je dalje od `driveDunk.startWithin` (3,4 m) od obruča, dvokorak
+ne kreće odmah: igrač nastavlja driblingom i sprintom pravo ka košu, i bez leve palice, dok ne
+stigne na 3,4 m. Tada ulazi u dvokorak i zakucava u zelenom polju. Ako se put zatvori dok ide
+ka košu (branilac uđe u pojas od 1 m oko linije), dvokorak kreće odmah, sa mesta gde je. Ako
+pusti RS pre dvokoraka, nastavlja dribling bez šuta. Ovo važi samo za RS. □/X uz sprint
+odmah ulazi u dvokorak.
+
 ### Otvoren dvokorak blizu koša
 
 Svaki dvokorak (polaganje, dva koraka u šut, floater iz trka) bliže od `openLayup.range`

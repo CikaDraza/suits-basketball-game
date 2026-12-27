@@ -662,7 +662,11 @@ test('with the defender in the way the drive stays a layup: held on, no dunk; le
 });
 
 test('too far from the rim at the green, the drive held on stays a layup there', async (t) => {
-  const play = await driveIn(t, 4.4, false, true);
+  // No legs left for a dunk: no drive in first, the two steps at once.
+  const play = await drive(t, { x: rim.x + 4.4, z: 0.3 });
+  play.p.energy = config.shots.dunkEnergy;
+  play.hold('toward');
+  for (let tick = 0; tick < 90 && play.p.charge < GREEN_START + 3 * dt; tick++) play.step(1);
   assert.equal(duel.dunks, 0);
   assert.ok(play.p.charge >= GREEN_START);
   assert.ok(distanceToRim(play.p) >= config.shots.driveDunk.range);
@@ -673,22 +677,76 @@ test('too far from the rim at the green, the drive held on stays a layup there',
   input().flush();
 });
 
+for (const start of [4.4, 7.5])
+  test(`a drive held at an open rim from ${start} m goes at it on the sprint first, then two steps and the dunk`, async (t) => {
+    const play = await drive(t, { x: rim.x + start, z: 0.3 });
+    const { p, step } = play;
+    play.hold('toward');
+    for (let tick = 0; tick < 60 && p.shotInput !== 'stick'; tick++) step(1);
+    assert.ok(p.shotKind === 'layup' || p.shotKind === 'layupJumper', p.shotKind);
+    // The left stick let go: the drive still goes at the rim.
+    input().setAxis(0, 0);
+    let drove = 0,
+      stepsFrom = Infinity;
+    for (let tick = 0; tick < Math.round(3 / dt) && duel.dunks === 0; tick++) {
+      step(1);
+      if (p.shotInput === 'stick' && !p.move && duel.shots === 0) {
+        assert.equal(p.handling, 'dribble', 'dribbling at the rim');
+        drove++;
+      }
+      if (p.move && stepsFrom === Infinity) stepsFrom = distanceToRim(p);
+    }
+    assert.ok(drove > 3, `${drove} ticks driving at the rim`);
+    assert.ok(
+      stepsFrom <= config.shots.driveDunk.startWithin + 0.15,
+      `the two steps from ${stepsFrom.toFixed(2)} m`,
+    );
+    assert.equal(duel.dunks, 1, 'the dunk');
+    assert.equal(duel.fakes, 0);
+    play.letGo();
+    input().flush();
+  });
+
+test('the way to the rim closing on the drive, the two steps go at once', async (t) => {
+  const play = await drive(t, { x: rim.x + 7.5, z: 0.3 });
+  const { p, step } = play;
+  play.hold('toward');
+  for (let tick = 0; tick < 60 && !(p.shotInput === 'stick' && distanceToRim(p) < 6); tick++)
+    step(1);
+  assert.equal(p.move, null, 'still driving in');
+  // A defender steps into the lane ahead of him.
+  play.opponent!.setTranslation({ x: rim.x + 2.5, y: restY, z: 0.3 }, true);
+  step(2);
+  assert.ok(p.move, 'the two steps right away');
+  assert.ok(distanceToRim(p) > config.shots.driveDunk.startWithin);
+  play.letGo();
+  input().flush();
+});
+
 for (const [kind, at, side] of [
-  ['layup', { x: 5.4, z: 0.4 }, 'toward'],
-  ['layupJumper', { x: 6.8, z: 0.6 }, 'toward'],
+  ['layup', { x: 5.4, z: 0.4 }, 'button'],
+  ['layupJumper', { x: 6.8, z: 0.6 }, 'button'],
   ['runningFloater', { x: 6.8, z: 0.6 }, 'back'],
 ] as const)
   test(`two steps straight in at the rim do not turn him (${kind}): his hips stay square to it from the steps to the landing`, async (t) => {
     const play = await drive(t, at);
     const { p, step } = play;
     const heading = rimHeading(p);
-    play.hold(side);
-    step(HOLD);
+    if (side === 'button') {
+      input().setAction('actionA', true);
+      step(PRESS);
+    } else {
+      play.hold(side);
+      step(HOLD);
+    }
     assert.equal(p.shotKind, kind);
     assert.equal(p.move?.squared, true);
     let ticks = 0;
     for (; ticks < 200 && p.move; ticks++) {
-      if (p.move.phase === 'raise' && p.charge >= GREEN_START + 2 * dt && p.shotInput) play.letGo();
+      if (p.move.phase === 'raise' && p.charge >= GREEN_START + 2 * dt && p.shotInput) {
+        play.letGo();
+        input().setAction('actionA', false);
+      }
       const off = wrap(p.angle - heading);
       assert.ok(
         Math.abs(off) < (2 * Math.PI) / 180,

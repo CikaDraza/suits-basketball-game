@@ -164,6 +164,11 @@ export interface Fighter {
   stickLatch: { x: number; z: number } | null;
   /** The shot button still held from a shot that went up by itself, held past its top. */
   shotSpent: boolean;
+  /**
+   * This tick a drive held at an open rim from too far out to dunk it carries him at the rim on
+   * the sprint, before the two steps.
+   */
+  drivingIn: boolean;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */

@@ -91,10 +91,12 @@ dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) i
 polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u
 90% slučajeva.
 Zakucavanje iz dvokoraka: uz držan sprint (R1) i RS zadržan ka košu igrač ne mora da pušta
-palicu. Kad metar dođe do zelenog, a put do koša je otvoren (branilac nije u pojasu od 1 m oko
-linije do obruča) i igrač je bliže od 2,3 m od obruča, dvokorak prelazi u zakucavanje: skok
-sa loptom, obe ruke, visi na obruču i povuče konstrukciju koša. Ako je branilac na putu ili je
-igrač dalje, ostaje dvokorak, koji se šutira puštanjem palice.
+palicu. Ako je put do koša otvoren (branilac nije u pojasu od 1 m oko linije do obruča), igrač
+prvo ide driblingom i sprintom pravo ka košu, i bez leve palice, dok ne priđe na 3,4 m, pa
+ulazi u dvokorak. Kad metar dođe do zelenog, a igrač je bliže od 2,3 m od obruča i put je i
+dalje otvoren, dvokorak prelazi u zakucavanje: skok sa loptom, obe ruke, visi na obruču i
+povuče konstrukciju koša. Ako se put zatvori, dvokorak kreće odmah i ostaje dvokorak, koji se
+šutira puštanjem palice.
 Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Ako ih držiš i posle zelenog,
 dvokorak, hook ili floater ode sam kad animacija dođe do vrha, a dvokorak blizu otvorenog koša
 (do 2,3 m) tada prelazi u zakucavanje. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
