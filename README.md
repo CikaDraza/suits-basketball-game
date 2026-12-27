@@ -59,7 +59,9 @@ ruke u odbrani, i □/△/○/✕. Skok (△/Y na gamepadu, F na tastaturi) radi
 blok igrača sa loptom, na šut ili dodavanje u vazduhu i za odbijenu loptu iznad 1,7 m. Sa
 loptom u rukama dugme za skok ne radi ništa. Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
-odbrani. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
+odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: noga na strani
+okreta stoji, a druga ide u krug. Prvi pritisak ga okrene leđima košu, a sledeći licem ka
+košu. Šut u toku tog okreta ga prekida i odmah kreće. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
 spusti u raširene ruke i tu ostaje. LS u stavu pomera samo noge, a ramena i ruke ostaju
 u pozi stava. RS ili □/X preuzimaju ruke i prekidaju ulaz u niski stav. Kod Shaqa ruke
 tada uzimaju poze iz snimljenog stava: neutralno su raširene levo i desno, RS u stranu

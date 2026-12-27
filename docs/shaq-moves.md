@@ -141,6 +141,15 @@ kretanja, a telo se ka košu okrene tek pri šutu:
 Chuck nema snimljene poteze: iz sprinta je i dalje klasičan šut. CPU ne trči sa loptom, pa ni
 ne ulazi u dvokorak. Tastatura nema dugme za sprint.
 
+## Okret na L1 sa loptom
+
+L1 (Q/J) sa loptom, bilo da je drži ili dribla, okreće igrača na jednoj nozi, kao okret pred
+šut leđima ka košu (`shots.pivot`): kraćim putem, na nozi sa strane na koju se okreće. Ta
+noga ostaje na podu kao centar okreta, a telo i druga noga idu u krug oko nje. Prvi pritisak
+ga uvodi u post, leđima ka košu, a sledeći ga vraća licem ka košu. Okret od 180° traje oko
+0,4 s (`turnRate`, 8 rad/s). Šut dugmetom ili RS-om u toku okreta prekida okret i odmah
+kreće. Ako je koš i dalje iza njega, okreće se kao pred svaki šut.
+
 ## Jab step
 
 Brz LS u bilo kom pravcu, pušten do `handling.jabTapWindow` (0,3 s, uključivo), je jab step: jedna noga
@@ -178,4 +187,5 @@ košu tek od druge noge, i upola niži luk) i
 `tests/imported-move.test.ts` (ogledalo, lopta kod čela u zelenom, lopta u snimljenim
 dlanovima, i preko ruku hooka i klasičnog šuta, kukovi i noge). `tests/jab.test.ts` proverava
 jab iz držanja i iz driblinga u mestu, izbor noge, čekanje bez okretanja, prekid jaba trkom,
-položaj lopte tokom jaba i snimljene noge.
+položaj lopte tokom jaba i snimljene noge. `tests/post-pivot.test.ts` proverava okret na L1 sa
+loptom u oba smera, iz držanja i iz driblinga, oko noge koja stoji, i šut koji ga prekida.

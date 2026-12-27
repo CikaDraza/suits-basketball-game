@@ -110,7 +110,10 @@ export interface Fighter {
   passCallSince: number;
   /** Seconds the shot button has been held with the rim behind him, before he pivots. */
   shotHold: number;
-  /** A turn on one planted foot to face the rim before the shot: the meter waits for it. */
+  /**
+   * A turn on one planted foot: to face the rim before the shot (the meter waits for it), or on
+   * the stance button with the ball, into the post or out of it.
+   */
   shotPivot: ShotPivot | null;
   /** The shot he is getting up, chosen when its button or stick hold began. */
   shotKind: ShotKind;
@@ -188,6 +191,8 @@ export interface ShotPivot {
   direction: 1 | -1;
   /** Turn still to go (rad). */
   remaining: number;
+  /** Turning to the rim for a shot; otherwise on the stance button, and a shot cuts it short. */
+  shot: boolean;
 }
 
 export interface PhysicalInboundPass extends InboundPassPlan {

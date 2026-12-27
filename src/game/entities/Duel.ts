@@ -260,7 +260,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       eligible &&
       player.mode !== 'shoot' &&
       player.mode !== 'spin' &&
-      !player.shotPivot &&
+      !player.shotPivot?.shot &&
       !player.move &&
       player.shotInput === null;
     const sample = {
@@ -448,12 +448,12 @@ const turnToRim = (p: Fighter) => {
 const rimBehind = (p: Fighter) =>
   Math.abs(turnToRim(p)) > (c.shots.pivot.minAngleDeg * Math.PI) / 180;
 /**
- * He gathers the ball and turns on the foot of the side he turns toward to face the rim; the
- * shot starts once he does. The other foot swings round, so the body circles the planted one.
+ * He turns the short way to face `to` on the foot of the side he turns toward: the other foot
+ * swings round, so the body circles the planted one. `shot`: the turn to the rim a shot waits
+ * for.
  */
-function startShotPivot(i: number) {
-  const p = duel.players[i];
-  const turn = turnToRim(p);
+function startPivot(p: Fighter, to: number, shot: boolean) {
+  const turn = Math.atan2(Math.sin(to - p.angle), Math.cos(to - p.angle));
   const direction = turn >= 0 ? 1 : -1;
   const side = direction; // the left foot (+1, on his left) for a turn to the left
   const offset = c.shots.pivot.footOffset;
@@ -463,7 +463,13 @@ function startShotPivot(i: number) {
     z: p.z - side * offset * Math.sin(p.angle),
     direction,
     remaining: Math.abs(turn),
+    shot,
   };
+}
+/** He gathers the ball and pivots to face the rim; the shot starts once he does. */
+function startShotPivot(i: number) {
+  const p = duel.players[i];
+  startPivot(p, facing(p, rim.x, rim.z), true);
   p.shotHold = 0;
   p.handling = 'hold';
   if (p.mode === 'post') p.mode = 'idle';
@@ -623,6 +629,8 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
  */
 function holdShot(i: number, dt: number) {
   const p = duel.players[i];
+  // A shot cuts a turn on the stance button short; its own turn to the rim it waits for.
+  if (p.shotPivot && !p.shotPivot.shot) p.shotPivot = null;
   if (p.shotPivot) {
     p.shotHold = 0;
     return;
@@ -1896,6 +1904,10 @@ export function tickDuel(delta: number) {
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
           if (!owner) p.defenseReleased = false;
+          // With the ball he turns on one foot as into a shot: his back to the rim into the
+          // post, his face to it out of it.
+          if (owner && p.charge === 0 && p.shotInput === null)
+            startPivot(p, facing(p, rim.x, rim.z) + (p.mode === 'post' ? Math.PI : 0), false);
           sound('post');
           say(
             i === 0 ? 'Back down. Business is personal.' : 'Chuck: “You cannot move this office.”',

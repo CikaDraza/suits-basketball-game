@@ -305,10 +305,17 @@ async function post(t: TestContext, at: { x: number; z: number }, { sprint = tru
   input().setAction('actionB', true);
   harness.step(1);
   input().setAction('actionB', false);
-  for (let tick = 0; tick < 60 && Math.abs(wrap(rimHeading(p) - p.angle)) < 3; tick++)
+  for (
+    let tick = 0;
+    tick < 60 && (p.shotPivot || Math.abs(wrap(rimHeading(p) - p.angle)) < 3);
+    tick++
+  )
     harness.step(1);
   assert.equal(p.mode, 'post');
   assert.ok(Math.abs(wrap(rimHeading(p) - p.angle)) > 2.5, 'his back to the rim');
+  // The turn into the post circles his planted foot: back on the spot the test asks for.
+  harness.player.setTranslation({ x: at.x, y: restY, z: at.z }, true);
+  harness.step(2);
   input().setAction('sprint', sprint);
   harness.step(2);
   const hold = (side: StickShotDirection) => {

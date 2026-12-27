@@ -643,7 +643,8 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   input().setAction('actionB', true);
   input().setAction('handLeft', true);
   move();
-  step(30);
+  // He turns his back to the rim on one foot first, then walks in the post.
+  step(30 + Math.ceil(Math.PI / config.shots.pivot.turnRate / dt));
   assert.equal(fighter.mode, 'post');
   assert.equal(fighter.handling, 'dribble');
   assert.equal(fighter.sprinting, false);
