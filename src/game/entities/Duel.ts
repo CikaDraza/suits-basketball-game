@@ -1191,6 +1191,7 @@ function inbound(owner: number, reason: InboundReason) {
     p.stanceContest = false;
     p.passCall = null;
     p.handling = 'hold';
+    p.stickLatch = null;
     cancelHeldMovement(p);
     if (p.mode === 'contest' || p.mode === 'shoot' || p.mode === 'post') p.mode = 'idle';
   });
@@ -2516,6 +2517,20 @@ export function tickDuel(delta: number) {
     // without moving or turning him: let go in time it is a jab, held on it runs him.
     const stick = Math.min(1, Math.hypot(input.x, input.z));
     const pressed = stick > c.player.minMove;
+    const direction = stickToWorld(input.x, input.z);
+    // A stick held into a layup only chose the way of its two steps: from then on it neither
+    // turns nor moves him, through the shot and its landing, until it lets go or points
+    // somewhere new.
+    if (human && p.move && isLayup(moveFamily(p.move.clip)))
+      p.stickLatch = pressed ? { x: direction.x / stick, z: direction.z / stick } : null;
+    else if (
+      p.stickLatch &&
+      (!pressed ||
+        (direction.x * p.stickLatch.x + direction.z * p.stickLatch.z) / stick <
+          c.player.stickLatchRelease)
+    )
+      p.stickLatch = null;
+    const latched = p.stickLatch !== null;
     const holding = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
     const dribbleJab =
       human &&
@@ -2528,7 +2543,14 @@ export function tickDuel(delta: number) {
       p.jump.grounded &&
       (p.dirHeld > 0 || (!p.jabLatch && Math.hypot(p.moveVX, p.moveVZ) < c.handling.jabStandSpeed));
     let jabWait = false;
-    if ((holding || dribbleJab) && !disabled && p.charge === 0 && !p.shotPivot && !p.move) {
+    if (
+      (holding || dribbleJab) &&
+      !disabled &&
+      !latched &&
+      p.charge === 0 &&
+      !p.shotPivot &&
+      !p.move
+    ) {
       const action =
         input.heldFor === undefined
           ? stepHeldMovement(p, input.x, input.z, dt, c.player.minMove, c.handling.jabTapWindow)
@@ -2583,9 +2605,9 @@ export function tickDuel(delta: number) {
     }
     if (!pressed) p.jabLatch = false;
     const anchored = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
-    const moving = disabled || anchored || jabWait || p.chargeStance || staggering ? 0 : stick;
+    const moving =
+      disabled || anchored || jabWait || p.chargeStance || staggering || latched ? 0 : stick;
     const pivoting = !disabled && p.shotPivot !== null;
-    const direction = stickToWorld(input.x, input.z);
     p.moving = moving;
     const guardAngle = defensiveFacing(i);
     const { owner: ballController, crossing, skill } = duel.ballControl;
@@ -2686,7 +2708,7 @@ export function tickDuel(delta: number) {
     let x = 0,
       z = 0;
     if (!disabled) {
-      if (!anchored && !jabWait && !p.chargeStance && !staggering) {
+      if (!anchored && !jabWait && !p.chargeStance && !staggering && !latched) {
         x = (p.sliding ? sideX * slideSide * stick : direction.x) * speed;
         z = (p.sliding ? sideZ * slideSide * stick : direction.z) * speed;
       }

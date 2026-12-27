@@ -200,11 +200,12 @@ function headingAt(move: ShotMove, time: number) {
 /**
  * Start `clip` on `p`. The recording plays as filmed from the way he faces. A shot that would
  * then leave his hand more than the move's `offAim` from the rim turns him by the rest as he
- * goes, so a hook goes up side-on to the rim and a floater faces it; a layup's two steps bend
- * toward the rim the same way. The step-back starts square to the rim, so its two steps take
- * him away from it. A layup given a `baseline` heading takes its two steps that way, parallel to
- * the baseline, and goes on that way; from his second step down he turns to face the rim with
- * his shoulders at the green.
+ * goes, so a hook goes up side-on to the rim and the floater faces it. The step-back starts
+ * square to the rim, so its two steps take him away from it. A layup's two steps straight in go
+ * at the rim with his hips square to it the whole way: he already faces it, so the recording's
+ * own turn is left out. A layup given a `baseline` heading takes its two steps that way,
+ * parallel to the baseline, and goes on that way; from his second step down he turns to face
+ * the rim with his shoulders at the green.
  */
 export function startMove(
   p: Fighter,
@@ -221,8 +222,14 @@ export function startMove(
   let frame = filmed;
   let turnTime: number = tuning.stepBack.turnTime;
   let bend: number | null = null;
+  let squared = false;
   if (family === 'stepBack') frame = Math.atan2(rim.x - p.x, rim.z - p.z) - first.yaw;
-  else if (baseline !== null && isLayup(family)) {
+  else if (isLayup(family) && baseline === null) {
+    // Straight in he already faces the rim: his hips stay on it, the recording's turn left out.
+    frame = Math.atan2(rim.x - p.x, rim.z - p.z) - first.yaw;
+    turnTime = tuning[family].turnTime;
+    squared = true;
+  } else if (isLayup(family) && baseline !== null) {
     frame = baseline - first.yaw;
     turnTime = tuning.baseline.turnTime;
     // Where his steps have taken him along the baseline by the green decides the turn.
@@ -230,7 +237,7 @@ export function startMove(
     sampleMove(clip, green, release);
     onCourt(frame, release.left - first.left, release.ahead - first.ahead, step);
     bend = wrap(Math.atan2(rim.x - p.x - step.x, rim.z - p.z - step.z) - frame - release.shoulders);
-  } else {
+  } else if (!isLayup(family)) {
     const recording = RECORDINGS[recordingOf(clip)];
     const shot = tuning[family];
     turnTime = shot.turnTime;
@@ -244,7 +251,17 @@ export function startMove(
       frame = filmed + Math.sign(off) * Math.max(0, Math.abs(off) - tolerance);
     }
   }
-  return newMove(clip, timing, rate, p, frame, wrap(p.angle - frame - first.yaw), turnTime, bend);
+  return newMove(
+    clip,
+    timing,
+    rate,
+    p,
+    frame,
+    wrap(p.angle - frame - first.yaw),
+    turnTime,
+    bend,
+    squared,
+  );
 }
 
 const newMove = (
@@ -256,6 +273,7 @@ const newMove = (
   turn: number,
   turnTime: number,
   bend: number | null,
+  squared: boolean,
 ): ShotMove => ({
   clip,
   rate,
@@ -270,6 +288,7 @@ const newMove = (
   turnTime,
   elapsed: 0,
   bend,
+  squared,
 });
 
 /**
@@ -281,8 +300,8 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   const settle = smooth(Math.min(1, move.elapsed / Math.max(move.turnTime, 1e-6)));
   const heading = headingAt(move, move.time);
   sampleMove(move.clip, move.time, now);
-  p.angle = heading + now.yaw + move.turn * (1 - settle);
   sampleMove(move.clip, move.origin, first);
+  p.angle = heading + (move.squared ? first.yaw : now.yaw) + move.turn * (1 - settle);
   onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
   const vx = (move.x + step.x - p.x) / dt,
     vz = (move.z + step.z - p.z) / dt;

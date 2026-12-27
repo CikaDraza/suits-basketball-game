@@ -102,9 +102,14 @@ Kako teče:
   `src/game/data/shaq-moves.json`.
 - Ako pustiš tokom koraka, koraci se završe i igrač stane sa loptom u rukama, bez šuta i bez
   finte.
-- Telo ide putanjom kukova iz snimka. Ako bi lopta otišla više od `offAim` od koša (dvokorak
-  12°, floater 30°), koraci se okrenu ka košu za ostatak. Kod dva koraka u šut meri se kuda
-  gledaju kukovi kada lopta ode (8°), kao kod klasičnog šuta, gde kukovi gledaju u koš.
+- Telo ide putanjom kukova iz snimka. Dvokorak pravo ka košu (polaganje, dva koraka u šut i
+  floater iz trka) ide pravo na koš, a kukovi od prvog koraka do doskoka gledaju u koš. Igrač
+  već gleda u koš, pa se ne okreće: okret kukova iz snimka se ne igra, a nagib i uvijanje
+  trupa ostaju. Ako je pre dvokoraka gledao na drugu stranu, okrene se ka košu za `turnTime`
+  (0,25 s).
+- Leva palica bira samo pravac dvokoraka. Ako je držana dok dvokorak počne, od tada igrača ne
+  okreće i ne pomera, ni kroz šut ni posle doskoka, sve dok se ne pusti ili ne pomeri u novi
+  pravac (više od 45° od starog, `player.stickLatchRelease` 0,7).
 - Luk: dvokorak upola niže od klasičnog šuta (`shots.layupArcScale` 0,5, blizu koša
   `shots.hookArc` puta 0,5), dva koraka u šut kao klasičan šut, floater visok
   (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.
@@ -126,11 +131,12 @@ kretanja, a telo se ka košu okrene tek pri šutu:
   Ispred koša levo je +z.
 - Ako stoji pored koša, pa levo i desno od koša nisu uz osnovnu liniju (`baseline.beside`),
   koraci idu ka košu, a ruku bira RS.
-- Na početku se telo za `baseline.turnTime` (0,3 s) okrene u pravac koraka. Oba koraka idu
+- Na početku se telo za `baseline.turnTime` (0,2 s) okrene u pravac koraka. Oba koraka idu
   pravo uz osnovnu liniju, kao u snimku, i putanja se ne savija ka košu ni posle šuta.
-- Kad je druga noga na podu (`baseline.turnFrom`, 2,95 s snimka), telo se okrene ka košu,
-  tako da u trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš. Ugao
-  se računa unapred, iz mesta do kog ga koraci odnesu do zelenog polja.
+- Tokom drugog koraka (od `baseline.turnFrom`, 2,75 s snimka) telo se postepeno okrene ka
+  košu, tako da u trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš.
+  Okret je razvučen na ceo drugi korak: najviše oko 14° po frejmu, upola sporije nego ranije.
+  Ugao se računa unapred, iz mesta do kog ga koraci odnesu do zelenog polja.
 - Od zelenog polja do kraja ramena drže pravac koša: telo se u vazduhu ne okreće dalje sa
   snimkom, pa pri šutu ramena gledaju u koš (test: najviše 10° odstupanja kroz celo zeleno
   polje, a do druge noge ramena ostaju uz osnovnu liniju).

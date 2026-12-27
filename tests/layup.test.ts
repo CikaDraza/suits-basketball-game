@@ -657,3 +657,110 @@ test('too far from the rim at the green, the drive held on stays a layup', async
   play.letGo();
   input().flush();
 });
+
+for (const [kind, at, side] of [
+  ['layup', { x: 5.4, z: 0.4 }, 'toward'],
+  ['layupJumper', { x: 6.8, z: 0.6 }, 'toward'],
+  ['runningFloater', { x: 6.8, z: 0.6 }, 'back'],
+] as const)
+  test(`two steps straight in at the rim do not turn him (${kind}): his hips stay square to it from the steps to the landing`, async (t) => {
+    const play = await drive(t, at);
+    const { p, step } = play;
+    const heading = rimHeading(p);
+    play.hold(side);
+    step(HOLD);
+    assert.equal(p.shotKind, kind);
+    assert.equal(p.move?.squared, true);
+    let ticks = 0;
+    for (; ticks < 200 && p.move; ticks++) {
+      if (p.move.phase === 'raise' && p.charge >= GREEN_START + 2 * dt && p.shotInput) play.letGo();
+      const off = wrap(p.angle - heading);
+      assert.ok(
+        Math.abs(off) < (2 * Math.PI) / 180,
+        `${degrees(off)}° off the rim (${p.move.phase})`,
+      );
+      step(1);
+    }
+    assert.equal(p.move, null);
+    assert.equal(duel.shots, 1);
+    assert.ok(ticks > 30, `${ticks} ticks of the move`);
+    input().flush();
+  });
+
+test('the left stick held into a layup only picked its way: through the shot and the landing it neither turns nor moves him, until it lets go or points somewhere new', async (t) => {
+  const way = 1;
+  const play = await drive(t, { x: 4.4, z: -2.6 * way });
+  const { p, step } = play;
+  const along = worldToStick(0, way);
+  input().setAxis(along.x, along.z);
+  for (let tick = 0; tick < 60 && p.moveVZ * way < 1.5; tick++) step(1);
+  play.hold('left');
+  step(HOLD);
+  assert.ok(p.move?.bend !== null, 'two steps along the baseline');
+  for (let tick = 0; tick < 90 && p.charge < GREEN_START + 2 * dt; tick++) step(1);
+  play.letGo();
+  step(1);
+  assert.equal(duel.shots, 1);
+  for (let tick = 0; tick < 90 && p.move; tick++) step(1);
+  assert.equal(p.move, null);
+  // Still held along the baseline, the stick does not swing him back round that way.
+  const facing = p.angle,
+    at = { x: p.x, z: p.z };
+  step(40);
+  assert.ok(Math.abs(wrap(p.angle - facing)) < (2 * Math.PI) / 180, 'he keeps facing the rim');
+  assert.ok(Math.hypot(p.x - at.x, p.z - at.z) < 0.1, 'and stays where he landed');
+  // Let go and held that way again, it runs him there.
+  input().setAxis(0, 0);
+  step(1);
+  input().setAxis(along.x, along.z);
+  step(20);
+  assert.ok(p.moveVZ * way > 1, 'the stick held anew runs him');
+  // Held into another layup and on after it, pointed somewhere new it is his at once.
+  input().setAxis(0, 0);
+  input().flush();
+});
+
+test('after a layup the left stick pushed somewhere new is his at once', async (t) => {
+  const play = await drive(t, { x: 5.4, z: 0.4 });
+  const { p, step } = play;
+  input().setAction('actionA', true);
+  step(PRESS);
+  assert.ok(p.move, 'the two steps');
+  for (let tick = 0; tick < 90 && p.charge < GREEN_START + 2 * dt; tick++) step(1);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+  for (let tick = 0; tick < 90 && p.move; tick++) step(1);
+  step(20);
+  assert.ok(Math.hypot(p.moveVX, p.moveVZ) < 0.1, 'held toward the rim, he stands');
+  // Out to the side, a quarter turn from where it held: his again.
+  const side = worldToStick(0, 1);
+  input().setAxis(side.x, side.z);
+  step(20);
+  assert.ok(p.moveVZ > 1, 'runs where the stick now points');
+  input().flush();
+});
+
+test('along the baseline his turn to the rim is spread over his second step, not snapped round at the green', async (t) => {
+  const play = await post(t, { x: 3.8, z: 0.3 });
+  const { p, step } = play;
+  play.hold('left');
+  step(HOLD);
+  assert.notEqual(p.move?.bend, null);
+  let previous = p.angle,
+    fastest = 0,
+    turned = 0;
+  for (let tick = 0; tick < 90 && p.charge < GREEN_START; tick++) {
+    step(1);
+    const turn = Math.abs(wrap(p.angle - previous));
+    previous = p.angle;
+    if (p.move!.elapsed > config.animation.moves.baseline.turnTime) {
+      fastest = Math.max(fastest, turn);
+      turned += turn;
+    }
+  }
+  assert.ok(turned > Math.PI / 3, `${degrees(turned)}° turned to the rim`);
+  assert.ok(fastest < (16 * Math.PI) / 180, `${degrees(fastest)}° in one tick`);
+  play.letGo();
+  input().flush();
+});

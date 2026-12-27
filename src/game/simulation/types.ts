@@ -157,6 +157,11 @@ export interface Fighter {
    * a dunk once the meter reaches the green, if the way to the rim is open and it is close.
    */
   driveDunk: boolean;
+  /**
+   * The left stick's way (unit, on the court) as it was held into a layup's two steps. It chose
+   * their way and moves him no more until it lets go or points somewhere new. Null: free.
+   */
+  stickLatch: { x: number; z: number } | null;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */
@@ -215,6 +220,11 @@ export interface ShotMove {
    * straight along `frame`. Null: the recording plays straight from `frame`.
    */
   bend: number | null;
+  /**
+   * Two steps straight in at the rim: his hips stay on `frame`, square to the rim, and the
+   * recording's own turn is left out (its lean and twist still play).
+   */
+  squared: boolean;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */

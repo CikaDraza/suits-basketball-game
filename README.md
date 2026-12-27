@@ -81,8 +81,10 @@ držan sprint (R1), □/X ili palica zadržana ka košu je dvokorak: u reketu po
 njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako je držanje
 počelo van reketa, floater iz trka jednom rukom u kojoj je lopta, a u reketu floater iz
 mesta. Uz držan ili zaključan sprint palica levo ili desno od koša je dvokorak u tu stranu,
-paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: drugi korak ga okrene, pa
-pri šutu ramenima gleda u koš. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
+paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: tokom drugog koraka se
+postepeno okrene, pa pri šutu ramenima gleda u koš. Dvokorak ka košu se ne okreće, jer igrač
+već gleda u koš. Leva palica bira samo pravac dvokoraka: dok je držana, posle prvog koraka
+igrača više ne okreće i ne pomera, sve do puštanja ili novog pravca. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
 pa se oba koraka odigraju dok se puni metar. Polaganje ide upola nižim lukom. Otvoren
 dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) ima šire zeleno
 polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u

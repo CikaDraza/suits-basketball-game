@@ -54,6 +54,7 @@
     "contactFriction": 0.6,
     "modeCooldown": 0.22,
     "minMove": 0.15,
+    "stickLatchRelease": 0.7,
     "jukeImpulse": 1.6,
     "drainThreshold": 0.5,
     "chargingSpeed": 0.35,
@@ -97,7 +98,6 @@
         "set": 3.5,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 12,
         "turnTime": 0.25
       },
       "layupJumper": {
@@ -106,7 +106,6 @@
         "forehead": 3.09,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 8,
         "turnTime": 0.25
       },
       "runningFloater": {
@@ -115,14 +114,13 @@
         "set": 3.4,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 30,
         "turnTime": 0.25,
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
       "baseline": {
-        "turnFrom": 2.95,
-        "turnTime": 0.3,
+        "turnFrom": 2.75,
+        "turnTime": 0.2,
         "beside": 0.5,
         "alongSpeed": 0.5,
         "rate": 1.25
