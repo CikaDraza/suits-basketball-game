@@ -129,12 +129,12 @@ ne ulazi u dvokorak. Tastatura nema dugme za sprint.
 
 ## Jab step
 
-Brz LS u bilo kom pravcu, pušten pre `handling.jabTapWindow` (0,1 s), je jab step: jedna noga
+Brz LS u bilo kom pravcu, pušten do `handling.jabTapWindow` (0,3 s, uključivo), je jab step: jedna noga
 iskorači napred i vrati se, a druga ostaje na mestu. LS na levu stranu igrača pomera levu nogu.
 LS na desnu stranu, napred ili nazad pomera desnu nogu. Noga uvek iskorači napred.
 
 Jab radi i kada igrač drži loptu i kada dribla u mestu (sporije od
-`handling.jabStandSpeed`, 0,8 m/s). U driblingu igrač čeka isti prozor od 0,1 s posle
+`handling.jabStandSpeed`, 0,8 m/s). U driblingu igrač čeka isti prozor od 0,3 s posle
 pritiska na LS, bez pomeranja i bez okretanja. Ako pusti LS na vreme, to je jab. Ako ga
 zadrži, kreće. U trku brz LS samo menja pravac. CPU izvodi jab samo dok drži loptu.
 

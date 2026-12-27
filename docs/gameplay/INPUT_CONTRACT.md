@@ -103,7 +103,7 @@ Kretanje samo po sebi ne menja izabranu ruku. Detalji prvobitnih gestova,
 neutralnog stanja, migracije starih mapa i odloženih komandi su u
 [DRIBBLE-1 izveštaju](DRIBBLE_1_IMPLEMENTATION.md).
 `inputStore` meri gestove event vremenom, gamepad u simulaciji; S02 mora to da
-ujednači. Aktuelni jab tap prozor je **0,1 s**, ne stara dokumentovana granica 0,8 s.
+ujednači. Aktuelni jab tap prozor je **0,3 s**, uključivo: pušten do 0,3 s je jab.
 
 ## Predlog kontrola za S02
 

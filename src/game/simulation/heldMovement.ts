@@ -87,7 +87,10 @@ export function cancelHeldMovement(state: HeldMovement): void {
   state.pendingMoveZ = 0;
 }
 
-/** A tap is known only on release. A continuing press commits without playing a jab first. */
+/**
+ * A tap is known only on release: let go within the window (inclusive), it is a jab. A press
+ * held past it commits without playing a jab first.
+ */
 export function stepHeldMovement(
   state: HeldMovement,
   x: number,
@@ -100,13 +103,13 @@ export function stepHeldMovement(
     state.pendingMoveX = x;
     state.pendingMoveZ = z;
     state.dirHeld += dt;
-    if (state.dirHeld + 1e-9 >= tapWindow) {
+    if (state.dirHeld > tapWindow + 1e-9) {
       cancelHeldMovement(state);
       return 'dribble';
     }
     return null;
   }
-  const tapped = state.dirHeld > 0 && state.dirHeld < tapWindow;
+  const tapped = state.dirHeld > 0 && state.dirHeld <= tapWindow + 1e-9;
   state.dirHeld = 0;
   return tapped ? 'jab' : null;
 }

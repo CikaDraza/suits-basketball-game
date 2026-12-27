@@ -17,7 +17,7 @@ const H = config.handling;
 /** Ticks a quick flick stays out: under the tap window. */
 const FLICK = Math.max(1, Math.floor(H.jabTapWindow / dt) - 2);
 /** Ticks a press is held past the tap window. */
-const PAST = Math.ceil(H.jabTapWindow / dt) + 2;
+const PAST = Math.ceil(H.jabTapWindow / dt) + 3;
 /** Ticks a jab plays, out and back. */
 const JAB = Math.ceil(H.jabDuration / dt) + 1;
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));

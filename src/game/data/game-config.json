@@ -418,7 +418,7 @@
     }
   },
   "handling": {
-    "jabTapWindow": 0.1,
+    "jabTapWindow": 0.3,
     "jabDuration": 0.34,
     "jabCooldown": 0.2,
     "jabStandSpeed": 0.8,
