@@ -1009,8 +1009,9 @@ function gain(i: number, reason = 'catch-or-recovery') {
   sound('dribble');
 }
 /**
- * The ball goes loose from player `i`. Knocked away by a defender's swipe (`by`), it goes past
- * that defender on the swiping hand's side, and the stripped man is off balance a moment.
+ * The ball goes loose from player `i`. Knocked away by a defender's swipe (`by`), it is slapped
+ * down into the court past that defender on the swiping hand's side; the stripped man is off
+ * balance a moment, and the defender goes after it: in his reach it is his, no button needed.
  */
 function loose(i: number, reason = 'gameplay-release', by?: Fighter) {
   if (import.meta.env?.DEV)
@@ -1039,12 +1040,13 @@ function loose(i: number, reason = 'gameplay-release', by?: Fighter) {
     bodies.ball?.setLinvel(
       {
         x: Math.sin(heading) * knock.knockSpeed,
-        y: knock.knockUp,
+        y: -knock.knockDrop,
         z: Math.cos(heading) * knock.knockSpeed,
       },
       true,
     );
     p.strippedUntil = duel.time + knock.recover;
+    by.chaseUntil = duel.time + knock.chase;
   } else
     bodies.ball?.setLinvel(
       {
@@ -1092,10 +1094,28 @@ function stepSwipe(i: number, pressing: boolean, dt: number) {
   p.swipe = { hand, time: 0, hit: false };
 }
 /**
+ * A swipe that only tipped the ball: it comes back into the attacker's hands, a dribble slapped
+ * into the floor and up again, a shot knocked off him before it went up. He is off balance a
+ * moment, his upper body thrown back along the slap.
+ */
+function tipped(i: number, by: Fighter) {
+  const o = duel.players[i];
+  duel.tips++;
+  if (o.charge > 0 || o.move || o.shotInput !== null || o.shotPivot) dropShot(o);
+  if (o.handling === 'dribble' && duel.ballControl.owner === i) restartBounce(duel.ballControl);
+  o.staggerUntil = duel.time + c.defense.swipe.tipStagger;
+  o.staggerYaw = o.angle;
+  o.nudgedAt = duel.time;
+  o.nudgeYaw = Math.atan2(o.x - by.x, o.z - by.z);
+  sound('touch');
+  if (fixedAttacker() === null) say('Tipped. He kept the paperwork.');
+}
+/**
  * A swipe reaches the ball, if it is within his reach. A ball raised for a shot is slapped
  * down at its height and may go loose. A dribble goes loose on the second swipe at the same
  * hand and spot: the first only marks them, and the attacker who moves the ball or changes
- * hands is safe. A held ball facing him is ripped as rarely as ever.
+ * hands is safe. A held ball facing him is ripped as rarely as ever. Knocked out of his hands,
+ * half the time it only comes back to him; the other half it is slapped away into the court.
  */
 function swipeReaches(i: number) {
   const p = duel.players[i],
@@ -1115,6 +1135,10 @@ function swipeReaches(i: number) {
   } else stripped = !backTo(o, p) && random() < c.ai.stealChance * c.handling.holdStealFactor;
   if (!stripped) return;
   p.swipeMark = null;
+  if (random() < tuning.keepChance) {
+    tipped(1 - i, p);
+    return;
+  }
   duel.steals++;
   loose(1 - i, 'steal', p);
   if (fixedAttacker() === null) say('Hostile acquisition. Loose ball!');
@@ -2827,7 +2851,12 @@ export function tickDuel(delta: number) {
       duel.looseTimer <= 0 &&
       duel.time >= p.strippedUntil &&
       !disabled &&
-      (moving > c.player.minMove || stick > c.player.minMove || input.q || input.r || i === 1) &&
+      (moving > c.player.minMove ||
+        stick > c.player.minMove ||
+        input.q ||
+        input.r ||
+        i === 1 ||
+        duel.time < p.chaseUntil) &&
       dist(p, duel.ball) < c.ball.reach &&
       duel.ball.y < c.ball.pickupHeight
     ) {

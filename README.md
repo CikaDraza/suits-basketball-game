@@ -44,9 +44,12 @@ dlanom odozgo dole na nju (0,7 s po zamahu). Na driblovanu loptu ide bliža ruka
 samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
 leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
-pola slučajeva. Izbijena lopta ide ka braniocu i pored njega, na stranu ruke kojom je
-izbio (±20°), a napadač kome je izbijena 0,5 s ne može da je podigne. Ovo važi za igrača;
-CPU branilac krade po starom pravilu.
+pola slučajeva. Kad zamah izbije loptu iz ruku, u pola slučajeva ona se samo vrati
+napadaču: driblovana lopta udari o pod i vrati mu se u ruku, šut mu je izbijen pre nego što
+je krenuo, a on je 0,3 s iz ravnoteže. U drugoj polovini lopta je izbijena u teren: ide
+nadole, 4 m/s ka braniocu i pored njega, na stranu ruke kojom je izbio (±20°). Napadač je
+0,9 s ne može da podigne, a branilac je 1,5 s uzima čim mu dođe na domet, bez dugmeta. Ovo
+važi za igrača; CPU branilac krade po starom pravilu.
 Sudar tela: igrači se sudaraju trupom, a ne kapsulom. Trup je zaobljena kutija široka kao
 ramena sa spuštenim rukama, a duboka kao sako (Shaq 25 cm, Chuck 26 cm na svaku stranu), i
 okreće se sa igračem. Grudi uz grudi tela se dodiruju na 0,51 m, rame uz rame na 0,84 m.

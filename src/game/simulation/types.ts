@@ -82,6 +82,8 @@ export interface Fighter {
   swipeMark: { hand: number; x: number; z: number; time: number } | null;
   /** Until when the ball knocked off him is out of his hands' reach: he is off balance. */
   strippedUntil: number;
+  /** Until when a ball he knocked away is his to take, in his reach, without a button. */
+  chaseUntil: number;
   /** The hand his next swipe at a held ball takes: the right first, then the left. */
   swipeNext: 0 | 1;
   flopClock: number;

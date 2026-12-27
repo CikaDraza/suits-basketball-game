@@ -536,11 +536,14 @@
       "shotSlapChance": 0.5,
       "above": 0.5,
       "dribbleHandHeight": 0.85,
+      "keepChance": 0.5,
+      "tipStagger": 0.3,
       "knockSide": 0.7,
-      "knockSpeed": 2.4,
+      "knockSpeed": 4,
       "knockSpread": 0.35,
-      "knockUp": 1,
-      "recover": 0.5
+      "knockDrop": 1,
+      "recover": 0.9,
+      "chase": 1.5
     },
     "hands": {
       "waveRate": 2.5,

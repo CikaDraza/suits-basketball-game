@@ -65,6 +65,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     swipe: null,
     swipeMark: null,
     strippedUntil: -Infinity,
+    chaseUntil: -Infinity,
     swipeNext: 1,
     flopClock: 0,
     legend,
@@ -167,6 +168,8 @@ export function createDuelState(
     bites: 0,
     /** Balls a defender's swipe knocked loose. */
     steals: 0,
+    /** Swipes that knocked the ball out of his hands, only for it to come back to him. */
+    tips: 0,
     dribbles: 0,
     violations: 0,
     shake: 0,
