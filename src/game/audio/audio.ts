@@ -2,7 +2,7 @@ import { config } from '../data/gameConfig';
 import { useGameStore } from '../state/gameStore';
 
 export type SoundKind =
-  'swish' | 'rim' | 'dribble' | 'post' | 'contest' | 'flop' | 'whistle' | 'bump';
+  'swish' | 'rim' | 'dribble' | 'post' | 'contest' | 'flop' | 'whistle' | 'bump' | 'touch';
 
 const FREQUENCIES: Record<SoundKind, number> = {
   swish: 720,
@@ -13,7 +13,10 @@ const FREQUENCIES: Record<SoundKind, number> = {
   flop: 65,
   whistle: 1900,
   bump: 90,
+  touch: 130,
 };
+/** A touch is heard, softly; everything else at the full effects volume. */
+const LOUDNESS: Partial<Record<SoundKind, number>> = { touch: 0.35 };
 
 let audio: AudioContext | null = null;
 
@@ -40,7 +43,7 @@ export function playSound(kind: SoundKind): void {
     frequency * (kind === 'whistle' ? 0.9 : 0.35),
     time + 0.16,
   );
-  gain.gain.setValueAtTime(config.effects.soundVolume, time);
+  gain.gain.setValueAtTime(config.effects.soundVolume * (LOUDNESS[kind] ?? 1), time);
   gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
   oscillator.onended = () => {
     oscillator.disconnect();

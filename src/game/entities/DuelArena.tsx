@@ -187,7 +187,7 @@ export function DuelArena() {
       burst.current.visible = progress >= 0 && progress < 1;
       if (burst.current.visible) {
         burst.current.position.set(duel.event.x, 0.07, duel.event.z);
-        burst.current.scale.setScalar(0.6 + progress * 2);
+        burst.current.scale.setScalar((0.6 + progress * 2) * duel.event.size);
       }
     }
   });

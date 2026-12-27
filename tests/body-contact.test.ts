@@ -139,6 +139,7 @@ test('walking past a shoulder the bodies only rub: no bump, he keeps going the w
   assert.ok(bent > -0.01 && bent < 0.1, `his path bent ${bent.toFixed(3)} m`);
   assert.ok(distance(opponent.translation(), chuck) < 0.25, 'Chuck only brushed');
   assert.equal(duel.bumps, bumps, 'a walk is no bump');
+  assert.ok(duel.touches <= 1, 'a brush is a touch at most');
   assert.ok(p.nudgedAt < 0 && o.nudgedAt < 0, 'nobody is rocked');
 });
 
@@ -162,6 +163,8 @@ test('walking straight into a player only leans on him: no bump, no rock, slowly
       `leaning in at ${(-player.linvel().x).toFixed(2)} m/s`,
     );
   }
+  assert.equal(duel.touches, 1, 'his walk in is marked once, as a touch');
+  assert.ok(duel.event.size < 1, 'with a small flash');
   const pushed = distance(opponent.translation(), leaning);
   assert.ok(
     pushed > 0.1 && pushed < config.player.walkContactSpeed,

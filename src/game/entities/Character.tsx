@@ -577,7 +577,14 @@ export function Character({ index, legend }: CharacterProps) {
       p.moving > config.player.minMove &&
       netSpeed < p.moving * config.player[legend].speed * PO.braceSpeedRatio &&
       opponentGap < config.animation.contactReach;
-    st.brace += ((pushing ? 1 : 0) - st.brace) * dampingFactor(6, dt);
+    // Pressed by him, back to chest in the post or chest to chest, he leans back into it: the
+    // resistance shows as much as the push.
+    const pressed =
+      !!opponent &&
+      opponentGap < config.defense.hands.bodyContactSkin &&
+      opponent.moveVX * (p.x - opponent.x) + opponent.moveVZ * (p.z - opponent.z) >
+        config.player.minMove * opponentDistance;
+    st.brace += ((pushing || pressed ? 1 : 0) - st.brace) * dampingFactor(6, dt);
 
     // ---------- 2. gait from the body's measured travel and (smoothed) velocity ----------
     floor.current.getWorldPosition(groundPoint);

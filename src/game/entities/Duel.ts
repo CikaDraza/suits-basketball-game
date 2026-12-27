@@ -467,9 +467,22 @@ function impact(p: Fighter, heavy = false) {
     z: p.z,
     t: duel.time,
     color: heavy ? '#f15a36' : '#ffd49a',
+    size: 1,
   };
   duel.shake = heavy ? c.effects.dunkShake : c.effects.shakeIntensity;
   sound(heavy ? 'flop' : 'bump');
+}
+/** A walk meeting the other body: a small flash where they meet and a soft sound, no shake. */
+function touch(p: Fighter, o: Fighter) {
+  duel.touches++;
+  duel.event = {
+    x: (p.x + o.x) / 2,
+    z: (p.z + o.z) / 2,
+    t: duel.time,
+    color: '#e3e8ea',
+    size: 0.45,
+  };
+  sound('touch');
 }
 /** Camera-relative stick → world direction (and back). */
 const { stickToWorld, worldToStick } = createMovementTransform(c.camera.inputAngle);
@@ -2939,6 +2952,19 @@ export function tickDuel(delta: number) {
           { target: 1 - i, gap, square, set, shoved },
           { slot: i, reason: 'touch' },
         );
+    } else if (
+      touching(gap) &&
+      !forcefulDrive(p) &&
+      p.bumpReady &&
+      pressing &&
+      p.mode !== 'down' &&
+      p.mode !== 'stun' &&
+      p.jump.grounded &&
+      o.jump.grounded
+    ) {
+      // A walk into him is only a touch, marked once a drive: softly, without a shake.
+      p.bumpReady = false;
+      touch(p, o);
     }
   });
   // ---- ball

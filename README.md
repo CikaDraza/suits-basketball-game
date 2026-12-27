@@ -48,7 +48,9 @@ okreće se sa igračem. Grudi uz grudi tela se dodiruju na 0,51 m, rame uz rame 
 Kapsula drži igrača na podu i odbija loptu. Lopta koju drži obema rukama ispred grudi je
 čvrsta za drugog igrača. Bump čeka da se trupovi dodirnu (4 cm) i dolazi samo iz sprinta
 ili iz posta. Običan hod u drugog igrača nije bump: tela se trljaju, a igrač se naslanja
-najviše 1 m/s ka njemu. Što jače gura, to teže klizi bočno (trenje), a prolaz uz rame ga
+najviše 1 m/s ka njemu. Prvi dodir u hodu označen je tihim zvukom i malim krugom na podu,
+bez trešnje kamere. Igrač koga drugi pritiska (leđima u postu ili grudima) naginje se
+nazad u njega. Što jače gura, to teže klizi bočno (trenje), a prolaz uz rame ga
 skoro ne uspori. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
 novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
 napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu

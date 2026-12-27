@@ -142,6 +142,8 @@ export function createDuelState(
     } as BallFlight,
     score: [0, 0] as [number, number],
     bumps: 0,
+    /** Walks into the other player: a touch, not a bump. */
+    touches: 0,
     defensePushes: 0,
     forearmPushes: 0,
     shots: 0,
@@ -161,7 +163,8 @@ export function createDuelState(
     violations: 0,
     shake: 0,
     rim: 0,
-    event: { x: 0, z: 0, t: -10, color: '#f1a757' },
+    /** The last contact flash on the floor; a touch draws it smaller than a bump. */
+    event: { x: 0, z: 0, t: -10, color: '#f1a757', size: 1 },
     message: INITIAL_MESSAGE,
     messageUntil: config.effects.textDuration,
     revision,
