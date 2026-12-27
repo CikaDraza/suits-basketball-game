@@ -299,6 +299,14 @@ shove that lands rocks the upper body back the way the hands push (the forearm's
 nudge) before the stagger tips it forward to catch the steps, and `pushSpeed` is 2.8 m/s
 (was 1.8): Shaq throws Chuck about 0.85 m.
 
+A forearm resting on the opponent (`brace` or `forearm`, measured on his suit) is contact as
+much as a chest: it caps his drive into the defender at `pressureApproachSpeed` before the
+chests meet, and the capped part's rub holds back sliding (`contactFriction`), while a move
+across the forearm goes by at full pace. While it touches, a held forearm leans him off at
+`forearmLean` (1 m/s², 0.2 m/s once the knock decays), and each filmed repeat still pushes
+once, at `forearmSpeed` 1.3 m/s (was 1.0). A push that puts him out of reach needs the
+defender to step up for the next.
+
 **Chuck** has no recordings. His forearm push is procedural, from the same arm solver as his
 brace, and his shove is unchanged (it lands up to 0.98 m).
 

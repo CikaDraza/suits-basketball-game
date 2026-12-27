@@ -873,16 +873,19 @@ function isLowDefender(slot: number) {
  */
 function setAgainst(slot: number, nx: number, nz: number) {
   const o = duel.players[1 - slot];
-  const barGap =
-    o.defenseHands === 'brace' || o.defenseHands === 'forearm'
-      ? currentForearmGap(1 - slot, o.defenseHands)
-      : null;
   return (
     o.chargeStance ||
-    (barGap !== null && barGap <= c.defense.hands.forearmContactTolerance) ||
+    barOn(1 - slot) ||
     (isLowDefender(1 - slot) &&
       -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing)
   );
+}
+/** The forearm bar of `slot`, resting or pushing, is measured on the other player's suit. */
+function barOn(slot: number) {
+  const p = duel.players[slot];
+  if (p.defenseHands !== 'brace' && p.defenseHands !== 'forearm') return false;
+  const gap = currentForearmGap(slot, p.defenseHands);
+  return gap !== null && gap <= c.defense.hands.forearmContactTolerance;
 }
 /** Bodies touch once their torsos meet, give or take a thin skin. */
 const touching = (gap: number) => gap <= c.defense.hands.bodyContactSkin;
@@ -2472,16 +2475,18 @@ export function tickDuel(delta: number) {
       if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5) {
         const { nx, nz } = bodyContact(i);
         const set = setAgainst(i, nx, nz);
-        const cap = touching(gap)
-          ? set
-            ? c.defense.hands.pressureApproachSpeed
-            : forcefulDrive(p)
-              ? Infinity
-              : c.player.walkContactSpeed
-          : // A sprint bumped back off him does not run in again at full speed.
-            set && !p.bumpReady && p.sprinting && gap < c.physics.contactPadding
-            ? c.defense.hands.pressureApproachSpeed
-            : Infinity;
+        // His forearm on me is contact as much as his chest: it stops me before the chests meet.
+        const cap =
+          touching(gap) || barOn(1 - i)
+            ? set
+              ? c.defense.hands.pressureApproachSpeed
+              : forcefulDrive(p)
+                ? Infinity
+                : c.player.walkContactSpeed
+            : // A sprint bumped back off him does not run in again at full speed.
+              set && !p.bumpReady && p.sprinting && gap < c.physics.contactPadding
+              ? c.defense.hands.pressureApproachSpeed
+              : Infinity;
         const into = x * nx + z * nz;
         const excess = Math.max(0, into - cap);
         if (excess > 0) {
@@ -2834,6 +2839,16 @@ export function tickDuel(delta: number) {
     sound('post');
     impact(p);
     say('Obe podlaktice — napravi prostor!', i);
+  });
+  // Resting on him, the forearm leans him off, slowly, all the while it touches: he has to
+  // push back to hold his ground, or slide along it to get by.
+  duel.players.forEach((p, i) => {
+    if (p.forearmSince === null || freeMovement() || !barOn(i)) return;
+    const o = duel.players[1 - i];
+    if (!p.jump.grounded || !o.jump.grounded || o.mode === 'dunk' || o.mode === 'down') return;
+    const d = dist(p, o) || 1;
+    o.vx += ((o.x - p.x) / d) * c.defense.hands.forearmLean * dt;
+    o.vz += ((o.z - p.z) / d) * c.defense.hands.forearmLean * dt;
   });
   // Holding the stick keeps pushing with one forearm: weaker, and only while it really touches.
   duel.players.forEach((p, i) => {
