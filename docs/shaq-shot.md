@@ -11,10 +11,15 @@ sa klipom `shaq_shoot`, 3 s na 60 fps). Igra ga ne učitava. Komanda
   koristi i `scripts/prepare-shaq-defense.mjs` (zajednički deo je `scripts/lib/compact-shaq-clip.mjs`).
 - `src/game/data/shaq-shot-path.json`: gde je lopta između dlanova u svakom snimljenom
   kadru, mereno na Shaqu iz igre. Simulacija drži loptu baš tu dok je on diže, pa je lopta u
-  snimljenim rukama, umesto da ruke traže loptu.
+  snimljenim rukama, umesto da ruke traže loptu. U `hips` je visina njegovih kukova u svakom
+  kadru, sa putanjom kukova iz snimka.
 
-U igri se sa snimka uzimaju samo rotacije gornjeg dela tela (kičma, vrat, glava, ramena, ruke,
-šake). Kukovi i noge ostaju igrini: telo gleda u koš, a stopala stoje na parketu.
+U igri se sa snimka uzimaju rotacije gornjeg dela tela (kičma, vrat, glava, ramena, ruke,
+šake). Telo gleda u koš, a stopala stoje na parketu. Kukovi se spuštaju koliko i u snimku: od
+skupljanja lopte do tačke iznad glave i izbačaja oko 5 cm, pa se vrate gore. Stopala ostaju
+gde stoje, pa se kolena savijaju i opet opružaju (`legRig.sink`, `shotDip` u
+`simulation/shotMotion.ts`). Lopta se spušta zajedno sa rukama. Iskorak desnom nogom i
+podizanje na prste iz snimka igra ne prikazuje, jer šut ide iz mesta.
 `src/game/entities/importedShot.ts` pušta klip, a podešava se u `animation.importedShot`.
 
 ## Šut metar
@@ -37,4 +42,5 @@ njim, telo kruži oko njega, a druga noga korača. Metar kreće tek kada gleda u
 ne okreće igrača. Ako pustiš dugme tokom okreta, okret se završi bez šuta. Ako šut kreće iz
 posta dok je koš sa strane, post se prekida i igrač se okreće ka košu. CPU radi isto.
 
-Testovi: `tests/shot-pivot.test.ts`, `tests/imported-shot.test.ts` i pivot u `tests/gait.test.ts`.
+Testovi: `tests/shot-pivot.test.ts`, `tests/imported-shot.test.ts` (i savijena kolena sa
+stopalima na mestu) i pivot u `tests/gait.test.ts`.

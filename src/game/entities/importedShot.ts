@@ -1,6 +1,6 @@
 import { Quaternion, type AnimationClip, type Object3D } from 'three';
 import { config } from '../data/gameConfig';
-import { shotClipTime } from '../simulation/shotMotion';
+import { shotClipTime, shotDip } from '../simulation/shotMotion';
 import { shotUpperTracks } from './shotTracks';
 
 export { SHAQ_SHOT_CLIP } from './shotTracks';
@@ -93,6 +93,13 @@ export function createImportedShot(
         }
         debug.applied++;
       }
+    },
+    /**
+     * How far down the shot's dip carries his hips now (m, ≤ 0): his shoes stay where they
+     * stand, so his knees bend that much.
+     */
+    dip() {
+      return debug.phase === 'inactive' ? 0 : shotDip('shaq', debug.time) * debug.weight;
     },
     /** The arms are the recording's: the ball goes where its hands are, not the other way. */
     ownsArms() {

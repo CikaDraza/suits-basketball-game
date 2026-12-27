@@ -1343,6 +1343,13 @@ export function Character({ index, legend }: CharacterProps) {
     if (shotLayer && shotLayer.debug.phase !== 'inactive') {
       shotLayer.apply();
       model.updateWorldMatrix(true, true);
+      // The filmed shot's dip: his hips go down as the recording's do while his shoes stay where
+      // they stand, so his knees bend into the shot and straighten out of it.
+      const dip = shotLayer.dip();
+      if (dip < 0 && !p.move && legRig && grounded && st.groundReady) {
+        legRig.sink(-dip);
+        model.updateWorldMatrix(true, true);
+      }
     }
     locomotionDebug[index] = {
       locomotion: gait.locomotion,

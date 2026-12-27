@@ -55,6 +55,15 @@ export function createLegRig(model: Object3D, bones: Record<string, Bone | undef
   }
   const parentInverse = new Matrix3(),
     world = new Vector3();
+  const planted = [new Vector3(), new Vector3()],
+    hip = new Vector3(),
+    pole = new Vector3();
+  /** move the pelvis by a world-space offset (works under rotated/scaled parents) */
+  const shiftPelvis = (dx: number, dy: number, dz: number) => {
+    parentInverse.setFromMatrix4(hips.parent!.matrixWorld).invert();
+    hips.position.add(world.set(dx, dy, dz).applyMatrix3(parentInverse));
+    hips.updateWorldMatrix(false, true);
+  };
   return {
     hips,
     legs,
@@ -65,11 +74,19 @@ export function createLegRig(model: Object3D, bones: Record<string, Bone | undef
       (legs[0].thigh.getWorldPosition(new Vector3()).y +
         legs[1].thigh.getWorldPosition(new Vector3()).y) /
       2,
-    /** move the pelvis by a world-space offset (works under rotated/scaled parents) */
-    shiftPelvis(dx: number, dy: number, dz: number) {
-      parentInverse.setFromMatrix4(hips.parent!.matrixWorld).invert();
-      hips.position.add(world.set(dx, dy, dz).applyMatrix3(parentInverse));
-      hips.updateWorldMatrix(false, true);
+    shiftPelvis,
+    /**
+     * Lower the pelvis by `drop` (m) while both shoes stay where they stand, turned as they are:
+     * the knees bend to take it. The pose's world matrices must be current.
+     */
+    sink(drop: number) {
+      for (const [i, leg] of legs.entries()) leg.foot.getWorldPosition(planted[i]);
+      shiftPelvis(0, -drop, 0);
+      for (const [i, leg] of legs.entries()) {
+        leg.thigh.getWorldPosition(hip);
+        leg.shin.getWorldPosition(pole).sub(hip.add(planted[i]).multiplyScalar(0.5));
+        leg.solve(planted[i], pole);
+      }
     },
   };
 }
