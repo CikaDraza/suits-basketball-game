@@ -37,7 +37,13 @@ import { measureJump, requestSmallJump, stepSmallJump } from '../simulation/smal
 import { createInboundPassController } from '../simulation/inboundPassController';
 import { isOnCourt, type PassCall, type PassPoint } from '../simulation/tacticalPass';
 import { approachVelocity } from '../simulation/movement';
-import type { RapierRigidBody } from '@react-three/rapier';
+import type { RapierCollider, RapierRigidBody } from '@react-three/rapier';
+import {
+  NO_COLLISION_GROUPS,
+  TORSO_COLLISION_GROUPS,
+  torsoGap,
+  yawRotation,
+} from '../physics/bodyShape';
 import { config as c, level, type Legend } from '../data/gameConfig';
 import { playSound as sound } from '../audio/audio';
 import { clamp, distanceXZ as dist, type PointXZ } from '../utils/math';
@@ -389,13 +395,36 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
 }
 export const bodies: {
   players: (RapierRigidBody | null)[];
+  /** What the players meet each other with, turned with them every tick. */
+  torsos: (RapierCollider | null)[];
+  /** The ball he holds in front of him, solid to the other player's torso. */
+  ballGuards: (RapierCollider | null)[];
   ball: RapierRigidBody | null;
   ballMesh: import('three').Mesh | null;
 } = {
   players: [null, null],
+  torsos: [null, null],
+  ballGuards: [null, null],
   ball: null,
   ballMesh: null,
 };
+const torsoYaw = { x: 0, y: 0, z: 0, w: 1 };
+/** Horizontal gap between the two torsos, as they stand and face: negative pressed in. */
+const bodyGap = () => torsoGap(duel.players[0], duel.players[1]);
+/**
+ * The ball held in both hands in front of `slot` is solid to the other torso, where the hands
+ * put it this tick; a dribble, a pass or a shot is not. -1 takes it from both.
+ */
+type Point3 = { x: number; y: number; z: number };
+function guardBall(slot: number, at: Point3 | null, body: Point3 | null) {
+  bodies.ballGuards.forEach((guard, i) => {
+    if (!guard) return;
+    const on = i === slot && at !== null && body !== null;
+    if (on) guard.setTranslationWrtParent({ x: at.x - body.x, y: at.y - body.y, z: at.z - body.z });
+    const groups = on ? TORSO_COLLISION_GROUPS : NO_COLLISION_GROUPS;
+    if (guard.collisionGroups() !== groups) guard.setCollisionGroups(groups);
+  });
+}
 // ---------------------------------------------------------------- helpers
 const random = () => {
   duel.seed = (Math.imul(1664525, duel.seed) + 1013904223) >>> 0;
@@ -836,9 +865,8 @@ function setAgainst(slot: number, nx: number, nz: number) {
       -Math.sin(o.angle) * nx - Math.cos(o.angle) * nz >= c.defense.hands.pushMinFacing)
   );
 }
-/** Bodies touch once their capsules meet, give or take a thin skin. */
-const touching = (distance: number) =>
-  distance <= 2 * c.physics.radius + c.defense.hands.bodyContactSkin;
+/** Bodies touch once their torsos meet, give or take a thin skin. */
+const touching = (gap: number) => gap <= c.defense.hands.bodyContactSkin;
 
 /** A held forward stick pushes this opponent. Against a shot it still raises both hands. */
 function forearmTargetAhead(slot: number) {
@@ -2299,17 +2327,15 @@ export function tickDuel(delta: number) {
     }
     if (slideSide === 0) p.slideCommandYaw = null;
     const distance = dist(p, o);
+    const gap = bodyGap();
     const towardOpponent = direction.x * (o.x - p.x) + direction.z * (o.z - p.z);
     const onBallStance = lowStance && isLowDefender(i) && !!bodies.players[1 - i];
-    const pressingOpponent =
-      onBallStance &&
-      distance < 2 * c.physics.radius + c.physics.contactPadding &&
-      towardOpponent > 0;
+    const pressingOpponent = onBallStance && gap < c.physics.contactPadding && towardOpponent > 0;
     const opponentPressing =
       onBallStance &&
       attacker === o &&
       o.jump.grounded &&
-      distance < 2 * c.physics.radius + c.defense.hands.bodyContactSkin &&
+      touching(gap) &&
       attackerMoveX * (p.x - o.x) + attackerMoveZ * (p.z - o.z) > c.player.minMove * distance;
     // Sprint and slides share eligibility and energy. Contact still owns protected movement.
     if (p.energy >= c.player.exhaustedThreshold) p.sprintExhausted = false;
@@ -2411,8 +2437,7 @@ export function tickDuel(delta: number) {
         targetAngle = facing(p, o.x, o.z);
       if (staggering) targetAngle = p.staggerYaw;
       if (isLowDefender(i) && p.jump.grounded && bodies.players[1 - i]) {
-        const contactRange = 2 * c.physics.radius + c.physics.contactPadding;
-        if (distance > 1e-5 && distance < contactRange) {
+        if (distance > 1e-5 && gap < c.physics.contactPadding) {
           const nx = (o.x - p.x) / distance,
             nz = (o.z - p.z) / distance;
           const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
@@ -2422,7 +2447,7 @@ export function tickDuel(delta: number) {
       }
       // A set defender stops a drive into his chest: touching him, the driver only leans on,
       // and keeps whatever of his stick goes past him.
-      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5 && touching(distance)) {
+      if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5 && touching(gap)) {
         const nx = (o.x - p.x) / distance,
           nz = (o.z - p.z) / distance;
         if (setAgainst(i, nx, nz)) {
@@ -2521,6 +2546,7 @@ export function tickDuel(delta: number) {
       },
       true,
     );
+    bodies.torsos[i]?.setRotationWrtParent(yawRotation(p.angle, torsoYaw));
     const bounds = level.bounds;
     const bx = clamp(p.x, bounds.minX, bounds.maxX),
       bz = clamp(p.z, bounds.minZ, bounds.maxZ);
@@ -2812,7 +2838,8 @@ export function tickDuel(delta: number) {
   });
   // ---- body contact
   const [a, b] = duel.players,
-    d = dist(a, b) || 0.001;
+    d = dist(a, b) || 0.001,
+    gap = bodyGap();
   duel.players.forEach((p, i) => {
     const o = duel.players[1 - i];
     const nx = (o.x - p.x) / d,
@@ -2821,7 +2848,7 @@ export function tickDuel(delta: number) {
     const pressing = into > c.player.minMove;
     // One bump a drive: he eases off before his next one, so steady pressure only leans.
     if (!pressing) p.bumpReady = true;
-    if (!bodies.players[1] || d >= c.physics.radius * 2 + c.physics.contactPadding) return;
+    if (!bodies.players[1] || gap >= c.physics.contactPadding) return;
     if (o.mode === 'down' && pressing && p.mode !== 'down' && p.grace <= 0) {
       p.mode = 'down';
       p.fallBackward = false;
@@ -2832,7 +2859,7 @@ export function tickDuel(delta: number) {
       say('Trip hazard. No workers’ comp.', i);
     } else if (
       // Contact range only readies arms, lean and hips: the bump waits for the bodies to touch.
-      touching(d) &&
+      touching(gap) &&
       p.bumpReady &&
       p.mode !== 'down' &&
       p.mode !== 'stun' &&
@@ -2870,13 +2897,14 @@ export function tickDuel(delta: number) {
       if (import.meta.env?.DEV)
         motionRecorder.event(
           'contact.bump',
-          { target: 1 - i, gap: d - 2 * c.physics.radius, square, set, shoved },
+          { target: 1 - i, gap, square, set, shoved },
           { slot: i, reason: 'touch' },
         );
     }
   });
   // ---- ball
   const ball = bodies.ball;
+  guardBall(-1, null, null);
   if (ball && !freeMovement()) {
     syncBallCollision(ball, duel.ballState, BALL_CLEARANCE);
     if (duel.ballState !== 'held') {
@@ -2911,6 +2939,7 @@ export function tickDuel(delta: number) {
       if (wasSkill || duel.ballControl.skill) p.hand = duel.ballControl.hand;
       ball.setGravityScale(0, true);
       ball.setNextKinematicTranslation(target);
+      guardBall(duel.owner, p.handling === 'hold' ? target : null, body);
     } else if (duel.ballState === 'shot' || duel.ballState === 'smash') {
       ball.setGravityScale(0, true);
       ball.setLinvel(

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { config } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
+import { torsoGap } from '../src/game/physics/bodyShape';
 import { connectPads, court, distance, dt, input, restY, worldToStick } from './helpers/court';
 
 const { radius } = config.physics;
@@ -34,7 +35,11 @@ async function meet(
     step(20);
     assert.equal(o.mode, 'post', 'Chuck is down in his stance');
   }
-  const gap = () => distance(player.translation(), opponent!.translation()) - 2 * radius;
+  const gap = () =>
+    torsoGap(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent!.translation(), angle: o.angle, legend: 'chuck' },
+    );
   /** Shaq's stick, in world terms. */
   const drive = (x: number, z: number) => {
     const stick = worldToStick(x, z);
@@ -102,8 +107,8 @@ test('a drive straight into a set defender’s chest is stopped: the driver take
 });
 
 test('past a shoulder the contact bends his path a little: he keeps going the way his stick says', async (t) => {
-  // Shaq comes past Chuck's shoulder, the bodies overlapping by 4 cm as he goes by.
-  const offset = 2 * radius - 0.04;
+  // Shaq comes past Chuck, who turns to face him: close enough for the torsos to brush.
+  const offset = 0.68;
   const { player, opponent, step, drive } = await meet(
     t,
     { x: 7, z: offset },

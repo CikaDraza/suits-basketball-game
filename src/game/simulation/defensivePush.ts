@@ -40,12 +40,14 @@ export function torsoRadius(body: TorsoBody, { x, z }: Point) {
   );
 }
 
-/** 0 where contact range begins, 1 once the bodies touch: arm, lean and hips share it. */
-export function contactCloseness(distance: number) {
-  const { radius, contactPadding } = config.physics;
+/**
+ * 0 where contact range begins, 1 once the bodies touch: arm, lean and hips share it. Takes the
+ * gap between the torsos (bodyShape.ts), not the distance between the players.
+ */
+export function contactCloseness(gap: number) {
+  const { contactPadding } = config.physics;
   return clamp(
-    (2 * radius + contactPadding - distance) /
-      (contactPadding - config.defense.hands.bodyContactSkin),
+    (contactPadding - gap) / (contactPadding - config.defense.hands.bodyContactSkin),
     0,
     1,
   );

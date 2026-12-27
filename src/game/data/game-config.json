@@ -251,7 +251,11 @@
     "halfHeight": 0.5,
     "floorFriction": 0.8,
     "ballRestitution": 0.72,
-    "contactPadding": 0.23
+    "contactPadding": 0.23,
+    "torso": {
+      "shaq": { "halfWidth": 0.42, "halfDepth": 0.25, "bottom": 1.0, "top": 1.85 },
+      "chuck": { "halfWidth": 0.42, "halfDepth": 0.26, "bottom": 0.95, "top": 1.72 }
+    }
   },
   "ai": {
     "reaction": 0.2,

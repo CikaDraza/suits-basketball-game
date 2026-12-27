@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { config, level } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
+import { torsoGap } from '../src/game/physics/bodyShape';
 import { movementRequests } from '../src/game/entities/locomotionDebug';
 import { useControlSettingsStore } from '../src/game/state/controlSettingsStore';
 import { rightStickDebug } from '../src/game/input/rightStickDebug';
@@ -315,10 +316,15 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   const p = setup('shaq', 'live');
   duel.owner = 1;
   duel.players[1].handling = 'dribble';
-  const gap = 2 * config.physics.radius + config.defense.hands.bodyContactSkin / 2;
+  // Chest to chest, a hair inside the skin the torsos touch at.
+  const { torso } = config.physics;
+  const gap =
+    torso.shaq.halfDepth + torso.chuck.halfDepth + config.defense.hands.bodyContactSkin / 2;
   const placeAtContact = () => {
     player.setTranslation({ x: level.bounds.minX, y: restY, z: 0 }, true);
     opponent!.setTranslation({ x: level.bounds.minX + gap, y: restY, z: 0 }, true);
+    p.angle = Math.PI / 2;
+    duel.players[1].angle = -Math.PI / 2;
   };
   placeAtContact();
   input().setAction('actionB', true);
@@ -336,7 +342,12 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   assert.equal(p.sprinting, false);
   pad.axes.fill(0);
   step(30);
-  assert.ok(distance(player.translation(), opponent!.translation()) <= gap);
+  // Still right there: turning his shoulders to go only took a few centimetres of room.
+  const apart = torsoGap(
+    { ...player.translation(), angle: p.angle, legend: 'shaq' },
+    { ...opponent!.translation(), angle: duel.players[1].angle, legend: 'chuck' },
+  );
+  assert.ok(apart < config.physics.contactPadding, `${apart.toFixed(3)} m apart`);
   assert.equal(p.mode, 'idle');
   assert.equal(p.sprinting, true);
 });

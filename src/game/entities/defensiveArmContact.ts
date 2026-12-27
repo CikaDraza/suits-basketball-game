@@ -14,6 +14,7 @@ import {
   torsoRadius,
   type TorsoBody,
 } from '../simulation/defensivePush';
+import { torsoGap } from '../physics/bodyShape';
 import { clamp } from '../utils/math';
 
 const LIMITS: Record<'extension' | 'guard' | 'contact', DefensiveArmLimits> = {
@@ -137,6 +138,8 @@ export function createDefensiveArmContact(
     targetDistance: null as number | null,
     contactValid: false,
     opponentDistance: Infinity,
+    /** Between the torsos as they face (bodyShape.ts): what contact closeness reads. */
+    opponentGap: Infinity,
     phase: 'none' as string,
   };
   return {
@@ -184,6 +187,12 @@ export function createDefensiveArmContact(
       debug.targetDistance = null;
       debug.opponentDistance = opponent
         ? Math.hypot(opponent.x - floor.x, opponent.z - floor.z)
+        : Infinity;
+      debug.opponentGap = opponent
+        ? torsoGap(
+            { x: floor.x, z: floor.z, angle, legend },
+            { x: opponent.x, z: opponent.z, angle: opponent.angle ?? 0, legend: opponent.legend },
+          )
         : Infinity;
       debug.phase = mode === 'push' || mode === 'forearm' ? push.phase : mode;
       contactArms.length = 0;
@@ -295,7 +304,7 @@ export function createDefensiveArmContact(
               // bodies close in. The hand lies along the opponent: an arm pointed straight
               // ahead pokes with its fingers and never brings the forearm to the body.
               direction.set(-sign * fore * BAR.across, -barDrop, fore * 0.8);
-              const reach = mode === 'forearm' ? 1 : contactCloseness(debug.opponentDistance) ** 3;
+              const reach = mode === 'forearm' ? 1 : contactCloseness(debug.opponentGap) ** 3;
               offset.set(
                 sign * clamp(sign * offset.dot(left), -fore * 0.85, -fore * 0.35),
                 clamp(offset.y, -upperArm * 1.35, -upperArm * 0.6),

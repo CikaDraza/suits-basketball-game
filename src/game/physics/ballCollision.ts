@@ -3,8 +3,9 @@ import type { BallState } from '../simulation/types';
 import { RigidBodyType } from '@dimforge/rapier3d-compat';
 
 // Environment uses Rapier's default memberships. Players have their own membership,
-// so in-flight passes use swept hand reaches, rather than automatic torso pickups.
-export const PLAYER_COLLISION_GROUPS = interactionGroups(1, [0, 1, 2]);
+// so in-flight passes use swept hand reaches, rather than automatic torso pickups. The
+// capsules pass through each other: the players meet with their torsos (bodyShape.ts).
+export const PLAYER_COLLISION_GROUPS = interactionGroups(1, [0, 2]);
 /** A free (loose/scored) ball bounces off the environment and the players. */
 const BALL_COLLISION_GROUPS = interactionGroups(2, [0, 1]);
 /**
