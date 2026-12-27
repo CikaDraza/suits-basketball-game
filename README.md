@@ -100,7 +100,13 @@ loptom u rukama dugme za skok ne radi ništa. Zakucavanje se blokira skokom sa z
 branilac koji je u vazduhu dok lopta ide nagore, na manje od 0,8 m od nje i sa rukom
 (1,33 × visina + skok) iznad nje, izbija loptu i ona postaje slobodna. Ko skoči u trenutku
 izbačaja, kasni: lopta je već iznad njegovog dometa. Skok branioca do 2,7 m od šutera
-računa se i kao ometanje šuta. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
+računa se i kao ometanje šuta. Šut iz mesta, dvokorak, hook i floater blokira branilac koji
+je u trenutku izbačaja (lopta kod čela, kod dvokoraka na drugom koraku) u vazduhu, bar 10 cm
+od poda, i stoji na liniji od lopte ka košu: do 1,4 m ispred lopte i do 0,35 m sa strane te
+linije za punu blokadu. Lopta je izbijena 0,08 s posle izbačaja nazad u teren, od koša,
+4,5 m/s nadole. Ko je na liniji, ali skoči prerano (pada) ili prekasno (još se spušta u
+čučanj ili se tek odvaja od poda), šut ne blokira, ali mu oduzme još do 0,4 (pored 0,38 za
+podignute ruke). Skok u trenutku izbačaja kasni i ne menja ništa. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
 zakucavaču i skoči kad metar dođe između 0,2 i 0,6 s, pa ga finta šuta podigne u vazduh.
 Skok u blokadu (na igrača sa loptom ili na njegov šut dok lopta ide nagore) u odrazu odnese
 svu energiju, a sledeći je moguć tek kad se energija vrati bar do pola. Isto važi i za CPU.

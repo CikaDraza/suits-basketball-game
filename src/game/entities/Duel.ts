@@ -1377,6 +1377,8 @@ function smash(i: number) {
     t: 0,
     duration: c.ball.smashReturn,
     shooter: i,
+    blockAt: Infinity,
+    accuracy: 1,
   };
   impact(o, true);
   say('Special delivery. No signature needed.', i);
@@ -1391,6 +1393,38 @@ function contests(o: Fighter, p: Fighter) {
       o.jump.phase === 'airborne') &&
     dist(p, o) < c.ai.contestRange
   );
+}
+/**
+ * A defender who goes up in the way of a shot as the ball leaves the shooter's hands: how well he
+ * stands in it (1 square on the line from the ball to the rim, close to it; 0 off it or behind
+ * the ball) and how well his jump is timed (1 well up in the air at the release; less still
+ * crouching for it, barely off the floor, or coming down). Up in the air square in its way he
+ * blocks it.
+ */
+function jumpContest(o: Fighter, p: Fighter, ball: PointXZ) {
+  const tuning = c.shots.jumpBlock;
+  if (o.mode === 'down' || o.mode === 'stun' || o.mode === 'dunk' || o === p)
+    return { inWay: 0, timing: 0, block: false };
+  const dx = rim.x - ball.x,
+    dz = rim.z - ball.z,
+    length = Math.hypot(dx, dz) || 1;
+  const ox = o.x - ball.x,
+    oz = o.z - ball.z;
+  const along = (ox * dx + oz * dz) / length,
+    aside = Math.abs(ox * dz - oz * dx) / length;
+  const inWay = along > 0 && along <= tuning.along ? clamp(1 - aside / tuning.aside, 0, 1) : 0;
+  const jump = o.jump;
+  const timing =
+    jump.phase === 'airborne'
+      ? jump.height >= tuning.height
+        ? 1
+        : tuning.lowTiming
+      : jump.phase === 'preparation'
+        ? tuning.crouchTiming
+        : jump.phase === 'landing'
+          ? tuning.landingTiming
+          : 0;
+  return { inWay, timing, block: timing === 1 && inWay >= tuning.inWay };
 }
 /**
  * The green of the shot he holds. A layup close to the rim with nobody near him has it wider
@@ -1445,6 +1479,12 @@ function shoot(i: number, drive = false) {
     drive ||
     (p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy);
   const contest = contests(o, p);
+  const release = bodies.ball?.translation() ?? duel.ball;
+  // A defender who went up in its way, as it leaves the hands: a dunk he meets on its way up.
+  const jumped =
+    !dunk && bodies.players[1 - i]
+      ? jumpContest(o, p, release)
+      : { inWay: 0, timing: 0, block: false };
   const stat = c.player[p.legend];
   // The closer to the middle of the green, the more precise the release.
   let accuracy =
@@ -1452,6 +1492,7 @@ function shoot(i: number, drive = false) {
       releaseBonus(p.charge, green) -
       distance * c.shots.distancePenalty -
       (contest ? c.shots.contestPenalty : 0) -
+      c.shots.jumpBlock.penalty * jumped.inWay * jumped.timing -
       (p.energy < c.player.exhaustedThreshold ? c.shots.exhaustionPenalty : 0)) *
     stat.accuracy;
   // An open layup at the rim, let go in its wider green, goes down nearly every time.
@@ -1460,7 +1501,8 @@ function shoot(i: number, drive = false) {
   if (dunk)
     accuracy =
       c.shots.dunkAccuracy - (contest ? c.shots.contestPenalty * c.shots.dunkContestMultiplier : 0);
-  const made = random() < clamp(accuracy, c.shots.minAccuracy, c.shots.maxAccuracy);
+  accuracy = jumped.block ? 0 : clamp(accuracy, c.shots.minAccuracy, c.shots.maxAccuracy);
+  const made = !jumped.block && random() < accuracy;
   duel.shots++;
   if (dunk) {
     duel.dunks++;
@@ -1473,7 +1515,6 @@ function shoot(i: number, drive = false) {
   }
   p.energy = Math.max(0, p.energy - c.player.shotCost);
   const missA = Math.PI * (0.15 + random() * 0.7);
-  const release = bodies.ball?.translation() ?? duel.ball;
   duel.flight = {
     sx: release.x,
     sy: release.y,
@@ -1495,6 +1536,9 @@ function shoot(i: number, drive = false) {
     points: isThree(p) && !dunk ? c.score.outside : c.score.inside,
     shooter: i,
     dunk: dunk && made,
+    // Up in its way as it left the hands: his hand meets it a moment out of them.
+    blockAt: jumped.block ? c.shots.jumpBlock.swatAt : Infinity,
+    accuracy,
   };
   if (dunk && !made) p.timer = c.shots.dunkJump + 0.15;
   duel.lastTouch = i;
@@ -1543,8 +1587,12 @@ function dunkBlocked(f: typeof duel.flight, at: Point3) {
   const reach = c.player[o.legend].height * block.reachRatio + o.jump.height + c.ball.radius;
   return at.y <= reach && Math.hypot(at.x - o.x, at.z - o.z) <= block.reach;
 }
-/** The blocked dunk: the ball swatted loose, away from the blocker, and the dunker comes down. */
-function rejectDunk(f: typeof duel.flight, at: Point3, ball: RapierRigidBody) {
+/**
+ * The blocked shot: the ball swatted loose, away from the blocker, and the shooter comes down. A
+ * dunk met on its way up goes back off the rim; a shot swatted out of the shooter's hands goes
+ * back into the court, down at the floor.
+ */
+function rejectShot(f: typeof duel.flight, at: Point3, ball: RapierRigidBody) {
   const blocker = 1 - f.shooter,
     o = duel.players[blocker],
     p = duel.players[f.shooter];
@@ -1564,12 +1612,15 @@ function rejectDunk(f: typeof duel.flight, at: Point3, ball: RapierRigidBody) {
     dz = at.z - rim.z;
     l = Math.hypot(dx, dz) || 1;
   }
+  const swat = f.blockAt <= f.t,
+    kick = swat ? c.shots.jumpBlock.swat : c.shots.block.kick;
+  f.blockAt = Infinity;
   ball.setGravityScale(1, true);
   ball.setLinvel(
     {
-      x: (dx / l) * c.shots.block.kick,
-      y: c.shots.block.lift,
-      z: (dz / l) * c.shots.block.kick,
+      x: (dx / l) * kick,
+      y: swat ? c.shots.jumpBlock.swatLift : c.shots.block.lift,
+      z: (dz / l) * kick,
     },
     true,
   );
@@ -3268,8 +3319,12 @@ export function tickDuel(delta: number) {
       flightPoint.y = f.sy + (f.ty - f.sy) * t + Math.sin(t * Math.PI) * arc;
       flightPoint.z = f.sz + (f.tz - f.sz) * t;
       ball.setNextKinematicTranslation(flightPoint);
-      if (duel.ballState === 'shot' && f.t < f.duration && dunkBlocked(f, flightPoint))
-        rejectDunk(f, flightPoint, ball);
+      if (
+        duel.ballState === 'shot' &&
+        f.t < f.duration &&
+        (f.t >= f.blockAt || dunkBlocked(f, flightPoint))
+      )
+        rejectShot(f, flightPoint, ball);
       else if (f.t >= f.duration) {
         if (duel.ballState === 'smash') duel.ballState = 'held';
         else if (f.made) {

@@ -148,6 +148,8 @@ export function createDuelState(
       points: config.score.inside,
       shooter: level.initialOwner,
       dunk: false,
+      blockAt: Infinity,
+      accuracy: 0,
     } as BallFlight,
     score: [0, 0] as [number, number],
     bumps: 0,

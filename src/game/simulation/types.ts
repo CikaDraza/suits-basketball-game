@@ -258,6 +258,10 @@ export interface BallFlight {
   points: number;
   shooter: number;
   dunk: boolean;
+  /** Seconds into the flight a defender who went up in its way swats it; Infinity: none. */
+  blockAt: number;
+  /** The chance it had of going in, as it left the shooter's hands. */
+  accuracy: number;
 }
 
 export const INITIAL_MESSAGE = 'Big suits. Bigger problems.';

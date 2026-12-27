@@ -339,6 +339,19 @@
     "hangPull": 0.075,
     "rimClank": 3,
     "block": { "reachRatio": 1.33, "reach": 0.8, "minLift": 0.08, "kick": 3.2, "lift": 1.2 },
+    "jumpBlock": {
+      "along": 1.4,
+      "aside": 0.7,
+      "inWay": 0.5,
+      "height": 0.1,
+      "lowTiming": 0.8,
+      "crouchTiming": 0.6,
+      "landingTiming": 0.3,
+      "penalty": 0.4,
+      "swatAt": 0.08,
+      "swat": 4.5,
+      "swatLift": -0.5
+    },
     "openLayup": { "range": 3.2, "clear": 1.6, "early": 0.1, "late": 0.15, "accuracy": 0.9 },
     "driveDunk": { "range": 2.3, "lane": 1 }
   },
