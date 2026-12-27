@@ -17,6 +17,14 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
 - **Kretanje u stavu:** LS predaje samo noge hodu: ramena i ruke nastavljaju klip i
   zadržavaju njegovu pozu. RS ili Square/X contest preuzimaju ruke, prekidaju klip
   i ostavljaju niski stav.
+- **Izbijanje lopte na Square/X** (`src/game/entities/swipeArm.ts`): jedna ruka po
+  zamahu, 0,7 s (`defense.swipe`). Ruka koja zamahuje uzima kadar `overheadTime`
+  (`poseFrame('overhead', …, ruka)`), druga kadar `spreadTime`. Arm IK zatim samo vodi
+  dlan: iznad lopte (`above`, 0,5 m) do `slapFrom` (0,28 s), pa odozgo dole na vrh
+  lopte do `hit` (0,49 s), dlanom nadole, i 15 cm dalje dok se ruka vraća. Driblovana
+  lopta se gađa na visini ruke koja dribla (`dribbleHandHeight`), a podignuta za šut
+  na svojoj visini. Uspravan Shaq ne dohvata driblovanu loptu u visini kuka: ruka se
+  ispruži ka njoj.
   R1 u mestu, držan ili zaključan, ostavlja klip ili završnu pozu aktivnim.
   Bočni LS uz R1 daje brzo klizanje. Napred ili nazad uz R1 može da pređe u trk
   kad nema aktivnog guranja.
@@ -31,7 +39,7 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
 - **Zakucavanje** uzima ruke iz istog klipa: kadar `overheadTime` sa obe ruke
-  gore, zajedno sa ključnim kostima i prstima (`poseOverhead`, uvlači se za
+  gore, zajedno sa ključnim kostima i prstima (`poseFrame`, uvlači se za
   `animation.dunkGrip.armsBlend`, 0,12 s). Arm IK (`src/game/entities/dunkGrip.ts`)
   zatim samo spaja ruke na širinu lopte: u skoku je po jedan dlan sa svake
   strane lopte. Kad lopta prođe kroz obruč, šake je prate do obruča i za

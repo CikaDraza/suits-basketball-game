@@ -506,6 +506,17 @@
     "blendDuration": 0.14
   },
   "defense": {
+    "swipe": {
+      "duration": 0.7,
+      "slapFrom": 0.28,
+      "hit": 0.49,
+      "reach": 1.3,
+      "moved": 0.3,
+      "markFor": 2,
+      "shotSlapChance": 0.5,
+      "above": 0.5,
+      "dribbleHandHeight": 0.85
+    },
     "hands": {
       "waveRate": 2.5,
       "waveAmplitude": 0.3,

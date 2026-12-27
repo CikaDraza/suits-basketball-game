@@ -40,7 +40,7 @@ const palmOf = (arm: { socket: { getWorldPosition(v: Vector3): Vector3 } }) =>
 test('hanging from the rim after a dunk, his arms are the stance’s filmed hands-up frame and his palms hook the rim’s front edge a ball’s width apart', async (t) => {
   const { active, source, defense, hands, grip, toward } = await setup();
   t.after(active.dispose);
-  defense.poseOverhead(1);
+  defense.poseFrame('overhead', 1);
   active.model.updateWorldMatrix(true, true);
   // Both collarbones keep the filmed frame: only the arm, forearm and hand go to the rim.
   const clip = source.animations.find((c) => c.name === SHAQ_DEFENSE_CLIP)!;
@@ -81,7 +81,7 @@ test('hanging from the rim after a dunk, his arms are the stance’s filmed hand
 test('going up for a dunk, his palms hold the ball on its two sides, the ball between them', async (t) => {
   const { active, defense, hands, grip, toward } = await setup();
   t.after(active.dispose);
-  defense.poseOverhead(1);
+  defense.poseFrame('overhead', 1);
   active.model.updateWorldMatrix(true, true);
   // The ball up in front of his shoulders, where it rises to the rim.
   const shoulders = hands.arms

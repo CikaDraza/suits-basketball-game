@@ -35,7 +35,12 @@ Guranje obema rukama: drži dugme za stav (L1/LB, Q/J) i dvaput brzo pritisni R1
 Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. Pritisak na
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
-obe podignute ruke računaju se kao contest. Četiri Axis smera mogu se podesiti
+obe podignute ruke računaju se kao contest. □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
+dlanom odozgo dole na nju (0,7 s po zamahu). Na driblovanu loptu ide bliža ruka: prvi zamah
+samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
+ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
+leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
+pola slučajeva. Ovo važi za igrača; CPU branilac krade po starom pravilu. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
 
 Desna palica prati telo igrača i kameru: ka strani lopte daje dva brza bočna

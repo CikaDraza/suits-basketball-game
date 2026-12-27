@@ -65,6 +65,15 @@ export interface Fighter {
   moving: number;
   cooldown: number;
   steal: number;
+  /**
+   * A swipe at the ball on the shot button in defense, one hand at a time from above down onto
+   * it: which hand (0 left, 1 right), seconds into it, and whether it has reached the ball.
+   */
+  swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
+  /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */
+  swipeMark: { hand: number; x: number; z: number; time: number } | null;
+  /** The hand his next swipe at a held ball takes: the right first, then the left. */
+  swipeNext: 0 | 1;
   flopClock: number;
   legend: Legend;
   /** A catch starts with a two-hand chest hold before a live dribble. */

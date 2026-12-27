@@ -51,6 +51,7 @@ import { createImportedShot } from './importedShot';
 import { createImportedMove } from './importedMove';
 import { createImportedJab } from './importedJab';
 import { createDunkGrip } from './dunkGrip';
+import { createSwipeArm } from './swipeArm';
 import { GREEN_START } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
 import { jabReach } from '../simulation/jabStep';
@@ -301,6 +302,7 @@ export function Character({ index, legend }: CharacterProps) {
     legRig,
     hands,
     dunkGrip,
+    swipeArm,
     defenseArms,
     walk,
     defense,
@@ -343,6 +345,7 @@ export function Character({ index, legend }: CharacterProps) {
       legRig: createLegRig(model, rig.bones),
       hands,
       dunkGrip: createDunkGrip(hands.arms),
+      swipeArm: createSwipeArm(hands.arms),
       defenseArms: createDefensiveArmContact(hands.arms, legend, [
         rig.bones.LeftUpLeg,
         rig.bones.RightUpLeg,
@@ -940,6 +943,9 @@ export function Character({ index, legend }: CharacterProps) {
         break;
       }
       case 'contest': {
+        // A human defender's shot button swipes one arm at a time (the hands pass below): it
+        // does not throw both arms up.
+        if (isHumanPlayer(index)) break;
         const up = (lft: boolean) => lft === p.hand > 0;
         target.lPitch = up(true) ? -3.05 : -2.2;
         target.lElbow = 0.05;
@@ -1504,7 +1510,7 @@ export function Character({ index, legend }: CharacterProps) {
       const shots = config.shots;
       const e = shots.dunkJump + shots.dunkHang - p.timer;
       st.dunkArms = Math.min(1, st.dunkArms + frameDt / config.animation.dunkGrip.armsBlend);
-      defense?.poseOverhead(st.dunkArms);
+      defense?.poseFrame('overhead', st.dunkArms);
       model.updateWorldMatrix(true, true);
       const toward = scratch.forward.set(-rimDx, 0, -rimDz);
       if (toward.lengthSq() < 1e-8) toward.set(Math.sin(p.angle), 0, Math.cos(p.angle)).negate();
@@ -1525,6 +1531,22 @@ export function Character({ index, legend }: CharacterProps) {
     } else {
       st.dunkArms = 0;
       st.dunkHang = null;
+    }
+    // The shot button in defense: a swipe at the ball, one arm at a time. That arm takes the
+    // stance's filmed hands-up frame above the ball and slaps down onto it; the other one the
+    // spread-out frame.
+    if (p.swipe) {
+      const weight = swipeArm.weight(p.swipe.time);
+      defense?.poseFrame('spread', weight, p.swipe.hand === 0 ? 1 : 0);
+      defense?.poseFrame('overhead', weight * swipeArm.raised(p.swipe.time), p.swipe.hand);
+      model.updateWorldMatrix(true, true);
+      swipeArm.solve(
+        p.swipe.hand,
+        p.swipe.time,
+        ballPoint,
+        scratch.forward.set(Math.sin(p.angle), 0, Math.cos(p.angle)),
+      );
+      model.updateWorldMatrix(true, true);
     }
     const blockTarget =
       jumpActive &&

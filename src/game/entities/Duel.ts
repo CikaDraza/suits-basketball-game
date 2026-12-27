@@ -959,6 +959,68 @@ function loose(i: number, reason = 'gameplay-release') {
   p.charge = 0;
   p.mode = 'idle';
 }
+/** His back to `other`: the ball he holds is shielded from that side. */
+const backTo = (p: Fighter, other: PointXZ) =>
+  Math.sin(p.angle) * (other.x - p.x) + Math.cos(p.angle) * (other.z - p.z) < 0;
+/**
+ * One tick of the shot button in defense: a swipe at the attacker's ball, one hand at a time,
+ * from above down onto it. A ball held with his back to the defender is shielded: the button
+ * does nothing. A dribble is swiped at with the nearer hand; a held ball with the right hand,
+ * then the left. Each swipe reaches the ball at `swipe.hit`.
+ */
+function stepSwipe(i: number, pressing: boolean, dt: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  const tuning = c.defense.swipe;
+  const theirs = duel.owner === 1 - i && duel.ballState === 'held';
+  if (!theirs || (p.swipeMark && duel.time - p.swipeMark.time > tuning.markFor)) p.swipeMark = null;
+  if (p.swipe) {
+    p.swipe.time += dt;
+    if (!p.swipe.hit && p.swipe.time >= tuning.hit) {
+      p.swipe.hit = true;
+      if (theirs) swipeReaches(i);
+    }
+    if (p.swipe && p.swipe.time >= tuning.duration) p.swipe = null;
+  }
+  if (!pressing || p.swipe || !theirs) return;
+  if (o.handling === 'hold' && o.charge === 0 && backTo(o, p)) return;
+  const dribbling = o.handling === 'dribble' && o.charge === 0;
+  let hand = p.swipeNext;
+  if (dribbling) {
+    // The hand on the ball's side of him.
+    const left = (duel.ball.x - p.x) * Math.cos(p.angle) - (duel.ball.z - p.z) * Math.sin(p.angle);
+    hand = left > 0 ? 0 : 1;
+  } else p.swipeNext = p.swipeNext === 1 ? 0 : 1;
+  p.swipe = { hand, time: 0, hit: false };
+}
+/**
+ * A swipe reaches the ball, if it is within his reach. A ball raised for a shot is slapped
+ * down at its height and may go loose. A dribble goes loose on the second swipe at the same
+ * hand and spot: the first only marks them, and the attacker who moves the ball or changes
+ * hands is safe. A held ball facing him is ripped as rarely as ever.
+ */
+function swipeReaches(i: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  const tuning = c.defense.swipe;
+  if (dist(p, duel.ball) > tuning.reach) return;
+  let stripped: boolean;
+  if (o.charge > 0) stripped = random() < tuning.shotSlapChance;
+  else if (o.handling === 'dribble') {
+    const mark = p.swipeMark,
+      hand = duel.ballControl.hand;
+    stripped =
+      mark !== null &&
+      mark.hand === hand &&
+      Math.hypot(duel.ball.x - mark.x, duel.ball.z - mark.z) <= tuning.moved;
+    if (!stripped) p.swipeMark = { hand, x: duel.ball.x, z: duel.ball.z, time: duel.time };
+  } else stripped = !backTo(o, p) && random() < c.ai.stealChance * c.handling.holdStealFactor;
+  if (!stripped) return;
+  p.swipeMark = null;
+  duel.steals++;
+  loose(1 - i, 'steal');
+  if (fixedAttacker() === null) say('Hostile acquisition. Loose ball!');
+}
 type InboundReason = 'start' | 'score' | 'oob' | 'violation' | 'practice-reset';
 /** Ball to the left-sideline spot; POSITIONING starts, then the PASS_WINDOW. */
 function inbound(owner: number, reason: InboundReason) {
@@ -2469,8 +2531,11 @@ export function tickDuel(delta: number) {
         say('Out of gas. In a three-piece suit.', i);
       }
     }
-    // steals: a two-hand hold at the chest is much harder to rip than a live dribble
+    // A human defender's shot button swipes at the ball, one hand at a time.
+    if (human) stepSwipe(i, input.r && !p.chargeStance && !staggering && !disabled, dt);
+    // CPU steals: a two-hand hold at the chest is much harder to rip than a live dribble
     if (
+      !human &&
       duel.owner === 1 - i &&
       input.r &&
       !p.chargeStance &&
