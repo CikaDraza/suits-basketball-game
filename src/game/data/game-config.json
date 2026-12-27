@@ -536,7 +536,7 @@
       "pushCooldown": 0.75,
       "pushRange": 1.3,
       "pushMinFacing": 0.6,
-      "pushSpeed": 1.8,
+      "pushSpeed": 2.8,
       "pushRecovery": 0.42,
       "forearmRange": 1.2,
       "forearmCycle": 1.5,

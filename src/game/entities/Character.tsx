@@ -1101,8 +1101,9 @@ export function Character({ index, legend }: CharacterProps) {
 
     if (p.chargeStance) {
       target.lean = target.twist = 0;
-    } else if (staggering) {
-      // Tip the upper body forward as the gait catches the backward travel.
+    } else if (staggering && nudge >= 0.5) {
+      // Once the shove has thrown the upper body, tip it forward as the gait catches the
+      // backward travel.
       target.lean = Math.max(target.lean, 0.22);
     }
 

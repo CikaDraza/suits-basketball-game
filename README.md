@@ -31,7 +31,8 @@ Square/X šut, a L1/LB stav. Z/C biraju anatomsku levu/desnu ruku na tastaturi.
 U odbrani desna palica prati telo i kameru: levo/desno ispruža tu ruku u stranu sa
 dlanom napred, a nazad, od protivnika ka košu, podiže obe ruke. Držanje napred uz
 protivnika gura ga jednom podlakticom, a dalje od njega ili protiv šuta podiže obe ruke.
-Guranje obema rukama: drži dugme za stav (L1/LB, Q/J) i dvaput brzo pritisni R1/RB.
+Guranje obema rukama: drži dugme za stav (L1/LB, Q/J) i dvaput brzo pritisni R1/RB. Kad
+šake stignu do sakoa, gornji deo tela gurnutog ide unazad, pa se tetura skoro metar.
 Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. Pritisak na
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;

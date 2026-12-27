@@ -292,6 +292,13 @@ not change, and nothing moves without a fresh measured contact. Shaq against Chu
 controls. A shove still staggers him for 0.42 s, but he keeps his facing. Before, he spun
 toward the pusher, half a turn when shoved in the back.
 
+Since 2026-12-27 the envelope is as deep as the jacket the players collide with
+(`physics.torso[legend].halfDepth`, 0.25 m for Shaq, 0.26 m for Chuck; it was 0.336 m), so
+hands and forearms count as touching where they meet the suit, not 9 cm in front of it. A
+shove that lands rocks the upper body back the way the hands push (the forearm's 0.45 s
+nudge) before the stagger tips it forward to catch the steps, and `pushSpeed` is 2.8 m/s
+(was 1.8): Shaq throws Chuck about 0.85 m.
+
 **Chuck** has no recordings. His forearm push is procedural, from the same arm solver as his
 brace, and his shove is unchanged (it lands up to 0.98 m).
 

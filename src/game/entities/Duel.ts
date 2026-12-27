@@ -2810,6 +2810,9 @@ export function tickDuel(delta: number) {
     o.staggerUntil = duel.time + c.defense.hands.pushRecovery;
     // Shoved in the back he stumbles the way he was facing; he does not spin around to look.
     o.staggerYaw = o.angle;
+    // The hands land: his upper body goes the way they push it before his feet catch up.
+    o.nudgedAt = duel.time;
+    o.nudgeYaw = Math.atan2(impulse.x, impulse.z);
     if (import.meta.env?.DEV && pushEvidence[i]) {
       pushEvidence[i]!.impulseApplied = true;
       pushEvidence[i]!.origin = { x: o.x, z: o.z };

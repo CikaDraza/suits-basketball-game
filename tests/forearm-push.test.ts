@@ -150,6 +150,19 @@ test('a stick still held after the shove starts one forearm push from its beginn
   assert.ok(p.forearmSince! >= shovedAt + hands.pushDuration - dt);
 });
 
+test('a shove that lands throws his upper body back, then most of a metre of stumbling', async (t) => {
+  const { o, opponent, run, shove } = await duelAt(t, 0.9);
+  const from = opponent.translation(),
+    facing = o.angle;
+  shove();
+  run(hands.pushDuration + hands.pushRecovery + 0.6);
+  assert.equal(duel.defensePushes, 1);
+  assert.ok(o.nudgedAt > 0, 'his upper body takes the hands');
+  assert.ok(Math.cos(o.nudgeYaw - facing) < -0.9, 'back, the way the hands pushed');
+  const thrown = distance(from, opponent.translation());
+  assert.ok(thrown > 0.7 && thrown < 1.2, `thrown ${thrown.toFixed(2)} m`);
+});
+
 test('shoved in the back he stumbles on the way he was facing', async (t) => {
   const { o, opponent, run, shove } = await duelAt(t, 0.9, true);
   const facing = o.angle,
