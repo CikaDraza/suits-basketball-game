@@ -599,3 +599,61 @@ test('with a defender close the layup keeps the usual green: let go before it, i
   assert.equal(duel.fakes, 1);
   input().flush();
 });
+
+/**
+ * Shaq sprints at the rim from `start` metres out and holds the right stick toward it; Chuck,
+ * with `inTheWay`, stands between him and the rim. Steps until the dunk or `seconds`.
+ */
+async function driveIn(t: TestContext, start: number, inTheWay = false, seconds = 1.5) {
+  const play = await drive(t, { x: rim.x + start, z: 0.3 });
+  if (inTheWay) play.opponent!.setTranslation({ x: rim.x + 0.9, y: restY, z: 0.3 }, true);
+  play.hold('toward');
+  let released = false;
+  for (let tick = 0; tick < Math.round(seconds / dt) && duel.dunks === 0; tick++) {
+    play.step(1);
+    released ||= play.p.shotInput === null && duel.shots > 0;
+  }
+  return { ...play, released };
+}
+
+test('a drive held on toward an open rim goes up as a dunk once the meter reaches the green, no release needed', async (t) => {
+  for (const start of [2.6, 3.6]) {
+    const play = await driveIn(t, start);
+    const { p } = play;
+    assert.equal(duel.dunks, 1, `from ${start} m: the dunk`);
+    assert.equal(duel.shots, 1);
+    assert.equal(p.mode, 'dunk', 'up for it');
+    assert.equal(p.move, null, 'the layup’s steps gave way to the dunk');
+    assert.ok(p.charge === 0 && duel.ballState === 'shot');
+    assert.ok(distanceToRim(p) < config.shots.driveDunk.range);
+    assert.equal(duel.fakes, 0);
+    // The stick is still held: it goes down, and he hangs on the rim.
+    for (let tick = 0; tick < 60 && duel.ballState === 'shot'; tick++) play.step(1);
+    assert.equal(duel.ballState, 'scored');
+    assert.deepEqual(duel.score, [config.score.inside, 0]);
+    play.letGo();
+    input().flush();
+  }
+});
+
+test('with the defender in the way the drive stays a layup: held on, no dunk; let go, the layup goes up', async (t) => {
+  const play = await driveIn(t, 3.6, true, 1.3);
+  assert.equal(duel.dunks, 0);
+  assert.equal(duel.shots, 0);
+  assert.ok(play.p.charge >= GREEN_START, 'held into the green');
+  assert.ok(play.p.move, 'still the layup');
+  play.letGo();
+  play.step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.dunks, 0);
+  input().flush();
+});
+
+test('too far from the rim at the green, the drive held on stays a layup', async (t) => {
+  const play = await driveIn(t, 4.4, false, 1.3);
+  assert.equal(duel.dunks, 0);
+  assert.ok(play.p.charge >= GREEN_START);
+  assert.ok(distanceToRim(play.p) >= config.shots.driveDunk.range);
+  play.letGo();
+  input().flush();
+});

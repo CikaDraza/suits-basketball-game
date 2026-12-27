@@ -79,6 +79,11 @@ pa se oba koraka odigraju dok se puni metar. Polaganje ide upola nižim lukom. O
 dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) ima šire zeleno
 polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u
 90% slučajeva.
+Zakucavanje iz dvokoraka: uz držan sprint (R1) i RS zadržan ka košu igrač ne mora da pušta
+palicu. Kad metar dođe do zelenog, a put do koša je otvoren (branilac nije u pojasu od 1 m oko
+linije do obruča) i igrač je bliže od 2,3 m od obruča, dvokorak prelazi u zakucavanje: skok
+sa loptom, obe ruke, visi na obruču i povuče konstrukciju koša. Ako je branilac na putu ili je
+igrač dalje, ostaje dvokorak, koji se šutira puštanjem palice.
 Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.

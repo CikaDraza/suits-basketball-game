@@ -146,6 +146,11 @@ export interface Fighter {
    * it, where the right stick asked for them; 0 straight in, the hand with the ball picking them.
    */
   layupSide: -1 | 0 | 1;
+  /**
+   * The shot began on a held sprint with the right stick toward the rim: held on, it goes up as
+   * a dunk once the meter reaches the green, if the way to the rim is open and it is close.
+   */
+  driveDunk: boolean;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */

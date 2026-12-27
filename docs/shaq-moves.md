@@ -141,6 +141,21 @@ kretanja, a telo se ka košu okrene tek pri šutu:
   polaganje.
 - Bez sprinta RS levo ili desno ostaje hook.
 
+### Zakucavanje iz dvokoraka
+
+Šut počet RS-om ka košu uz držan sprint (`driveDunk`) se, dok se palica drži, sam pretvara u
+zakucavanje kada metar dođe do zelenog polja (lopta kod čela, druga noga dole), ako:
+
+- je igrač bliže od `driveDunk.range` (2,3 m) od obruča; dvokorak iz reketa ga do zelenog
+  dovede oko 1,75 m bliže (sa 3,4 m start je 1,66 m od obruča u zelenom, sa 4,2 m 2,45 m);
+- je put otvoren: branilac je dalje od `driveDunk.lane` (1 m) od linije igrač–obruč;
+- ima dovoljno energije za zakucavanje (`dunkEnergy`).
+
+Tada snimak dvokoraka staje i ide zakucavanje (`mode: 'dunk'`): skok sa loptom do obruča, obe
+ruke, držanje obruča i povlačenje konstrukcije. Branilac ga i dalje može blokirati skokom.
+Ako uslov nije ispunjen, ostaje običan dvokorak: šut ide kada se palica pusti. Isto važi i za
+klasičan šut (bez snimka, npr. Chuck) uz R1 i RS ka košu.
+
 ### Otvoren dvokorak blizu koša
 
 Svaki dvokorak (polaganje, dva koraka u šut, floater iz trka) bliže od `openLayup.range`

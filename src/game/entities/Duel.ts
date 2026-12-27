@@ -635,6 +635,7 @@ function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -
   p.shotInput = input;
   p.shotKind = kind;
   p.layupSide = side;
+  p.driveDunk = false;
   p.move = null;
   // He rises out of a jab still playing: its foot fades back under him.
   p.jab = 0;
@@ -1362,16 +1363,43 @@ function updateGreen(i: number) {
   p.greenStart = wide ? GREEN_START - open.early : GREEN_START;
   p.greenEnd = wide ? GREEN_END + open.late : GREEN_END;
 }
-function shoot(i: number) {
+/**
+ * The way to the rim is open: the defender is not within `driveDunk.lane` of the line from the
+ * ball's man to the rim.
+ */
+function wayOpen(i: number) {
+  if (!bodies.players[1 - i]) return true;
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  const dx = rim.x - p.x,
+    dz = rim.z - p.z;
+  const t = clamp(((o.x - p.x) * dx + (o.z - p.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(o.x - p.x - dx * t, o.z - p.z - dz * t) > c.shots.driveDunk.lane;
+}
+/**
+ * A drive held on into the rim: once the meter reaches the green, with the way open and the rim
+ * close enough, the layup's two steps (or the raise) go on into the dunk, no release needed.
+ */
+function driveDunk(i: number) {
+  const p = duel.players[i];
+  if (duel.owner !== i || duel.ballState !== 'held' || p.charge < GREEN_START) return;
+  if (dist(p, rim) >= c.shots.driveDunk.range || p.energy <= c.shots.dunkEnergy) return;
+  if (!wayOpen(i)) return;
+  p.move = null;
+  p.shotKind = 'jumper';
+  shoot(i, true);
+}
+function shoot(i: number, drive = false) {
   const p = duel.players[i],
     o = duel.players[1 - i];
   if (duel.owner !== i || duel.ballState !== 'held') return;
   const distance = dist(p, rim),
     green = { start: p.greenStart, end: p.greenEnd },
     perfect = p.charge >= green.start && p.charge <= green.end;
-  // Only the classic shot turns into a dunk near the rim.
+  // Only the classic shot turns into a dunk near the rim, and a drive held on into it.
   const dunk =
-    p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
+    drive ||
+    (p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy);
   const contest = contests(o, p);
   const stat = c.player[p.legend];
   // The closer to the middle of the green, the more precise the release.
@@ -2280,6 +2308,7 @@ export function tickDuel(delta: number) {
         if (ready) {
           const shot = stickShotFor(i, stickShot, input);
           beginShot(i, shot.kind, 'stick', shot.side);
+          p.driveDunk = stickShot === 'toward' && Boolean(input.sprint);
         }
         if (import.meta.env?.DEV) {
           const id = motionAudit.request(i, 'stick_shot', { direction: stickShot });
@@ -2295,7 +2324,10 @@ export function tickDuel(delta: number) {
       }
       if (p.shotInput === 'stick') {
         if (!stickShot) releaseShot(i);
-        else if (owner) holdShot(i, dt);
+        else if (owner) {
+          holdShot(i, dt);
+          if (p.driveDunk) driveDunk(i);
+        }
       }
       const crossing =
         duel.ballControl.owner === i &&
