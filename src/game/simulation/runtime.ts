@@ -80,6 +80,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     biteZ: 0,
     holdClock: 0,
     aiJab: false,
+    aiBlockAt: NaN,
     grip: { x: 0, y: 0, z: 0, ok: false },
     gripOffset: { x: 0, y: 0, z: 0 },
     moveVX: 0,
@@ -149,6 +150,8 @@ export function createDuelState(
     shots: 0,
     fakes: 0,
     dunks: 0,
+    /** Dunks a defender in the air met on their way up. */
+    blocks: 0,
     smashes: 0,
     flops: 0,
     fumbles: 0,

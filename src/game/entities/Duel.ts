@@ -1320,10 +1320,13 @@ function shoot(i: number) {
   // Only the classic shot turns into a dunk near the rim.
   const dunk =
     p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
+  // A defender going up to block contests it too.
   const contest =
     (o.mode === 'contest' ||
       (o.mode === 'post' && o.stanceContest) ||
-      hasRaisedDefensiveHands(o.defenseHands)) &&
+      hasRaisedDefensiveHands(o.defenseHands) ||
+      o.jump.phase === 'preparation' ||
+      o.jump.phase === 'airborne') &&
     dist(p, o) < c.ai.contestRange;
   const stat = c.player[p.legend];
   // The closer to the middle of the green, the more precise the release.
@@ -1405,6 +1408,78 @@ function shoot(i: number) {
                       : 'Put it on the expense account.',
     i,
   );
+}
+const flightPoint: Point3 = { x: 0, y: 0, z: 0 };
+/**
+ * A dunk met on its way up: the defender off the floor, his hand under the ball. He has to go
+ * up with the dunker: jumping late, the ball is already above his reach.
+ */
+function dunkBlocked(f: typeof duel.flight, at: Point3) {
+  const block = c.shots.block,
+    o = duel.players[1 - f.shooter];
+  if (duel.players[f.shooter].mode !== 'dunk' || !bodies.players[1 - f.shooter]) return false;
+  if (o.jump.phase !== 'airborne' || o.jump.height < block.minLift) return false;
+  if (o.mode === 'down' || o.mode === 'stun') return false;
+  const reach = c.player[o.legend].height * block.reachRatio + o.jump.height + c.ball.radius;
+  return at.y <= reach && Math.hypot(at.x - o.x, at.z - o.z) <= block.reach;
+}
+/** The blocked dunk: the ball swatted loose, away from the blocker, and the dunker comes down. */
+function rejectDunk(f: typeof duel.flight, at: Point3, ball: RapierRigidBody) {
+  const blocker = 1 - f.shooter,
+    o = duel.players[blocker],
+    p = duel.players[f.shooter];
+  duel.blocks++;
+  duel.ballState = 'loose';
+  syncBallCollision(ball, duel.ballState, BALL_CLEARANCE);
+  duel.looseTimer = c.shots.looseDelay;
+  duel.lastTouch = blocker;
+  f.made = f.dunk = false;
+  p.mode = 'idle';
+  p.timer = 0;
+  let dx = at.x - o.x,
+    dz = at.z - o.z,
+    l = Math.hypot(dx, dz);
+  if (l < 0.05) {
+    dx = at.x - rim.x;
+    dz = at.z - rim.z;
+    l = Math.hypot(dx, dz) || 1;
+  }
+  ball.setGravityScale(1, true);
+  ball.setLinvel(
+    {
+      x: (dx / l) * c.shots.block.kick,
+      y: c.shots.block.lift,
+      z: (dz / l) * c.shots.block.kick,
+    },
+    true,
+  );
+  impact(o, true);
+  say(
+    o.legend === 'shaq' ? 'REJECTED. Account closed.' : 'REJECTED. Board meeting adjourned.',
+    blocker,
+  );
+}
+/**
+ * The CPU defender reads a dunk coming, the ball raised near the rim and him close: once a
+ * raise he decides whether to go up and at what point of the meter. Too early and a fake, or
+ * a late release, finds him coming down; too late and the ball is already above him.
+ */
+function cpuBlockJump(p: Fighter, o: Fighter) {
+  const dunking =
+    o.charge > 0 &&
+    o.shotKind === 'jumper' &&
+    dist(o, rim) < c.shots.dunkRange &&
+    o.energy > c.shots.dunkEnergy;
+  if (!dunking) {
+    p.aiBlockAt = NaN;
+    return false;
+  }
+  if (Number.isNaN(p.aiBlockAt))
+    p.aiBlockAt =
+      random() < c.ai.blockChance
+        ? c.ai.blockEarliest + random() * (c.ai.blockLatest - c.ai.blockEarliest)
+        : Infinity;
+  return o.charge >= p.aiBlockAt && dist(p, o) < c.ai.blockRange;
 }
 // ---------------------------------------------------------------- reset
 export function resetDuel(seed = 42, scenario?: string) {
@@ -1593,11 +1668,13 @@ function cpu(i: number, dt: number): Input {
   let r = false;
   let q = false;
   let inbound = false;
+  let jump = false;
   const toward = (x: number, z: number): Input => ({
     ...worldToStick(x - p.x, z - p.z, c.ai.pursuitDeadzone),
     q,
     r,
     inbound,
+    jump,
   });
   if (p.mode === 'down')
     return {
@@ -1737,6 +1814,12 @@ function cpu(i: number, dt: number): Input {
     r =
       (o.charge > 0 && dist(p, o) < c.ai.contestRange) ||
       (fixedAttacker() === 0 && o.handling === 'dribble' && dist(p, o) < c.ai.stealRange);
+    jump = cpuBlockJump(p, o);
+    if (Number.isFinite(p.aiBlockAt)) {
+      // Going up for the block, he first steps into the dunker, between him and the rim.
+      tx = o.x + ((rim.x - o.x) / d) * c.ai.blockCloseout;
+      tz = o.z + ((rim.z - o.z) / d) * c.ai.blockCloseout;
+    }
     if (
       p.flopClock > c.ai.flopInterval &&
       dist(p, o) < c.player.tripDistance &&
@@ -3035,12 +3118,13 @@ export function tickDuel(delta: number) {
       let t = Math.min(1, f.t / f.duration);
       if (duel.ballState === 'smash') t = Math.sin(t * Math.PI);
       const arc = duel.ballState === 'shot' ? f.arc : c.ball.smashArc;
-      ball.setNextKinematicTranslation({
-        x: f.sx + (f.tx - f.sx) * t,
-        y: f.sy + (f.ty - f.sy) * t + Math.sin(t * Math.PI) * arc,
-        z: f.sz + (f.tz - f.sz) * t,
-      });
-      if (f.t >= f.duration) {
+      flightPoint.x = f.sx + (f.tx - f.sx) * t;
+      flightPoint.y = f.sy + (f.ty - f.sy) * t + Math.sin(t * Math.PI) * arc;
+      flightPoint.z = f.sz + (f.tz - f.sz) * t;
+      ball.setNextKinematicTranslation(flightPoint);
+      if (duel.ballState === 'shot' && f.t < f.duration && dunkBlocked(f, flightPoint))
+        rejectDunk(f, flightPoint, ball);
+      else if (f.t >= f.duration) {
         if (duel.ballState === 'smash') duel.ballState = 'held';
         else if (f.made) {
           duel.score[f.shooter] += f.points;

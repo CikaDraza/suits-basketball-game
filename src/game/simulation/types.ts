@@ -98,6 +98,11 @@ export interface Fighter {
   biteZ: number;
   holdClock: number;
   aiJab: boolean;
+  /**
+   * The CPU defender's read of a dunk coming: the meter at which he leaves the floor to block
+   * it, Infinity when he stays down, NaN before he has read this raise.
+   */
+  aiBlockAt: number;
   /** World position between the palms, written by Character each frame. */
   grip: { x: number; y: number; z: number; ok: boolean };
   /** Last animated hand position relative to the rigid body's origin. */

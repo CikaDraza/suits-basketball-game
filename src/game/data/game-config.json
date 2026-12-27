@@ -282,7 +282,12 @@
     "holdRead": 0.45,
     "jabChance": 0.55,
     "jabTap": 0.05,
-    "jabPause": 0.3
+    "jabPause": 0.3,
+    "blockChance": 0.6,
+    "blockRange": 1.6,
+    "blockEarliest": 0.2,
+    "blockLatest": 0.6,
+    "blockCloseout": 0.6
   },
   "shots": {
     "raiseDuration": 1.05,
@@ -324,7 +329,8 @@
     "dunkSlamVelocity": -7,
     "dunkSlam": 0.09,
     "hangPull": 0.075,
-    "rimClank": 3
+    "rimClank": 3,
+    "block": { "reachRatio": 1.33, "reach": 0.8, "minLift": 0.08, "kick": 3.2, "lift": 1.2 }
   },
   "ball": {
     "radius": 0.13,

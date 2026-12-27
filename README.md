@@ -79,7 +79,13 @@ svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i
 ruke u odbrani, i □/△/○/✕. Skok (△/Y na gamepadu, F na tastaturi) radi samo bez lopte: na
 blok igrača sa loptom, na šut ili dodavanje u vazduhu i za odbijenu loptu iznad 1,7 m. Sa
-loptom u rukama dugme za skok ne radi ništa. Posle gubitka poseda u otvorenoj igri igrač može odmah
+loptom u rukama dugme za skok ne radi ništa. Zakucavanje se blokira skokom sa zakucavačem:
+branilac koji je u vazduhu dok lopta ide nagore, na manje od 0,8 m od nje i sa rukom
+(1,33 × visina + skok) iznad nje, izbija loptu i ona postaje slobodna. Ko skoči u trenutku
+izbačaja, kasni: lopta je već iznad njegovog dometa. Skok branioca do 2,7 m od šutera
+računa se i kao ometanje šuta. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
+zakucavaču i skoči kad metar dođe između 0,2 i 0,6 s, pa ga finta šuta podigne u vazduh.
+Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
 odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: noga na strani
 okreta stoji, a druga ide u krug. Prvi pritisak ga okrene leđima košu, a sledeći licem ka
