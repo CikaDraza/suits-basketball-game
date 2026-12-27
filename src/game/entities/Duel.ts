@@ -53,12 +53,12 @@ import {
   layupClip,
   moveBall,
   moveFamily,
+  moveRate,
   moveTiming,
   raiseTime,
   releaseRate,
   startMove,
   stepMove,
-  stepsRate,
 } from '../simulation/shotMoves';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
 import { jabFoot, jabOffsets, jabReach, type JabOffsets } from '../simulation/jabStep';
@@ -720,7 +720,7 @@ function advanceMove(p: Fighter, dt: number) {
   const move = p.move!;
   const timing = moveTiming(move.clip);
   if (move.phase === 'steps') {
-    move.time = Math.min(timing.start, move.time + dt * stepsRate(move.clip));
+    move.time = Math.min(timing.start, move.time + dt * moveRate(move.clip));
     if (isStepBack(move.clip)) {
       // One bounce: back in his hand, he gathers it for the shot.
       if (p.handling === 'dribble' && move.elapsed >= c.ballControl.period) p.handling = 'hold';

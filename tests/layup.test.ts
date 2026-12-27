@@ -9,6 +9,7 @@ import { GREEN_END, GREEN_START } from '../src/game/simulation/shotMotion';
 import {
   classicArms,
   createMoveSample,
+  moveRate,
   moveTiming,
   sampleMove,
 } from '../src/game/simulation/shotMoves';
@@ -87,7 +88,7 @@ async function drive(
   return { ...harness, p, hold, letGo };
 }
 
-/** The move's two steps play out with the ball in the recording's hands; then the meter. */
+/** The move's first step plays out with the ball in the recording's hands; then the meter. */
 function twoSteps(
   { p, ball, step }: Awaited<ReturnType<typeof drive>>,
   kind: ShotKind,
@@ -119,7 +120,8 @@ function twoSteps(
   const steps = (timing.start - timing.from) / config.animation.moves.layup.rate;
   const took = p.move!.elapsed;
   assert.ok(Math.abs(took - steps) < 2 * dt, `${took} s of steps`);
-  assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.2, 'the two steps carry him');
+  // Played a quarter faster than filmed, the meter takes over late in his first step.
+  assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.1, 'his first step carries him');
   assert.ok(distanceToRim(p) < from.rim, 'toward the rim');
 }
 
@@ -363,7 +365,7 @@ function alongTheBaseline(
   assert.equal(p.move?.phase, 'raise');
   const dz = p.z - from.z,
     dx = p.x - from.x;
-  assert.ok(dz * way > 0.2, `${dz.toFixed(2)} m along the baseline`);
+  assert.ok(dz * way > 0.1, `${dz.toFixed(2)} m along the baseline`);
   assert.ok(Math.abs(dx) < 0.25 * Math.abs(dz), `${dx.toFixed(2)} m off it`);
   let checked = 0;
   for (let tick = 0; tick < 90 && p.charge < GREEN_END - dt; tick++) {
@@ -472,6 +474,43 @@ test('along the baseline from outside the paint the two steps go into the classi
       duel.flight.arc,
       distance < config.shots.hookRange ? config.shots.hookArc : config.shots.arcHeight,
     );
+    input().flush();
+  }
+});
+
+test('a layup plays a quarter faster than filmed: its two steps, the meter after them and the follow-through, the green still at his forehead', async (t) => {
+  for (const kind of ['layup', 'layupJumper', 'runningFloater'] as const) {
+    assert.equal(config.animation.moves[kind].rate, 1.25);
+    assert.equal(config.animation.moves[kind].releaseRate, 1.25);
+  }
+  for (const at of [
+    { x: 4.9, z: 0.6 },
+    { x: 7.4, z: 0.6 },
+  ]) {
+    const play = await drive(t, at);
+    input().setAction('actionA', true);
+    play.step(1 + PRESS);
+    const move = play.p.move!;
+    assert.ok(move, 'two steps in');
+    const timing = moveTiming(move.clip);
+    const rate = moveRate(move.clip);
+    assert.equal(rate, 1.25);
+    for (let tick = 0; tick < 120 && play.p.charge < GREEN_START; tick++) play.step(1);
+    // From the first step to the ball at his forehead, the recording's seconds over 1.25.
+    const green = timing.start + GREEN_START * rate;
+    assert.ok(Math.abs(move.time - green) <= rate * dt + 1e-9, `${move.time} s at the green`);
+    const filmed = (green - timing.from) / rate;
+    assert.ok(
+      Math.abs(move.elapsed - filmed) <= 2 * dt,
+      `${move.elapsed.toFixed(3)} s to the green, filmed ${(green - timing.from).toFixed(3)} s`,
+    );
+    input().setAction('actionA', false);
+    play.step(1);
+    assert.equal(duel.shots, 1);
+    assert.equal(move.phase, 'release');
+    const before = move.time;
+    play.step(1);
+    assert.ok(Math.abs(move.time - before - rate * dt) < 1e-9, 'the follow-through as fast');
     input().flush();
   }
 });

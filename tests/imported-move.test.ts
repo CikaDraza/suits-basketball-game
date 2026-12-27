@@ -13,6 +13,7 @@ import { createPalmSocket } from '../src/game/entities/palmSockets';
 import {
   createMoveSample,
   moveFloor,
+  moveRate,
   moveTiming,
   sampleMove,
 } from '../src/game/simulation/shotMoves';
@@ -92,7 +93,7 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
     'runningFloaterLeft',
   ] as const) {
     const timing = moveTiming(clip);
-    sampleMove(clip, timing.start + GREEN_START, sample);
+    sampleMove(clip, timing.start + GREEN_START * moveRate(clip), sample);
     const height = sample.ball.y - moveFloor(clip);
     // The classic shot's arms meet the forehead on their own meter, here within 2 cm.
     const tolerance = clip.startsWith('layupJumper') ? 0.02 : 0.005;
@@ -111,14 +112,15 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
   const from = { left: sample.left, ahead: sample.ahead };
   sampleMove('stepBack', steps.end, sample);
   assert.ok(sample.ahead - from.ahead < -0.2, `${sample.ahead - from.ahead} m ahead`);
-  // A layup's two steps take him in, ahead of where he faced, before the meter starts.
+  // A layup's first step comes before the meter, and its two steps take him in, ahead of where
+  // he faced, by the green.
   for (const clip of ['layupRight', 'layupJumperLeft', 'runningFloaterRight'] as const) {
     const timing = moveTiming(clip);
     assert.equal(timing.from, tuning.layup.from);
-    assert.ok(timing.start > timing.from + 0.2, `${clip} steps before the meter`);
+    assert.ok(timing.start > timing.from + 0.15, `${clip} steps before the meter`);
     sampleMove(clip, timing.from, sample);
     const first = sample.ahead;
-    sampleMove(clip, timing.start + GREEN_START, sample);
+    sampleMove(clip, timing.start + GREEN_START * moveRate(clip), sample);
     assert.ok(sample.ahead - first > 0.8, `${clip}: ${sample.ahead - first} m in by the green`);
   }
 });
@@ -206,14 +208,14 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
     for (let f = 0; f <= Math.round(GREEN_START / DT); f++) {
       charge = f * DT;
       active.reset();
-      layer.step(DT, playing(clip, timing.start + charge), false);
+      layer.step(DT, playing(clip, timing.start + charge * moveRate(clip)), false);
       arms.step(DT, charge, false, false);
       layer.apply();
       arms.apply();
       active.model.updateWorldMatrix(true, true);
     }
     assert.equal(arms.debug.weight, 1);
-    sampleMove(clip, timing.start + charge, sample);
+    sampleMove(clip, timing.start + charge * moveRate(clip), sample);
     const held = palmBall('Left').add(palmBall('Right')).multiplyScalar(0.5);
     const gap = held.distanceTo(point.set(sample.ball.x, sample.ball.y, sample.ball.z));
     assert.ok(gap < 0.01, `${clip} at the green: hands and ball ${gap.toFixed(4)} m apart`);

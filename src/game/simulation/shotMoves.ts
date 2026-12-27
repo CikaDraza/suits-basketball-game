@@ -77,6 +77,16 @@ export const hasFilmedMoves = (legend: Legend) => legend === 'shaq';
 export const classicArms = (kind: ShotKind) => kind === 'jumper' || kind === 'layupJumper';
 
 /**
+ * How fast a move plays, recording seconds per second: the steps before a shot and, on a layup,
+ * the raise with the meter after them too, so the whole layup keeps the pace of its two steps.
+ * A hook and the floater rise with the meter as filmed.
+ */
+export const moveRate = (clip: MoveClip) => {
+  const family = moveFamily(clip);
+  return family === 'stepBack' || isLayup(family) ? tuning[family].rate : 1;
+};
+
+/**
  * Recording seconds of a move: it plays from `from`, the meter takes over at `start`, where the
  * green meets the ball at his forehead (as the classic shot), rises to `set` and lets go from
  * there to `end`. A hook or the floater starts on the meter; the step-back only has its steps;
@@ -89,9 +99,10 @@ export function moveTiming(clip: MoveClip) {
     return { from: steps.from, start: steps.to, set: steps.to, release: steps.to, end: steps.to };
   }
   const recording = RECORDINGS[recordingOf(clip)];
-  const start = recording.foreheadTime - GREEN_START;
+  const rate = moveRate(clip);
+  const start = recording.foreheadTime - GREEN_START * rate;
   if (family === 'layupJumper') {
-    const set = start + GREEN_END;
+    const set = start + GREEN_END * rate;
     return { from: tuning.layupJumper.from, start, set, release: set, end: tuning.layupJumper.end };
   }
   const shot = tuning[family];
@@ -103,11 +114,6 @@ export function moveTiming(clip: MoveClip) {
     end: shot.end,
   };
 }
-/** How fast the steps before a shot play, recording seconds per second. */
-export const stepsRate = (clip: MoveClip) => {
-  const family = moveFamily(clip);
-  return family === 'stepBack' || isLayup(family) ? tuning[family].rate : 1;
-};
 /** How fast the follow-through plays once the ball is away. */
 export const releaseRate = (clip: MoveClip) => {
   const family = moveFamily(clip);
@@ -281,9 +287,10 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   out.z = vz * limit;
 }
 
-/** Recording time while he raises the ball: one second of it per second of meter, up to `set`. */
+/** Recording time while he raises the ball: `moveRate` seconds of it per second of meter, up to
+ * `set`. */
 export const raiseTime = (move: ShotMove, charge: number) =>
-  Math.min(moveTiming(move.clip).set, move.start + charge);
+  Math.min(moveTiming(move.clip).set, move.start + charge * moveRate(move.clip));
 
 /** The ball in his hands at the move's current frame, in the frame of his hips. */
 export const moveBall = (move: ShotMove, out: MoveSample) =>

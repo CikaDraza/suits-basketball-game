@@ -42,9 +42,14 @@ const HOOK = 'public/models/animations/shaq_hook_clean.glb';
 const LAYUP = 'public/models/animations/shaq_layup_clean.glb';
 const SHOT = 'public/models/animations/shaq_shoot_clean.glb';
 const tuning = config.animation.moves;
-/** The meter takes the two steps into the classic shot from here; its arms hold from `set`. */
-const PULL_UP = tuning.layupJumper.start;
-const PULL_UP_SET = PULL_UP + GREEN_END;
+/**
+ * The meter takes the two steps into the classic shot from here, the steps going on at the
+ * layup's `rate` while its arms rise at their own meter: the green meets the ball at his
+ * forehead at `forehead` of the steps. Its arms hold from `set`.
+ */
+const PULL_UP_RATE = tuning.layupJumper.rate;
+const PULL_UP = tuning.layupJumper.forehead - GREEN_START * PULL_UP_RATE;
+const PULL_UP_SET = PULL_UP + GREEN_END * PULL_UP_RATE;
 /**
  * The frames kept per move. `arms` lays another recording's arms over the two steps; `shot`
  * the classic shot's upper body from the meter's start.
@@ -63,8 +68,8 @@ const MOVES = {
   floater: { file: LAYUP, clip: 'shaq_layup_right', hand: 'Right', from: 2.4, to: 3.6 },
   layupRight: layup('shaq_layup_right', 'Right'),
   layupLeft: layup('shaq_layup_left', 'Left'),
-  layupJumperRight: layup('shaq_layup_right', 'Right', { shot: PULL_UP }),
-  layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP }),
+  layupJumperRight: layup('shaq_layup_right', 'Right', { shot: PULL_UP, rate: PULL_UP_RATE }),
+  layupJumperLeft: layup('shaq_layup_left', 'Left', { shot: PULL_UP, rate: PULL_UP_RATE }),
   runningFloaterRight: layup('shaq_layup_right', 'Right', { arms: 'shaq_hook' }),
   runningFloaterLeft: layup('shaq_layup_left', 'Left', { arms: 'shaq_hook_left' }),
 };
@@ -189,9 +194,11 @@ function measure(name, move) {
           into,
         );
     if (upper.length && time >= move.shot) {
-      // From the pose he has when the meter starts, as the classic shot's layer blends in.
-      const weight = smooth(Math.min(1, (time - move.shot) / blendIn));
-      const at = shotClipTime(time - move.shot);
+      // From the pose he has when the meter starts, as the classic shot's layer blends in: the
+      // meter's seconds, while the steps under it play `rate` of theirs a second.
+      const charge = (time - move.shot) / move.rate;
+      const weight = smooth(Math.min(1, charge / blendIn));
+      const at = shotClipTime(charge);
       for (const track of upper)
         track.bone.quaternion.slerpQuaternions(
           track.from,
@@ -280,7 +287,7 @@ function measure(name, move) {
   const measured =
     below.time + ((forehead - below.at.y) / (above.at.y - below.at.y)) * (above.time - below.time);
   // The classic shot's arms meet the green at the forehead by its own meter (shotClipTime).
-  const foreheadTime = upper.length ? move.shot + GREEN_START : measured;
+  const foreheadTime = upper.length ? move.shot + GREEN_START * move.rate : measured;
   const late = balls.find(({ time }) => time >= ball.release - 1e-6) ?? balls.at(-1);
   const early = balls.find(({ time }) => time >= late.time - 0.1 - 1e-6);
   // The aim: where the releasing hand carries the ball across the court, from the start's facing;

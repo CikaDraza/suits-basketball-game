@@ -87,10 +87,19 @@ Kada Shaq dribla, drži sprint (R1) i leva palica ga pomera, a koš nije iza nje
 
 Kako teče:
 
-- Dva koraka idu sama, od `from` (2,2 s) do početka metra, brzinom `rate`. Lopta je odmah u
-  rukama iz snimka, skupljena iz driblinga, a metar stoji na nuli.
-- Od početka metra snimak ide sekundu po sekundu metra, kao kod hooka. Kada lopta stigne do
-  čela, metar ulazi u zeleno. Šut ide kada pustiš u zelenom; pre zelenog je finta.
+- Ceo dvokorak ide 1,25 puta brže od snimka (`rate` i `releaseRate` 1,25 u
+  `animation.moves.layup`, `layupJumper` i `runningFloater`): koraci, dizanje lopte uz metar i
+  završetak posle šuta. Od prvog koraka do lopte kod čela prođe oko 0,71 s umesto 0,89 s.
+- Koraci idu sami, od `from` (2,2 s) do početka metra. Lopta je odmah u rukama iz snimka,
+  skupljena iz driblinga, a metar stoji na nuli. Metar je isti kao kod svakog šuta, pa uz brži
+  dvokorak počinje pred kraj prvog koraka (oko 2,4 s snimka), a drugi korak ide uz metar.
+- Od početka metra snimak ide 1,25 s po sekundi metra. Kada lopta stigne do čela, metar ulazi
+  u zeleno, u istoj sekundi snimka kao ranije. Šut ide kada pustiš u zelenom; pre zelenog je
+  finta.
+- Kod dva koraka u klasičan šut ruke klasičnog šuta i dalje rastu po svom metru, a noge ispod
+  njih idu 1,25 puta brže. Lopta je kod čela kad je druga noga u sekundi `layupJumper.forehead`
+  (3,09 s) snimka. `scripts/prepare-shaq-moves.mjs` tako meri i loptu u
+  `src/game/data/shaq-moves.json`.
 - Ako pustiš tokom koraka, koraci se završe i igrač stane sa loptom u rukama, bez šuta i bez
   finte.
 - Telo ide putanjom kukova iz snimka. Ako bi lopta otišla više od `offAim` od koša (dvokorak
@@ -99,8 +108,8 @@ Kako teče:
 - Luk: dvokorak upola niže od klasičnog šuta (`shots.layupArcScale` 0,5, blizu koša
   `shots.hookArc` puta 0,5), dva koraka u šut kao klasičan šut, floater visok
   (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.
-- Snimak je dvokorak iz mesta, pa su koraci sporiji od sprinta (oko 1–2 m/s). Brzinu koraka
-  menja `rate` u `animation.moves.layup`, `layupJumper` i `runningFloater`.
+- Snimak je dvokorak iz mesta, pa su koraci sporiji od sprinta (oko 1,5–2,5 m/s uz 1,25).
+  Brzinu menja `rate` u `animation.moves.layup`, `layupJumper` i `runningFloater`.
 
 ## Dvokorak uz osnovnu liniju
 
