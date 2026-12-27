@@ -102,6 +102,11 @@ Kako teče:
   `src/game/data/shaq-moves.json`.
 - Ako pustiš tokom koraka, koraci se završe i igrač stane sa loptom u rukama, bez šuta i bez
   finte.
+- Ako držiš □/X ili RS i posle zelenog polja, igrač ne ostaje na poslednjem koraku. Kad snimak
+  stigne do vrha podizanja (`set`) ili se metar napuni, šut ode sam, sa metrom gde je tada.
+  Dvokorak (polaganje ili dva koraka u šut) tada prelazi u zakucavanje ako je igrač bliže od
+  2,3 m od obruča, ima snage i put je otvoren. Isto važi za hook i floater. Dugme koje je i
+  dalje držano posle toga ne radi ništa dok se ne pusti.
 - Telo ide putanjom kukova iz snimka. Dvokorak pravo ka košu (polaganje, dva koraka u šut i
   floater iz trka) ide pravo na koš, a kukovi od prvog koraka do doskoka gledaju u koš. Igrač
   već gleda u koš, pa se ne okreće: okret kukova iz snimka se ne igra, a nagib i uvijanje

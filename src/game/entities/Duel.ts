@@ -705,6 +705,10 @@ function holdShot(i: number, dt: number) {
     if (move.phase === 'raise') {
       p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
       move.time = raiseTime(move, p.charge);
+      // Held on to the top of its raise or the end of the meter he cannot hang there: the shot
+      // goes up by itself.
+      if (move.time >= moveTiming(move.clip, move.rate).set || p.charge >= c.shots.raiseDuration)
+        heldThrough(i);
     }
     return;
   }
@@ -1469,6 +1473,11 @@ function wayOpen(i: number) {
   const t = clamp(((o.x - p.x) * dx + (o.z - p.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(o.x - p.x - dx * t, o.z - p.z - dz * t) > c.shots.driveDunk.lane;
 }
+/** Close enough to the rim, legs left and the way to it open: a layup can go on into the dunk. */
+function dunkOpen(i: number) {
+  const p = duel.players[i];
+  return dist(p, rim) < c.shots.driveDunk.range && p.energy > c.shots.dunkEnergy && wayOpen(i);
+}
 /**
  * A drive held on into the rim: once the meter reaches the green, with the way open and the rim
  * close enough, the layup's two steps (or the raise) go on into the dunk, no release needed.
@@ -1476,11 +1485,24 @@ function wayOpen(i: number) {
 function driveDunk(i: number) {
   const p = duel.players[i];
   if (duel.owner !== i || duel.ballState !== 'held' || p.charge < GREEN_START) return;
-  if (dist(p, rim) >= c.shots.driveDunk.range || p.energy <= c.shots.dunkEnergy) return;
-  if (!wayOpen(i)) return;
+  if (!dunkOpen(i)) return;
   p.move = null;
   p.shotKind = 'jumper';
   shoot(i, true);
+}
+/**
+ * A filmed shot held on past the top of its raise goes up by itself, the meter where it is: off
+ * a layup's two steps as the dunk, where he can dunk it. A shot button still held does nothing
+ * more until it lets go.
+ */
+function heldThrough(i: number) {
+  const p = duel.players[i];
+  if (p.shotInput === 'button') p.shotSpent = true;
+  if ((p.shotKind === 'layup' || p.shotKind === 'layupJumper') && dunkOpen(i)) {
+    p.move = null;
+    p.shotKind = 'jumper';
+    shoot(i, true);
+  } else shoot(i);
 }
 function shoot(i: number, drive = false) {
   const p = duel.players[i],
@@ -2051,11 +2073,20 @@ export function tickDuel(delta: number) {
     const b = bodies.players[i];
     if (!b) return;
     const input = controls(i, dt);
+    // A shot held on past its top went up by itself: the shot button does nothing more (no
+    // contest, no swipe, no new shot on a rebound) until it lets go.
+    if (p.shotSpent && !input.r) p.shotSpent = false;
+    if (p.shotSpent) {
+      input.r = false;
+      input.rPressed = false;
+      input.rReleased = false;
+    }
     if (import.meta.env?.DEV)
       motionAudit.resolvedInput(i, input, i === 1 && !duel.p2Human ? 'cpu' : 'human');
     const resetVersion = getInputResetVersion();
     if (p.inputResetVersion !== resetVersion) {
       cancelHeldMovement(p);
+      p.shotSpent = false;
       p.charge = 0;
       p.shotHold = 0;
       p.shotPivot = null;

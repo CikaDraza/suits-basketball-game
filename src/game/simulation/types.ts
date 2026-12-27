@@ -162,6 +162,8 @@ export interface Fighter {
    * their way and moves him no more until it lets go or points somewhere new. Null: free.
    */
   stickLatch: { x: number; z: number } | null;
+  /** The shot button still held from a shot that went up by itself, held past its top. */
+  shotSpent: boolean;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */

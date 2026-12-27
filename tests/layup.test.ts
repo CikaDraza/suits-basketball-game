@@ -764,3 +764,53 @@ test('along the baseline his turn to the rim is spread over his second step, not
   play.letGo();
   input().flush();
 });
+
+test('a layup held on through its two steps does not hang on its last step: at the top of its raise it goes up by itself, and the held button does nothing more', async (t) => {
+  const play = await drive(t, { x: 6.8, z: 0.6 });
+  const { p, step } = play;
+  input().setAction('actionA', true);
+  step(PRESS);
+  assert.equal(p.shotKind, 'layupJumper');
+  let ticks = 0;
+  for (; ticks < 120 && duel.shots === 0; ticks++) step(1);
+  assert.equal(duel.shots, 1, 'it went up');
+  assert.equal(duel.flight.dunk, false, 'too far out for the dunk');
+  assert.ok(ticks * dt < config.shots.raiseDuration + 0.6, `${(ticks * dt).toFixed(2)} s held`);
+  assert.equal(p.move?.phase, 'release', 'the follow-through plays');
+  // Still held, the button neither contests nor starts anything.
+  step(30);
+  assert.notEqual(p.mode, 'contest');
+  input().setAction('actionA', false);
+  step(2);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.fakes, 0);
+  input().flush();
+});
+
+test('a layup held on that ends within reach of an open rim goes up as the dunk', async (t) => {
+  const play = await drive(t, { x: 4.9, z: 0.6 });
+  const { p, step } = play;
+  input().setAction('actionA', true);
+  step(PRESS);
+  assert.equal(p.shotKind, 'layup');
+  for (let tick = 0; tick < 120 && duel.shots === 0; tick++) step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.dunks, 1, 'the dunk');
+  assert.equal(p.mode, 'dunk');
+  input().setAction('actionA', false);
+  input().flush();
+});
+
+test('a hook held on goes up by itself at the top of its raise', async (t) => {
+  const play = await post(t, { x: 3.8, z: 0.3 }, { sprint: false });
+  const { p, step } = play;
+  play.hold('left');
+  for (let tick = 0; tick < 150 && duel.shots === 0; tick++) step(1);
+  assert.equal(p.shotKind, 'hookLeft');
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.fakes, 0);
+  play.letGo();
+  step(2);
+  assert.equal(duel.shots, 1);
+  input().flush();
+});

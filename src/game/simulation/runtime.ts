@@ -106,6 +106,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     layupSide: 0,
     driveDunk: false,
     stickLatch: null,
+    shotSpent: false,
     shotInput: null,
     prevStickShot: false,
     move: null,
