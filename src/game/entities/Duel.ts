@@ -1066,7 +1066,9 @@ const backTo = (p: Fighter, other: PointXZ) =>
  * One tick of the shot button in defense: a swipe at the attacker's ball, one hand at a time,
  * from above down onto it. A ball held with his back to the defender is shielded: the button
  * does nothing. A dribble is swiped at with the nearer hand; a held ball with the right hand,
- * then the left. Each swipe reaches the ball at `swipe.hit`.
+ * then the left. Each swipe reaches the ball at `swipe.hit`; the next one waits `cooldown`
+ * after it, and while he swipes he hardly moves. Further from the man with the ball than
+ * `startReach` the button is only his hands up.
  */
 function stepSwipe(i: number, pressing: boolean, dt: number) {
   const p = duel.players[i],
@@ -1080,9 +1082,14 @@ function stepSwipe(i: number, pressing: boolean, dt: number) {
       p.swipe.hit = true;
       if (theirs) swipeReaches(i);
     }
-    if (p.swipe && p.swipe.time >= tuning.duration) p.swipe = null;
+    if (p.swipe && p.swipe.time >= tuning.duration) {
+      p.swipe = null;
+      p.swipeReadyAt = duel.time + tuning.cooldown;
+    }
   }
-  if (!pressing || p.swipe || !theirs) return;
+  if (!pressing || p.swipe || !theirs || duel.time < p.swipeReadyAt) return;
+  // Out of reach of the man with the ball the button only puts his hands up.
+  if (dist(p, o) > tuning.startReach) return;
   if (o.handling === 'hold' && o.charge === 0 && backTo(o, p)) return;
   const dribbling = o.handling === 'dribble' && o.charge === 0;
   let hand = p.swipeNext;
@@ -2559,6 +2566,7 @@ export function tickDuel(delta: number) {
       !p.move &&
       p.jab === 0 &&
       p.bite === 0 &&
+      !p.swipe &&
       p.jump.grounded &&
       p.jump.phase === 'grounded' &&
       duel.ballState !== 'scored' &&
@@ -2579,7 +2587,9 @@ export function tickDuel(delta: number) {
       stat.speed *
       (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
       (p.mode === 'post' ? c.player.postSpeed : 1) *
-      (p.charge > 0 ? c.player.chargingSpeed : 1);
+      (p.charge > 0 ? c.player.chargingSpeed : 1) *
+      // Swiping at the ball he is all but rooted to the spot: a driver goes by him.
+      (p.swipe ? c.defense.swipe.moveScale : 1);
     const slideSpeed = normalSpeed * lateralSprint.speedMultiplier;
     const speed = p.sprinting ? sprintSpeed : p.sliding ? slideSpeed : normalSpeed;
     let x = 0,

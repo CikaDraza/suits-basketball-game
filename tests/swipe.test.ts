@@ -11,7 +11,7 @@ import { createImportedDefense } from '../src/game/entities/importedDefense';
 import { createSwipeArm } from '../src/game/entities/swipeArm';
 import { createDefaultProfile } from '../src/game/input/controlBindings';
 import type { Fighter } from '../src/game/simulation/types';
-import { connectPads, court, dt, input, restY } from './helpers/court';
+import { connectPads, court, dt, input, restY, worldToStick } from './helpers/court';
 import { loadCharacter } from './helpers/loadCharacter';
 
 const swipe = config.defense.swipe;
@@ -123,7 +123,7 @@ test('a dribble knocked away is slapped down into the court past the defender on
       duel.seed = knock;
       if (p.swipe) hand = p.swipe.hand;
       return duel.steals > steals;
-    }),
+    }, 4),
   );
   // He lets go of the button: the ball he knocked away is his to take all the same.
   input().setAction('actionA', false);
@@ -167,7 +167,7 @@ test('half the time a swipe that knocks the dribble out of his hands only tips i
       duel.seed = keep;
       if (duel.tips > tips && at < 0) at = duel.time;
       return duel.tips > tips;
-    }),
+    }, 4),
   );
   input().setAction('actionA', false);
   assert.equal(duel.steals, steals, 'no steal');
@@ -270,10 +270,55 @@ test('a ball held facing him is swiped at with the right hand, then the left, an
   const { swipes } = await guard(t, 'hold');
   const keep = seedFor((draw) => draw > 0.5);
   input().setAction('actionA', true);
-  const hands = swipes(swipe.duration * 3 - dt * 3, () => (duel.seed = keep));
+  const hands = swipes(swipe.duration * 3 + swipe.cooldown * 2 - dt * 3, () => (duel.seed = keep));
   assert.deepEqual(hands, [1, 0, 1]);
   assert.equal(duel.owner, 1);
   assert.ok(config.ai.stealChance * config.handling.holdStealFactor < 0.1);
+});
+
+test('a swipe takes its time, and the next one waits a moment after it', async (t) => {
+  const { p, step } = await guard(t, 'hold');
+  const keep = seedFor((draw) => draw > 0.5);
+  input().setAction('actionA', true);
+  const starts: number[] = [];
+  let last: Fighter['swipe'] = null;
+  for (let tick = 0; tick < Math.round(3 / dt); tick++) {
+    duel.seed = keep;
+    step(1);
+    if (p.swipe && p.swipe !== last) starts.push(duel.time);
+    last = p.swipe;
+  }
+  assert.ok(starts.length >= 2, `${starts.length} swipes`);
+  assert.ok(swipe.duration >= 1, 'a swing the eye can follow');
+  for (let k = 1; k < starts.length; k++)
+    assert.ok(
+      starts[k] - starts[k - 1] >= swipe.duration + swipe.cooldown - 1.5 * dt,
+      `${(starts[k] - starts[k - 1]).toFixed(2)} s between swipes`,
+    );
+});
+
+test('while he swipes he is all but rooted to the spot: the stick carries him at a quarter of his speed, and no sprint', async (t) => {
+  const { p, step, until } = await guard(t, 'hold');
+  const keep = seedFor((draw) => draw > 0.5);
+  // Stepping off to his left, on a held sprint.
+  const left = worldToStick(Math.cos(p.angle), -Math.sin(p.angle));
+  input().setAxis(left.x, left.z);
+  input().setAction('sprint', true);
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null && p.swipe.time > 0.3));
+  duel.seed = keep;
+  const swiping = Math.hypot(p.moveVX, p.moveVZ);
+  assert.equal(p.sprinting, false);
+  assert.ok(
+    swiping <= config.player.shaq.speed * swipe.moveScale + 0.01,
+    `${swiping.toFixed(2)} m/s while swiping`,
+  );
+  // Done swiping, he goes again at his speed.
+  input().setAction('actionA', false);
+  assert.ok(until(() => p.swipe === null));
+  step(Math.round(0.6 / dt));
+  const free = Math.hypot(p.moveVX, p.moveVZ);
+  assert.ok(free > 2 * swiping + 0.5, `${free.toFixed(2)} m/s after it`);
 });
 
 test('the button does nothing while he holds the ball with his back to the defender', async (t) => {

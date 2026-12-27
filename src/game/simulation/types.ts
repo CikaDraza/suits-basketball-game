@@ -78,6 +78,8 @@ export interface Fighter {
    * it: which hand (0 left, 1 right), seconds into it, and whether it has reached the ball.
    */
   swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
+  /** When his next swipe may start: a moment after the last one. */
+  swipeReadyAt: number;
   /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */
   swipeMark: { hand: number; x: number; z: number; time: number } | null;
   /** Until when the ball knocked off him is out of his hands' reach: he is off balance. */
