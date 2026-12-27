@@ -289,6 +289,7 @@ const newMove = (
   elapsed: 0,
   bend,
   squared,
+  pace: 1,
 });
 
 /**

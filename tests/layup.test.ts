@@ -15,6 +15,7 @@ import {
   sampleMove,
 } from '../src/game/simulation/shotMoves';
 import type { Fighter, ShotKind } from '../src/game/simulation/types';
+import { torsoGap } from '../src/game/physics/bodyShape';
 import { court, dt, input, restY, worldToStick } from './helpers/court';
 
 const rim = { x: level.hoop.x, z: level.hoop.z };
@@ -117,12 +118,15 @@ function twoSteps(
   const timing = moveTiming(p.move!.clip);
   assert.equal(p.move?.phase, 'raise');
   assert.equal(p.move?.time, timing.start);
-  // The steps took the recording's seconds, on the move's own clock.
-  const steps = (timing.start - timing.from) / config.animation.moves.layup.rate;
+  // The steps took the recording's seconds, on the move's own clock: free of the defender,
+  // half as fast again.
+  const steps =
+    (timing.start - timing.from) /
+    (config.animation.moves.layup.rate * config.animation.moves.openPace);
   const took = p.move!.elapsed;
   assert.ok(Math.abs(took - steps) < 2 * dt, `${took} s of steps`);
   // Played a quarter faster than filmed, the meter takes over late in his first step.
-  assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.1, 'his first step carries him');
+  assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.08, 'his first step carries him');
   assert.ok(distanceToRim(p) < from.rim, 'toward the rim');
 }
 
@@ -485,7 +489,9 @@ test('along the baseline from outside the paint the two steps go into the classi
   }
 });
 
-test('a layup plays a quarter faster than filmed: its two steps, the meter after them and the follow-through, the green still at his forehead', async (t) => {
+test('a layup plays a quarter faster than filmed, and free of the defender half as fast again: its two steps, the meter after them and the follow-through, the green still at his forehead', async (t) => {
+  assert.equal(config.animation.moves.openPace, 1.5);
+  const pace = config.animation.moves.openPace;
   for (const kind of ['layup', 'layupJumper', 'runningFloater'] as const) {
     assert.equal(config.animation.moves[kind].rate, 1.25);
     assert.equal(config.animation.moves[kind].releaseRate, 1.25);
@@ -503,10 +509,13 @@ test('a layup plays a quarter faster than filmed: its two steps, the meter after
     const rate = moveRate(move.clip);
     assert.equal(rate, 1.25);
     for (let tick = 0; tick < 120 && play.p.charge < GREEN_START; tick++) play.step(1);
-    // From the first step to the ball at his forehead, the recording's seconds over 1.25.
+    // From the first step to the ball at his forehead, the recording's seconds over 1.25 × 1.5.
     const green = timing.start + GREEN_START * rate;
-    assert.ok(Math.abs(move.time - green) <= rate * dt + 1e-9, `${move.time} s at the green`);
-    const filmed = (green - timing.from) / rate;
+    assert.ok(
+      Math.abs(move.time - green) <= rate * pace * dt + 1e-9,
+      `${move.time} s at the green`,
+    );
+    const filmed = (green - timing.from) / (rate * pace);
     assert.ok(
       Math.abs(move.elapsed - filmed) <= 2 * dt,
       `${move.elapsed.toFixed(3)} s to the green, filmed ${(green - timing.from).toFixed(3)} s`,
@@ -517,7 +526,7 @@ test('a layup plays a quarter faster than filmed: its two steps, the meter after
     assert.equal(move.phase, 'release');
     const before = move.time;
     play.step(1);
-    assert.ok(Math.abs(move.time - before - rate * dt) < 1e-9, 'the follow-through as fast');
+    assert.ok(Math.abs(move.time - before - rate * pace * dt) < 1e-9, 'the follow-through as fast');
     input().flush();
   }
 });
@@ -604,14 +613,17 @@ test('with a defender close the layup keeps the usual green: let go before it, i
  * Shaq sprints at the rim from `start` metres out and holds the right stick toward it; Chuck,
  * with `inTheWay`, stands between him and the rim. Steps until the dunk or `seconds`.
  */
-async function driveIn(t: TestContext, start: number, inTheWay = false, seconds = 1.5) {
+/** Shaq driving in from `start` m with the right stick held toward the rim; `intoGreen` stops a
+ * few ticks into the green, otherwise it holds on (up to 1.5 s) until he dunks. */
+async function driveIn(t: TestContext, start: number, inTheWay = false, intoGreen = false) {
   const play = await drive(t, { x: rim.x + start, z: 0.3 });
   if (inTheWay) play.opponent!.setTranslation({ x: rim.x + 0.9, y: restY, z: 0.3 }, true);
   play.hold('toward');
   let released = false;
-  for (let tick = 0; tick < Math.round(seconds / dt) && duel.dunks === 0; tick++) {
+  for (let tick = 0; tick < Math.round(1.5 / dt) && duel.dunks === 0; tick++) {
     play.step(1);
     released ||= play.p.shotInput === null && duel.shots > 0;
+    if (intoGreen && play.p.charge >= GREEN_START + 3 * dt) break;
   }
   return { ...play, released };
 }
@@ -637,7 +649,7 @@ test('a drive held on toward an open rim goes up as a dunk once the meter reache
 });
 
 test('with the defender in the way the drive stays a layup: held on, no dunk; let go, the layup goes up', async (t) => {
-  const play = await driveIn(t, 3.6, true, 1.3);
+  const play = await driveIn(t, 3.6, true, true);
   assert.equal(duel.dunks, 0);
   assert.equal(duel.shots, 0);
   assert.ok(play.p.charge >= GREEN_START, 'held into the green');
@@ -649,12 +661,15 @@ test('with the defender in the way the drive stays a layup: held on, no dunk; le
   input().flush();
 });
 
-test('too far from the rim at the green, the drive held on stays a layup', async (t) => {
-  const play = await driveIn(t, 4.4, false, 1.3);
+test('too far from the rim at the green, the drive held on stays a layup there', async (t) => {
+  const play = await driveIn(t, 4.4, false, true);
   assert.equal(duel.dunks, 0);
   assert.ok(play.p.charge >= GREEN_START);
   assert.ok(distanceToRim(play.p) >= config.shots.driveDunk.range);
   play.letGo();
+  play.step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(duel.dunks, 0);
   input().flush();
 });
 
@@ -683,7 +698,7 @@ for (const [kind, at, side] of [
     }
     assert.equal(p.move, null);
     assert.equal(duel.shots, 1);
-    assert.ok(ticks > 30, `${ticks} ticks of the move`);
+    assert.ok(ticks > 20, `${ticks} ticks of the move`);
     input().flush();
   });
 
@@ -813,4 +828,46 @@ test('a hook held on goes up by itself at the top of its raise', async (t) => {
   step(2);
   assert.equal(duel.shots, 1);
   input().flush();
+});
+
+test('leaning into the defender the two steps straight in keep the filmed pace; free of him, half as fast again', async (t) => {
+  const elapsedToGreen = async (shadowed: boolean) => {
+    const play = await drive(t, { x: 5.4, z: 0.4 });
+    const { p, step } = play;
+    input().setAction('actionA', true);
+    // A defender on his hip all the way: their bodies touch.
+    const shadow = () => {
+      if (!shadowed) return;
+      const o = duel.players[1];
+      let near = 0.3,
+        far = 1.5;
+      for (let k = 0; k < 30; k++) {
+        const side = (near + far) / 2;
+        const at = { legend: o.legend, angle: o.angle, x: p.x, z: p.z + side };
+        if (torsoGap(p, at) < 0.02) near = side;
+        else far = side;
+      }
+      play.opponent!.setTranslation({ x: p.x, y: restY, z: p.z + far }, true);
+    };
+    for (let tick = 0; tick < PRESS + 1; tick++) {
+      shadow();
+      step(1);
+    }
+    assert.ok(p.move?.squared, 'two steps straight in');
+    for (let tick = 0; tick < 120 && p.charge < GREEN_START; tick++) {
+      shadow();
+      step(1);
+    }
+    const elapsed = p.move!.elapsed,
+      pace = p.move!.pace;
+    input().setAction('actionA', false);
+    input().flush();
+    return { elapsed, pace };
+  };
+  const open = await elapsedToGreen(false);
+  const leaning = await elapsedToGreen(true);
+  assert.ok(Math.abs(open.pace - config.animation.moves.openPace) < 1e-6, `open pace ${open.pace}`);
+  assert.ok(Math.abs(leaning.pace - 1) < 0.02, `pace ${leaning.pace} leaning into him`);
+  const ratio = leaning.elapsed / open.elapsed;
+  assert.ok(ratio > 1.35, `${ratio.toFixed(2)}× as long leaning into him`);
 });

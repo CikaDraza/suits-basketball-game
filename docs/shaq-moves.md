@@ -120,6 +120,11 @@ Kako teče:
   (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.
 - Snimak je dvokorak iz mesta, pa su koraci sporiji od sprinta (oko 1,5–2,5 m/s uz 1,25).
   Brzinu menja `rate` u `animation.moves.layup`, `layupJumper` i `runningFloater`.
+- Dvokorak pravo ka košu bez kontakta sa braniocem ide još 1,5 puta brže
+  (`animation.moves.openPace`): koraci, podizanje i metar sa njim, pa i izbačaj. Uz kontakt
+  (tela se dodiruju ili je podlaktica branioca na njemu) ide brzinom snimka, jer branilac pruža
+  otpor. Prelaz između te dve brzine traje oko `paceBlend` (0,1 s). Zeleno polje ostaje isto na
+  metru, pa je pri bržem dvokoraku i kraće u sekundama. Bočni dvokorak ne menja brzinu.
 
 ## Dvokorak uz osnovnu liniju
 

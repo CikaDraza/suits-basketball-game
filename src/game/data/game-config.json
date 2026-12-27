@@ -126,6 +126,8 @@
         "rate": 1.25
       },
       "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
+      "openPace": 1.5,
+      "paceBlend": 0.1,
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3

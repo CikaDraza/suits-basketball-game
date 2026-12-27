@@ -114,8 +114,10 @@ test('a defender in the way at the rim, up in the air as the layup leaves the ha
   let jumped = false,
     released = false;
   for (let tick = 0; tick < 240 && duel.shots === 0; tick++) {
-    // Up so that he is well off the floor as it leaves the hands.
-    const jumpNow: boolean = !jumped && p.move?.phase === 'raise' && p.charge >= middle - 0.4;
+    // Up 0.4 s before it leaves the hands (the meter runs at the layup's pace), so that he is
+    // well off the floor then.
+    const jumpNow: boolean =
+      !jumped && p.move?.phase === 'raise' && p.charge >= middle - 0.4 * p.move.pace;
     pad.buttons[3] = { pressed: jumpNow, value: jumpNow ? 1 : 0 };
     jumped ||= jumpNow;
     if (!released && p.charge >= middle) {

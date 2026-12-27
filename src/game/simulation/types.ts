@@ -227,6 +227,11 @@ export interface ShotMove {
    * recording's own turn is left out (its lean and twist still play).
    */
   squared: boolean;
+  /**
+   * How fast it plays on top of `rate`, its steps, its raise (the meter with it) and its release:
+   * 1 as filmed; a layup straight in free of the defender quicker.
+   */
+  pace: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */

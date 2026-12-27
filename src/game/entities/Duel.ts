@@ -674,6 +674,7 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
     rim,
     baseline?.heading ?? null,
   );
+  p.move.pace = layupPace(i);
   if (kind !== 'stepBack') {
     p.handling = 'hold';
     return;
@@ -703,7 +704,7 @@ function holdShot(i: number, dt: number) {
   const move = p.move;
   if (move) {
     if (move.phase === 'raise') {
-      p.charge = Math.min(c.shots.raiseDuration, p.charge + dt);
+      p.charge = Math.min(c.shots.raiseDuration, p.charge + dt * move.pace);
       move.time = raiseTime(move, p.charge);
       // Held on to the top of its raise or the end of the meter he cannot hang there: the shot
       // goes up by itself.
@@ -798,7 +799,7 @@ function advanceMove(p: Fighter, dt: number) {
   const move = p.move!;
   const timing = moveTiming(move.clip, move.rate);
   if (move.phase === 'steps') {
-    move.time = Math.min(timing.start, move.time + dt * move.rate);
+    move.time = Math.min(timing.start, move.time + dt * move.rate * move.pace);
     if (isStepBack(move.clip)) {
       // One bounce: back in his hand, he gathers it for the shot.
       if (p.handling === 'dribble' && move.elapsed >= c.ballControl.period) p.handling = 'hold';
@@ -816,7 +817,7 @@ function advanceMove(p: Fighter, dt: number) {
       }
     }
   } else if (move.phase === 'release') {
-    move.time = Math.min(timing.end, move.time + dt * releaseRate(move.clip));
+    move.time = Math.min(timing.end, move.time + dt * releaseRate(move.clip) * move.pace);
     if (move.time >= timing.end) p.move = null;
   }
 }
@@ -911,6 +912,16 @@ function barOn(slot: number) {
 }
 /** Bodies touch once their torsos meet, give or take a thin skin. */
 const touching = (gap: number) => gap <= c.defense.hands.bodyContactSkin;
+/**
+ * How fast `slot`'s move plays on top of its rate: a layup's two steps straight in, his body
+ * free of the defender's (and of his forearm), go `openPace` quicker; leaning into him they
+ * keep the filmed pace, as every other move does.
+ */
+function layupPace(slot: number) {
+  if (!duel.players[slot].move?.squared) return 1;
+  const contact = !!bodies.players[1 - slot] && (touching(bodyGap()) || barOn(1 - slot));
+  return contact ? 1 : c.animation.moves.openPace;
+}
 /** A sprint or a back-down hits the body it meets; a plain walk only rubs against it. */
 const forcefulDrive = (p: Fighter) => p.sprinting || p.mode === 'post';
 
@@ -2850,7 +2861,12 @@ export function tickDuel(delta: number) {
         targetAngle = p.angle;
       }
       // A filmed move carries him: its recording's hips set his path and his facing.
-      if (p.move) advanceMove(p, dt);
+      if (p.move) {
+        // Free of the defender the two steps straight in go quicker; leaning into him, as filmed.
+        const pace = layupPace(i);
+        p.move.pace += (pace - p.move.pace) * (1 - Math.exp(-dt / c.animation.moves.paceBlend));
+        advanceMove(p, dt);
+      }
       if (p.move) {
         stepMove(p, p.move, dt, moveVelocity);
         x = moveVelocity.x;

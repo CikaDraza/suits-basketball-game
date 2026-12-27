@@ -48,6 +48,7 @@ const playing = (clip: MoveClip, time: number): ShotMove => ({
   elapsed: 0,
   bend: null,
   squared: false,
+  pace: 1,
 });
 
 test('the left hand’s moves are the right hand’s in a mirror, and every shot meets the green at the forehead', () => {
