@@ -18,6 +18,12 @@ export interface Fighter {
   mode: Mode;
   angle: number;
   charge: number;
+  /**
+   * The green of the meter he fills, in its seconds: wider, both ways, on a layup close to the
+   * rim with nobody near him. The meter's seconds before it are a fake.
+   */
+  greenStart: number;
+  greenEnd: number;
   timer: number;
   grace: number;
   spin: number;
@@ -170,6 +176,8 @@ export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack' | Layup
 /** A filmed move playing on a player: his body follows the recording's hips. */
 export interface ShotMove {
   clip: MoveClip;
+  /** Recording seconds it plays per second: its steps, and its raise per second of meter. */
+  rate: number;
   /** Seconds of the recording on show. */
   time: number;
   /**

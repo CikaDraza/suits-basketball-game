@@ -5,6 +5,7 @@ import { config, level, type Legend } from '../data/gameConfig';
 import { INITIAL_MESSAGE } from '../simulation/types';
 import type { PlayerSlot } from '../simulation/types';
 import type { HudSnapshot } from '../simulation/hudSnapshot';
+import { GREEN_END, GREEN_START } from '../simulation/shotMotion';
 import { useInputStore } from './inputStore';
 
 export type { GamePhase, HandlingState, InboundState } from '../simulation/hudSnapshot';
@@ -64,6 +65,8 @@ export function createInitialHudSnapshot(session: GameSession = { kind: 'duel' }
     owner: solo ? 0 : -1,
     ballState: movement ? 'inactive' : solo ? 'held' : 'inbound',
     charge: 0,
+    greenStart: GREEN_START,
+    greenEnd: GREEN_END,
     message: isFreeMovement(session)
       ? 'Free Movement · Movement, Defense, Footwork.'
       : solo

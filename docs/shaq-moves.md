@@ -134,9 +134,21 @@ kretanja, a telo se ka košu okrene tek pri šutu:
 - Od zelenog polja do kraja ramena drže pravac koša: telo se u vazduhu ne okreće dalje sa
   snimkom, pa pri šutu ramena gledaju u koš (test: najviše 10° odstupanja kroz celo zeleno
   polje, a do druge noge ramena ostaju uz osnovnu liniju).
+- Ovaj dvokorak ide 25% brže od pravog (`baseline.rate` 1,25 puta `layup.rate` 1,25, snimak
+  1,5625 s po sekundi). Zeleno polje ostaje kad lopta stigne do čela, 0,55 s metra, pa metar
+  kreće skoro odmah i oba koraka se odigraju dok se puni.
 - U reketu je to polaganje, van reketa dva koraka u klasičan šut. U dometu zakucavanja ostaje
   polaganje.
 - Bez sprinta RS levo ili desno ostaje hook.
+
+### Otvoren dvokorak blizu koša
+
+Svaki dvokorak (polaganje, dva koraka u šut, floater iz trka) bliže od `openLayup.range`
+(3,2 m) od obruča, kada je branilac dalje od `openLayup.clear` (1,6 m) i ne ometa (ruke gore,
+stav, skok), ima šire zeleno polje: `openLayup.early` (0,1 s) ranije i `openLayup.late`
+(0,15 s) kasnije. Metar na ekranu ga tako i crta. Pušten u tom zelenom, šut ulazi bar u
+`openLayup.accuracy` (90%) slučajeva. Pre zelenog je i dalje finta. Uslov se proverava svaki
+tick dok se metar puni i pri puštanju.
 
 Chuck nema snimljene poteze: iz sprinta je i dalje klasičan šut. CPU ne trči sa loptom, pa ni
 ne ulazi u dvokorak. Tastatura nema dugme za sprint.

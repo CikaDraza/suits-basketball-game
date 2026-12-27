@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { COURT } from '../src/game/court/constants';
 import { config, level, type Legend } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
+import { useGameStore } from '../src/game/state/gameStore';
 import { resolveSkillFrame, type SkillVector } from '../src/game/input/skillGesture';
 import { stickShotDirection, type StickShotDirection } from '../src/game/input/stickShot';
 import { GREEN_END, GREEN_START } from '../src/game/simulation/shotMotion';
@@ -334,8 +335,9 @@ function shouldersOff(p: Fighter) {
 
 /**
  * The stick held to the rim's `side`: two steps that way along the baseline (in front of the
- * rim, its left is +z), his shoulders along it until his second step is down, then through the
- * green they face the rim within 10°. Returns where he started from.
+ * rim, its left is +z), a quarter faster than straight in, so they play over the meter; his
+ * shoulders along it until his second step is down, then through the green they face the rim
+ * within 10°. Returns where he started from.
  */
 function alongTheBaseline(
   { p, step }: Awaited<ReturnType<typeof post>>,
@@ -346,8 +348,10 @@ function alongTheBaseline(
   assert.equal(p.shotKind, kind);
   assert.equal(p.layupSide, side === 'left' ? 1 : -1);
   assert.equal(p.move?.clip, `${kind}${hand}`, 'that side’s hand');
-  assert.equal(p.move?.phase, 'steps');
   assert.notEqual(p.move?.bend, null);
+  // A quarter faster than the same layup straight in.
+  assert.equal(p.move!.rate, moveRate(p.move!.clip) * config.animation.moves.baseline.rate);
+  assert.equal(config.animation.moves.baseline.rate, 1.25);
   const way = Math.sign(-(side === 'left' ? 1 : -1) * Math.sin(rimHeading(p)));
   const from = { x: p.x, z: p.z };
   const baseline = config.animation.moves.baseline;
@@ -370,10 +374,6 @@ function alongTheBaseline(
     facesAlong();
   }
   assert.equal(p.move?.phase, 'raise');
-  const dz = p.z - from.z,
-    dx = p.x - from.x;
-  assert.ok(dz * way > 0.1, `${dz.toFixed(2)} m along the baseline`);
-  assert.ok(Math.abs(dx) < 0.25 * Math.abs(dz), `${dx.toFixed(2)} m off it`);
   let checked = 0;
   for (let tick = 0; tick < 90 && p.charge < GREEN_END - dt; tick++) {
     step(1);
@@ -383,7 +383,7 @@ function alongTheBaseline(
     assert.ok(Math.abs(off) <= (10 * Math.PI) / 180, `shoulders ${degrees(off)}° off the rim`);
     checked++;
   }
-  assert.ok(along > 10, `${along} ticks along the baseline`);
+  assert.ok(along > 8, `${along} ticks along the baseline`);
   assert.ok(checked > 10, `${checked} ticks in the green`);
   assert.ok(Math.hypot(p.x - from.x, p.z - from.z) > 0.8, 'the two steps carried him');
   stillAlong(p, from, way);
@@ -544,4 +544,58 @@ test('without the sprint the stick held beside the rim in the post is still the 
   assert.equal(play.p.shotKind, 'hookLeft');
   assert.equal(play.p.layupSide, 0);
   assert.equal(play.p.move?.clip, 'hookLeft');
+});
+
+/** A seed whose first draw of the duel's random numbers `wanted` accepts. */
+function seedFor(wanted: (draw: number) => boolean) {
+  for (let seed = 1; ; seed++)
+    if (wanted(((Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)) return seed;
+}
+
+/**
+ * A layup off the button driving in, its meter run up to `charge`; `guarded` puts Chuck by the
+ * rim beside the layup's path, within a metre and a half of where it goes up.
+ */
+async function layupTo(t: TestContext, charge: number, guarded = false) {
+  const play = await drive(t, { x: 4.9, z: 0.6 });
+  if (guarded) play.opponent!.setTranslation({ x: rim.x + 1.2, y: restY, z: 1.6 }, true);
+  input().setAction('actionA', true);
+  play.step(1 + PRESS);
+  assert.equal(play.p.shotKind, 'layup');
+  for (let tick = 0; tick < 120 && play.p.charge < charge; tick++) play.step(1);
+  return play;
+}
+
+test('an open layup at the rim has a wider green both ways: let go before the usual green it still goes up, and nearly always down', async (t) => {
+  const open = config.shots.openLayup;
+  const play = await layupTo(t, GREEN_START - open.early / 2);
+  const { p } = play;
+  assert.ok(distanceToRim(p) < open.range);
+  assert.ok(Math.abs(p.greenStart - (GREEN_START - open.early)) < 1e-9, `${p.greenStart}`);
+  assert.ok(Math.abs(p.greenEnd - (GREEN_END + open.late)) < 1e-9, `${p.greenEnd}`);
+  // The meter on the screen shows it.
+  assert.equal(useGameStore.getState().greenStart, p.greenStart);
+  assert.equal(useGameStore.getState().greenEnd, p.greenEnd);
+  assert.ok(p.charge < GREEN_START, 'before the usual green');
+  // A draw the classic layup's accuracy would miss with: the open layup makes it.
+  duel.seed = seedFor((draw) => draw > 0.8 && draw < open.accuracy);
+  input().setAction('actionA', false);
+  play.step(1);
+  assert.equal(duel.shots, 1, 'it went up');
+  assert.equal(duel.fakes, 0, 'no fake');
+  assert.equal(duel.flight.made, true);
+  input().flush();
+});
+
+test('with a defender close the layup keeps the usual green: let go before it, it was only a fake', async (t) => {
+  const open = config.shots.openLayup;
+  const play = await layupTo(t, GREEN_START - open.early / 2, true);
+  assert.ok(Math.hypot(play.p.x - duel.players[1].x, play.p.z - duel.players[1].z) < open.clear);
+  assert.equal(play.p.greenStart, GREEN_START);
+  assert.equal(play.p.greenEnd, GREEN_END);
+  input().setAction('actionA', false);
+  play.step(1);
+  assert.equal(duel.shots, 0);
+  assert.equal(duel.fakes, 1);
+  input().flush();
 });

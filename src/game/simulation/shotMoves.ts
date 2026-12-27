@@ -87,19 +87,19 @@ export const moveRate = (clip: MoveClip) => {
 };
 
 /**
- * Recording seconds of a move: it plays from `from`, the meter takes over at `start`, where the
- * green meets the ball at his forehead (as the classic shot), rises to `set` and lets go from
- * there to `end`. A hook or the floater starts on the meter; the step-back only has its steps;
- * a layup takes two steps first. The two steps into the classic shot hold where its arms do.
+ * Recording seconds of a move played at `rate`: it plays from `from`, the meter takes over at
+ * `start`, where the green meets the ball at his forehead (as the classic shot), rises to `set`
+ * and lets go from there to `end`. A hook or the floater starts on the meter; the step-back only
+ * has its steps; a layup takes two steps first. The two steps into the classic shot hold where
+ * its arms do.
  */
-export function moveTiming(clip: MoveClip) {
+export function moveTiming(clip: MoveClip, rate = moveRate(clip)) {
   const family = moveFamily(clip);
   if (family === 'stepBack') {
     const steps = tuning.stepBack;
     return { from: steps.from, start: steps.to, set: steps.to, release: steps.to, end: steps.to };
   }
   const recording = RECORDINGS[recordingOf(clip)];
-  const rate = moveRate(clip);
   const start = recording.foreheadTime - GREEN_START * rate;
   if (family === 'layupJumper') {
     const set = start + GREEN_END * rate;
@@ -212,8 +212,10 @@ export function startMove(
   rim: { x: number; z: number },
   baseline: number | null = null,
 ): ShotMove {
-  const timing = moveTiming(clip);
   const family = moveFamily(clip);
+  // Along the baseline a layup goes faster still: its steps and the raise over them.
+  const rate = moveRate(clip) * (baseline !== null && isLayup(family) ? tuning.baseline.rate : 1);
+  const timing = moveTiming(clip, rate);
   sampleMove(clip, timing.from, first);
   const filmed = p.angle - first.yaw;
   let frame = filmed;
@@ -242,12 +244,13 @@ export function startMove(
       frame = filmed + Math.sign(off) * Math.max(0, Math.abs(off) - tolerance);
     }
   }
-  return newMove(clip, timing, p, frame, wrap(p.angle - frame - first.yaw), turnTime, bend);
+  return newMove(clip, timing, rate, p, frame, wrap(p.angle - frame - first.yaw), turnTime, bend);
 }
 
 const newMove = (
   clip: MoveClip,
   timing: ReturnType<typeof moveTiming>,
+  rate: number,
   p: Fighter,
   frame: number,
   turn: number,
@@ -255,6 +258,7 @@ const newMove = (
   bend: number | null,
 ): ShotMove => ({
   clip,
+  rate,
   time: timing.from,
   phase: timing.from < timing.start ? 'steps' : 'raise',
   origin: timing.from,
@@ -287,10 +291,10 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   out.z = vz * limit;
 }
 
-/** Recording time while he raises the ball: `moveRate` seconds of it per second of meter, up to
- * `set`. */
+/** Recording time while he raises the ball: the move's `rate` seconds of it per second of meter,
+ * up to `set`. */
 export const raiseTime = (move: ShotMove, charge: number) =>
-  Math.min(moveTiming(move.clip).set, move.start + charge * moveRate(move.clip));
+  Math.min(moveTiming(move.clip, move.rate).set, move.start + charge * move.rate);
 
 /** The ball in his hands at the move's current frame, in the frame of his hips. */
 export const moveBall = (move: ShotMove, out: MoveSample) =>

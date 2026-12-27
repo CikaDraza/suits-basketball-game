@@ -1,8 +1,13 @@
 import { config } from '../../game/data/gameConfig';
 import type { GameStore } from '../../game/state/gameStore';
 
-export function isPerfectCharge(charge: number) {
-  return Math.abs(charge - config.shots.perfectTime) <= config.shots.perfectWindow;
+/** The meter in its green: from `start` to `end` of it, the classic green by default. */
+export function isPerfectCharge(
+  charge: number,
+  start = config.shots.perfectTime - config.shots.perfectWindow,
+  end = config.shots.perfectTime + config.shots.perfectWindow,
+) {
+  return charge >= start && charge <= end;
 }
 
 /** Derived labels subscribe as strings, so timer ticks do not rerender the whole HUD. */
@@ -38,7 +43,8 @@ export function selectHandlingLabel(state: GameStore) {
   return state.handling[0] === 'hold' ? 'TRIPLE THREAT' : 'ON OFFENSE';
 }
 
-export const shotTargetStyle = {
-  left: `${((config.shots.perfectTime - config.shots.perfectWindow) / config.shots.raiseDuration) * 100}%`,
-  width: `${((config.shots.perfectWindow * 2) / config.shots.raiseDuration) * 100}%`,
-};
+/** The green on the meter bar, from `start` to `end` seconds of the meter. */
+export const shotTargetStyle = (start: number, end: number) => ({
+  left: `${(start / config.shots.raiseDuration) * 100}%`,
+  width: `${((end - start) / config.shots.raiseDuration) * 100}%`,
+});

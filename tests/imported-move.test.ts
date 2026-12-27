@@ -35,6 +35,7 @@ async function recording(path: string) {
 
 const playing = (clip: MoveClip, time: number): ShotMove => ({
   clip,
+  rate: moveRate(clip),
   time,
   phase: 'raise',
   origin: time,

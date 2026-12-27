@@ -75,16 +75,24 @@ export function filmedShotBall(legend: Legend, charge: number, out: PassPoint): 
   return out;
 }
 
+/** The green of one shot's meter, in seconds of it: usually from GREEN_START to GREEN_END. */
+export interface Green {
+  start: number;
+  end: number;
+}
+const NORMAL_GREEN: Green = { start: GREEN_START, end: GREEN_END };
+
 /** How close a release is to the middle of the green: 1 there, 0 at its edges and outside. */
-export function releasePrecision(charge: number) {
-  return Math.max(0, 1 - Math.abs(charge - shots.perfectTime) / shots.perfectWindow);
+export function releasePrecision(charge: number, green: Green = NORMAL_GREEN) {
+  const half = (green.end - green.start) / 2;
+  return Math.max(0, 1 - Math.abs(charge - (green.start + half)) / half);
 }
 
 /** The make bonus of a release: all of it in the middle of the green, less toward its edges. */
-export function releaseBonus(charge: number) {
-  if (Math.abs(charge - shots.perfectTime) > shots.perfectWindow) return 0;
+export function releaseBonus(charge: number, green: Green = NORMAL_GREEN) {
+  if (charge < green.start || charge > green.end) return 0;
   return (
     shots.perfectBonus *
-    (shots.greenEdgeBonus + (1 - shots.greenEdgeBonus) * releasePrecision(charge))
+    (shots.greenEdgeBonus + (1 - shots.greenEdgeBonus) * releasePrecision(charge, green))
   );
 }

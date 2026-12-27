@@ -18,6 +18,9 @@ export interface HudSnapshot {
   owner: number;
   ballState: BallState;
   charge: number;
+  /** The green of the shot on the meter, in its seconds. */
+  greenStart: number;
+  greenEnd: number;
   message: string;
   cpu: boolean;
   phase: GamePhase;
@@ -89,6 +92,8 @@ export function createHudSnapshot(
     owner: runtime.owner,
     ballState: runtime.ballState,
     charge: first.charge,
+    greenStart: first.greenStart,
+    greenEnd: first.greenEnd,
     message: runtime.time < runtime.messageUntil ? runtime.message : '',
     cpu: hasOpponent && runtime.ballState !== 'inactive' && !runtime.p2Human,
     phase: runtime.ballState === 'inbound' ? 'INBOUND_PHASE' : 'LIVE',

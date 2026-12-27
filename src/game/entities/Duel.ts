@@ -52,7 +52,7 @@ import { clamp, distanceXZ as dist, type PointXZ } from '../utils/math';
 import { createMovementTransform } from '../simulation/coordinates';
 import { createDuelState } from '../simulation/runtime';
 import { createHudSnapshot } from '../simulation/hudSnapshot';
-import { GREEN_START, releaseBonus } from '../simulation/shotMotion';
+import { GREEN_END, GREEN_START, releaseBonus } from '../simulation/shotMotion';
 import {
   createMoveSample,
   hasFilmedMoves,
@@ -61,7 +61,6 @@ import {
   layupClip,
   moveBall,
   moveFamily,
-  moveRate,
   moveTiming,
   raiseTime,
   releaseRate,
@@ -630,6 +629,8 @@ function baselineLayup(p: Fighter, side: 1 | -1) {
 function beginShot(i: number, kind: ShotKind, input: 'button' | 'stick', side: -1 | 0 | 1 = 0) {
   const p = duel.players[i];
   p.charge = 0;
+  p.greenStart = GREEN_START;
+  p.greenEnd = GREEN_END;
   p.shotHold = 0;
   p.shotInput = input;
   p.shotKind = kind;
@@ -677,6 +678,7 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
  */
 function holdShot(i: number, dt: number) {
   const p = duel.players[i];
+  updateGreen(i);
   // A shot cuts a turn on the stance button short; its own turn to the rim it waits for.
   if (p.shotPivot && !p.shotPivot.shot) p.shotPivot = null;
   if (p.shotPivot) {
@@ -754,7 +756,8 @@ function releaseShot(i: number) {
   }
   // Let go during the steps (a step-back's, a layup's two), he finishes them and keeps the ball.
   if (move?.phase === 'steps') return;
-  if (p.charge >= GREEN_START) shoot(i);
+  updateGreen(i);
+  if (p.charge >= p.greenStart) shoot(i);
   else if (p.charge >= c.shots.minHold || move) shotFake(i);
   else p.charge = 0;
 }
@@ -774,9 +777,9 @@ const moveVelocity = { x: 0, z: 0 },
  * meter. */
 function advanceMove(p: Fighter, dt: number) {
   const move = p.move!;
-  const timing = moveTiming(move.clip);
+  const timing = moveTiming(move.clip, move.rate);
   if (move.phase === 'steps') {
-    move.time = Math.min(timing.start, move.time + dt * moveRate(move.clip));
+    move.time = Math.min(timing.start, move.time + dt * move.rate);
     if (isStepBack(move.clip)) {
       // One bounce: back in his hand, he gathers it for the shot.
       if (p.handling === 'dribble' && move.elapsed >= c.ballControl.period) p.handling = 'hold';
@@ -1333,32 +1336,55 @@ function smash(i: number) {
   impact(o, true);
   say('Special delivery. No signature needed.', i);
 }
-function shoot(i: number) {
-  const p = duel.players[i],
-    o = duel.players[1 - i];
-  if (duel.owner !== i || duel.ballState !== 'held') return;
-  const distance = dist(p, rim),
-    perfect = Math.abs(p.charge - c.shots.perfectTime) <= c.shots.perfectWindow;
-  // Only the classic shot turns into a dunk near the rim.
-  const dunk =
-    p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
-  // A defender going up to block contests it too.
-  const contest =
+/** A defender in the way of a shot: hands up, low and contesting, or going up to block it. */
+function contests(o: Fighter, p: Fighter) {
+  return (
     (o.mode === 'contest' ||
       (o.mode === 'post' && o.stanceContest) ||
       hasRaisedDefensiveHands(o.defenseHands) ||
       o.jump.phase === 'preparation' ||
       o.jump.phase === 'airborne') &&
-    dist(p, o) < c.ai.contestRange;
+    dist(p, o) < c.ai.contestRange
+  );
+}
+/**
+ * The green of the shot he holds. A layup close to the rim with nobody near him has it wider
+ * both ways: earlier, so a quick release still goes up, and later.
+ */
+function updateGreen(i: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i],
+    open = c.shots.openLayup;
+  const wide =
+    isLayup(p.shotKind) &&
+    dist(p, rim) < open.range &&
+    (!bodies.players[1 - i] || (dist(p, o) > open.clear && !contests(o, p)));
+  p.greenStart = wide ? GREEN_START - open.early : GREEN_START;
+  p.greenEnd = wide ? GREEN_END + open.late : GREEN_END;
+}
+function shoot(i: number) {
+  const p = duel.players[i],
+    o = duel.players[1 - i];
+  if (duel.owner !== i || duel.ballState !== 'held') return;
+  const distance = dist(p, rim),
+    green = { start: p.greenStart, end: p.greenEnd },
+    perfect = p.charge >= green.start && p.charge <= green.end;
+  // Only the classic shot turns into a dunk near the rim.
+  const dunk =
+    p.shotKind === 'jumper' && distance < c.shots.dunkRange && p.energy > c.shots.dunkEnergy;
+  const contest = contests(o, p);
   const stat = c.player[p.legend];
   // The closer to the middle of the green, the more precise the release.
   let accuracy =
     (c.shots.baseAccuracy +
-      releaseBonus(p.charge) -
+      releaseBonus(p.charge, green) -
       distance * c.shots.distancePenalty -
       (contest ? c.shots.contestPenalty : 0) -
       (p.energy < c.player.exhaustedThreshold ? c.shots.exhaustionPenalty : 0)) *
     stat.accuracy;
+  // An open layup at the rim, let go in its wider green, goes down nearly every time.
+  if (perfect && p.greenStart < GREEN_START)
+    accuracy = Math.max(accuracy, c.shots.openLayup.accuracy);
   if (dunk)
     accuracy =
       c.shots.dunkAccuracy - (contest ? c.shots.contestPenalty * c.shots.dunkContestMultiplier : 0);
@@ -2231,8 +2257,8 @@ export function tickDuel(delta: number) {
             i,
             id,
             'shoot_release',
-            p.charge >= GREEN_START ? 'accepted' : 'rejected',
-            p.charge >= GREEN_START
+            p.charge >= p.greenStart ? 'accepted' : 'rejected',
+            p.charge >= p.greenStart
               ? undefined
               : p.charge >= c.shots.minHold
                 ? 'shot-fake'

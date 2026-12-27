@@ -1,5 +1,6 @@
 import { config, level, type Legend } from '../data/gameConfig';
 import { createBallHandlingState } from './ballHandling';
+import { GREEN_END, GREEN_START } from './shotMotion';
 import { createSmallJump } from './smallJump';
 import {
   INITIAL_MESSAGE,
@@ -18,6 +19,8 @@ function createFighter(slot: number, legend: Legend): Fighter {
     mode: 'idle',
     angle: -Math.PI / 2,
     charge: 0,
+    greenStart: GREEN_START,
+    greenEnd: GREEN_END,
     timer: 0,
     grace: 0,
     spin: 0,

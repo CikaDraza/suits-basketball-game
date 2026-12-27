@@ -61,12 +61,14 @@ function HandlingLabel() {
 
 function ShotFeedback() {
   const charge = useGameStore((state) => state.charge);
+  const greenStart = useGameStore((state) => state.greenStart);
+  const greenEnd = useGameStore((state) => state.greenEnd);
   const action = useGameStore(selectActionHint);
-  const perfect = isPerfectCharge(charge);
+  const perfect = isPerfectCharge(charge, greenStart, greenEnd);
   return (
     <>
       <div className={`shot-meter${perfect ? ' perfect' : ''}`}>
-        <div className="target" style={shotTargetStyle} />
+        <div className="target" style={shotTargetStyle(greenStart, greenEnd)} />
         <i style={{ left: `${Math.min(98, (charge / config.shots.raiseDuration) * 100)}%` }} />
       </div>
       <p>{perfect ? 'RELEASE!' : action}</p>

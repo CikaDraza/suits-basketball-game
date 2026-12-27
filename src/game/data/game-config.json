@@ -118,7 +118,13 @@
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
-      "baseline": { "turnFrom": 2.95, "turnTime": 0.3, "beside": 0.5, "alongSpeed": 0.5 },
+      "baseline": {
+        "turnFrom": 2.95,
+        "turnTime": 0.3,
+        "beside": 0.5,
+        "alongSpeed": 0.5,
+        "rate": 1.25
+      },
       "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
       "maxSpeed": 4,
       "blendIn": 0.15,
@@ -330,7 +336,8 @@
     "dunkSlam": 0.09,
     "hangPull": 0.075,
     "rimClank": 3,
-    "block": { "reachRatio": 1.33, "reach": 0.8, "minLift": 0.08, "kick": 3.2, "lift": 1.2 }
+    "block": { "reachRatio": 1.33, "reach": 0.8, "minLift": 0.08, "kick": 3.2, "lift": 1.2 },
+    "openLayup": { "range": 3.2, "clear": 1.6, "early": 0.1, "late": 0.15, "accuracy": 0.9 }
   },
   "ball": {
     "radius": 0.13,

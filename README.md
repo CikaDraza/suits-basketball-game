@@ -74,7 +74,11 @@ njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako 
 počelo van reketa, floater iz trka jednom rukom u kojoj je lopta, a u reketu floater iz
 mesta. Uz držan ili zaključan sprint palica levo ili desno od koša je dvokorak u tu stranu,
 paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: drugi korak ga okrene, pa
-pri šutu ramenima gleda u koš. Polaganje ide upola nižim lukom.
+pri šutu ramenima gleda u koš. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
+pa se oba koraka odigraju dok se puni metar. Polaganje ide upola nižim lukom. Otvoren
+dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) ima šire zeleno
+polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u
+90% slučajeva.
 Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
