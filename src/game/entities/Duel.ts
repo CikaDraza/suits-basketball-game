@@ -2880,9 +2880,20 @@ export function tickDuel(delta: number) {
         if (distance > 1e-5 && gap < c.physics.contactPadding) {
           const nx = (o.x - p.x) / distance,
             nz = (o.z - p.z) / distance;
-          const excess = Math.max(0, x * nx + z * nz - c.defense.hands.pressureApproachSpeed);
-          x -= excess * nx;
-          z -= excess * nz;
+          const { pressureApproachSpeed, stanceFriction } = c.defense.hands;
+          const into = x * nx + z * nz;
+          const excess = Math.max(0, into - pressureApproachSpeed);
+          // Leaning on him, the rub of the press holds him there: the harder he presses in, the
+          // less he slides round him; mostly sideways he still steps along him.
+          const tx = x - into * nx,
+            tz = z - into * nz;
+          const slide = Math.hypot(tx, tz);
+          const kept =
+            touching(gap) && into > 0 && slide > 1e-6
+              ? Math.max(0, slide - stanceFriction * into) / slide
+              : 1;
+          x = tx * kept + nx * (into - excess);
+          z = tz * kept + nz * (into - excess);
         }
       }
       // A set defender stops a drive into his chest: touching him, the driver only leans on,
@@ -3277,6 +3288,24 @@ export function tickDuel(delta: number) {
     o.vx += ((o.x - p.x) / d) * c.defense.hands.forearmLean * dt;
     o.vz += ((o.z - p.z) / d) * c.defense.hands.forearmLean * dt;
   });
+  // Low in his stance and leaning on the man with the ball, his weight moves him back: slowly,
+  // all the while he presses, and only as far as he outweighs a lean back into him.
+  duel.players.forEach((p, i) => {
+    if (freeMovement() || !bodies.players[1 - i] || !isLowDefender(i)) return;
+    const o = duel.players[1 - i];
+    if (!p.jump.grounded || !o.jump.grounded || o.mode === 'dunk' || o.mode === 'down') return;
+    if (!touching(bodyGap())) return;
+    const { nx, nz } = bodyContact(i);
+    const { pressureApproachSpeed, stanceLean } = c.defense.hands;
+    const press = clamp((p.moveVX * nx + p.moveVZ * nz) / pressureApproachSpeed, 0, 1);
+    const back = clamp(-(o.moveVX * nx + o.moveVZ * nz) / pressureApproachSpeed, 0, 1);
+    const mass = c.player[p.legend].mass,
+      theirs = c.player[o.legend].mass;
+    const net = press * mass - back * theirs;
+    if (net <= 0) return;
+    o.vx += nx * stanceLean * (net / theirs) * dt;
+    o.vz += nz * stanceLean * (net / theirs) * dt;
+  });
   // Holding the stick keeps pushing with one forearm: weaker, and only while it really touches.
   duel.players.forEach((p, i) => {
     if (p.forearmSince === null) return;
@@ -3396,7 +3425,7 @@ export function tickDuel(delta: number) {
         );
     } else if (
       touching(gap) &&
-      !forcefulDrive(p) &&
+      (!forcefulDrive(p) || isLowDefender(i)) &&
       p.bumpReady &&
       pressing &&
       p.mode !== 'down' &&
@@ -3404,9 +3433,14 @@ export function tickDuel(delta: number) {
       p.jump.grounded &&
       o.jump.grounded
     ) {
-      // A walk into him is only a touch, marked once a drive: softly, without a shake.
+      // A walk into him is only a touch, marked once a drive: softly, without a shake. Low in
+      // his stance a defender leans his weight on the man he guards, whose upper body gives.
       p.bumpReady = false;
       touch(p, o);
+      if (isLowDefender(i)) {
+        o.nudgedAt = duel.time;
+        o.nudgeYaw = Math.atan2(nx, nz);
+      }
     }
   });
   // ---- ball

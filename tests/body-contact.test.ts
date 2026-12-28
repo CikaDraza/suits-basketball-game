@@ -230,3 +230,70 @@ test('backing into his guard, the bodies stay leaning while he presses: a new pr
   step(ticks(0.3));
   assert.equal(duel.bumps, bumps + 2, 'the next press is');
 });
+
+/**
+ * Shaq low in his stance behind Chuck, who holds the ball with his back to him, toward the rim:
+ * Shaq's stick leans on him.
+ */
+async function guardPost(t: TestContext) {
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  const o = duel.players[1];
+  duel.owner = 1;
+  o.handling = 'hold';
+  player.setTranslation({ x: 7, y: restY, z: 0 }, true);
+  opponent!.setTranslation({ x: 7 - 2 * radius - 0.05, y: restY, z: 0 }, true);
+  o.angle = -Math.PI / 2;
+  step(2);
+  input().setAction('actionB', true);
+  step(1);
+  input().setAction('actionB', false);
+  step(1);
+  assert.equal(p.mode, 'post', 'Shaq is down in his stance');
+  const gap = () =>
+    torsoGap(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent!.translation(), angle: o.angle, legend: 'chuck' },
+    );
+  const drive = (x: number, z: number) => {
+    const stick = worldToStick(x, z);
+    input().setAxis(stick.x, stick.z);
+  };
+  return { p, o, player, opponent: opponent!, step, gap, drive };
+}
+
+test('low in his stance, leaning on the man with the ball moves him back slowly while the bodies stay together: one touch, no bump', async (t) => {
+  const { o, opponent, step, gap, drive } = await guardPost(t);
+  drive(-1, 0);
+  for (let tick = 0; tick < ticks(1.5) && gap() > skin; tick++) step(1);
+  assert.ok(gap() <= skin, 'the bodies met');
+  const met = opponent.translation();
+  const touches = duel.touches;
+  for (let tick = 0; tick < ticks(2); tick++) {
+    step(1);
+    assert.ok(gap() < skin + 0.03, `leaning: ${gap().toFixed(3)} m apart`);
+  }
+  const pushed = met.x - opponent.translation().x;
+  assert.ok(pushed > 0.35, `Chuck gave ${pushed.toFixed(2)} m in 2 s`);
+  assert.ok(pushed < 1.2, `but only slowly: ${pushed.toFixed(2)} m`);
+  assert.equal(duel.bumps, 0, 'a lean is no bump');
+  assert.ok(duel.touches - touches <= 1, 'one press is one touch');
+  assert.ok(o.nudgedAt > 0, 'Chuck felt the weight land');
+});
+
+test('low in his stance and leaning in at an angle, he stays on the man instead of sliding round him', async (t) => {
+  const { player, step, gap, drive } = await guardPost(t);
+  drive(-1, 0);
+  for (let tick = 0; tick < ticks(1.5) && gap() > skin; tick++) step(1);
+  assert.ok(gap() <= skin, 'the bodies met');
+  const start = player.translation();
+  drive(-1, 1);
+  step(ticks(1));
+  const slid = Math.abs(player.translation().z - start.z);
+  assert.ok(slid < 0.4, `slid ${slid.toFixed(2)} m along him in 1 s`);
+  // Mostly sideways he goes on along him: the rub only holds back a press into him.
+  drive(-0.2, 1);
+  const along = player.translation();
+  step(ticks(0.5));
+  assert.ok(player.translation().z - along.z > 0.4, 'he can still step round him');
+});

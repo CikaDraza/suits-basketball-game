@@ -68,7 +68,12 @@ nazad u njega. Što jače gura, to teže klizi bočno (trenje), a prolaz uz rame
 skoro ne uspori. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
 novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
 napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu
-i dalje se samo naslanja. Četiri Axis smera mogu se podesiti
+i dalje se samo naslanja. Branilac u stavu koji LS-om pritiska čoveka sa loptom, i u leđa
+i u grudi, ostaje na njemu umesto da isklizne pored: što više palica gura ka njemu, to
+manje klizi u stranu (`defense.hands.stanceFriction` 1,2), a palica skoro bočno i dalje
+ga vodi oko napadača. Dok pritiska, polako ga pomera unazad, Shaq Chucka oko 0,3 m/s
+(`defense.hands.stanceLean` 1,5), osim ako se napadač isto toliko naslanja nazad. Prvi
+dodir pritiska je tih dodir, a napadaču se trup zanjiše jednom. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
 
 Desna palica prati telo igrača i kameru: ka strani lopte daje dva brza bočna
