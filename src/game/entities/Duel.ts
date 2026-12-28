@@ -1918,8 +1918,9 @@ function shoot(i: number, drive = false) {
     p.dunkMet = false;
     impact(p, true);
   } else {
+    // He holds the follow-through, not the whole flight: then he is free to go after it.
     p.mode = 'shoot';
-    p.timer = c.shots.flightDuration;
+    p.timer = c.shots.followThrough;
   }
   p.energy = Math.max(0, p.energy - c.player.shotCost);
   const missA = Math.PI * (0.15 + random() * 0.7);

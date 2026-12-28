@@ -385,6 +385,32 @@ for (const via of ['button', 'stick'] as const)
     assert.equal(duel.shots, 0);
   });
 
+test('once the shot is away he holds only the follow-through: half a second later, the ball still in the air, R1 runs him and the jump button jumps him', async (t) => {
+  const { p, step } = await live(t);
+  p.energy = 100;
+  input().setAction('actionA', true);
+  step(GREEN + 3);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(p.mode, 'shoot');
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  input().setAction('sprint', true);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(duel.ballState, 'shot', 'the ball is still on its way');
+  assert.equal(p.mode, 'idle', 'the follow-through is over');
+  assert.equal(p.sprinting, true, 'R1 runs him');
+  input().setAction('sprint', false);
+  input().setAxis(0, 0);
+  step(10);
+  input().setAction('jump', true);
+  step(2);
+  input().setAction('jump', false);
+  step(6);
+  assert.notEqual(p.jump.phase, 'grounded', 'the jump button jumps him');
+});
+
 test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {
   const { p, step, hold, letGo } = await live(t);
   const dribbles = duel.dribbles;

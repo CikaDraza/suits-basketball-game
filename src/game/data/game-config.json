@@ -308,6 +308,7 @@
     "dunkEnergy": 18,
     "dunkAccuracy": 0.99,
     "flightDuration": 1.05,
+    "followThrough": 0.5,
     "arcHeight": 3.2,
     "missOffset": 0.3,
     "minHold": 0.15,
