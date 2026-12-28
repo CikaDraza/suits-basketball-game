@@ -45,8 +45,9 @@ dok ga držiš gurnuo. Neutralni položaj spušta ruke;
 obe podignute ruke računaju se kao contest. □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
 dlanom odozgo dole na nju (1,1 s po zamahu, dlan stiže na loptu posle 0,75 s, a sledeći
 zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
-ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme samo diže
-ruke (contest). Na driblovanu loptu ide bliža ruka: prvi zamah
+ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme ne menja
+ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Držano i
+tada ometa šut, a u niskom stavu diže obe ruke. Dugme nema zvuk. Na driblovanu loptu ide bliža ruka: prvi zamah
 samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
 leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u

@@ -1467,7 +1467,7 @@ function smash(i: number) {
 function contests(o: Fighter, p: Fighter) {
   return (
     (o.mode === 'contest' ||
-      (o.mode === 'post' && o.stanceContest) ||
+      o.stanceContest ||
       hasRaisedDefensiveHands(o.defenseHands) ||
       o.jump.phase === 'preparation' ||
       o.jump.phase === 'airborne') &&
@@ -2348,7 +2348,6 @@ export function tickDuel(delta: number) {
     const inboundPlay = duel.ballState === 'inbound' || duel.ballState === 'pass';
     // The receiver's stance is the offensive seal; the inbound defender's is the low stance.
     const inboundReceiver = inboundPlay && duel.inboundOwner === i;
-    const wasStanceContesting = p.stanceContest;
     p.stanceContest = false;
     if (import.meta.env?.DEV) {
       // A press that gameplay ignores still belongs in the recording, with its reason.
@@ -2512,8 +2511,10 @@ export function tickDuel(delta: number) {
         if (p.shotInput === null) beginShot(i, buttonShotKind(p, input), 'button');
         holdShot(i, dt);
       } else if (input.r && duel.owner !== i) {
-        if (p.mode !== 'contest' && !wasStanceContesting) sound('contest');
-        if (human && p.mode === 'post' && !inboundReceiver) p.stanceContest = true;
+        // A human's shot button in defense is the swipe at the ball: his body goes on as it was,
+        // walking or running, and only his hands swipe, once he is within reach of the ball.
+        // Held, it still contests a shot; low in his stance it raises both hands as well.
+        if (human && !inboundReceiver) p.stanceContest = true;
         else p.mode = 'contest';
       }
       if (rUp) {
@@ -3107,7 +3108,11 @@ export function tickDuel(delta: number) {
         motionAudit.confirm(i, 'shoot_charge', { evidence: 'charge-increased', charge: p.charge });
       if (p.mode === 'contest' || p.stanceContest)
         motionAudit.confirm(i, 'contest', {
-          evidence: p.stanceContest ? 'low-stance-contest' : 'contest-mode',
+          evidence: !p.stanceContest
+            ? 'contest-mode'
+            : p.mode === 'post'
+              ? 'low-stance-contest'
+              : 'button-contest',
           mode: p.mode,
         });
     }

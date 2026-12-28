@@ -31,7 +31,10 @@ export interface Fighter {
   vz: number;
   hand: number;
   defenseHands: DefensiveHands;
-  /** The primary button is contesting during a human defender's low stance. */
+  /**
+   * A human defender holds the shot button: it contests a shot within range without changing
+   * how he moves; in his low stance it also raises both hands.
+   */
   stanceContest: boolean;
   /** Retains the last explicit stance exit if control returns from a gamepad to the CPU. */
   defenseReleased: boolean;

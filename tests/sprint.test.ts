@@ -554,7 +554,9 @@ test('a defender in low stance steers, sprints and contests the pickup after an 
 
   input().setAction('actionA', true);
   step(1);
-  assert.equal(p.mode, 'contest');
+  // The button contests, but leaves his body to the stick as it was.
+  assert.equal(p.mode, 'idle');
+  assert.equal(p.stanceContest, true);
   for (let tick = 0; tick < 150 && duel.owner < 0; tick++) {
     const here = player.translation();
     const steer = worldToStick(duel.ball.x - here.x, duel.ball.z - here.z);

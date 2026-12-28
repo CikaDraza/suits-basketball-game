@@ -400,3 +400,35 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then
   assert.equal(arm.weight(0), 0);
   assert.equal(arm.weight(swipe.duration), 0);
 });
+
+test('out of reach of the ball the button leaves his body alone: running, he keeps his speed, his way and his facing, and goes on into the swipe once in reach', async (t) => {
+  const { p, opponent, step, until } = await guard(t, 'hold', { gap: 5 });
+  // On a held sprint, across in front of Chuck, well out of reach.
+  const across = worldToStick(1, 0);
+  input().setAxis(across.x, across.z);
+  input().setAction('sprint', true);
+  step(Math.round(0.8 / dt));
+  assert.equal(p.sprinting, true);
+  const speed = Math.hypot(p.moveVX, p.moveVZ);
+  input().setAction('actionA', true);
+  for (let tick = 0; tick < Math.round(0.6 / dt); tick++) {
+    step(1);
+    const far = Math.hypot(p.x - opponent.translation().x, p.z - opponent.translation().z);
+    if (far <= swipe.startReach) break;
+    assert.equal(p.mode, 'idle', 'no stance or contest pose of the body');
+    assert.equal(p.swipe, null, 'no swipe out of reach');
+    assert.equal(p.sprinting, true, 'still running');
+    assert.ok(Math.hypot(p.moveVX, p.moveVZ) > speed - 0.05, 'at his speed');
+    // He faces where he runs, not round at the man with the ball.
+    assert.ok(Math.sin(p.angle) > 0.97, `facing ${p.angle.toFixed(2)} rad`);
+  }
+  assert.equal(p.stanceContest, true, 'held, it still contests a shot');
+  // Steered at Chuck, within reach the swipe goes.
+  const at = worldToStick(opponent.translation().x - p.x, opponent.translation().z - p.z);
+  input().setAxis(at.x, at.z);
+  assert.ok(
+    until(() => p.swipe !== null, 3),
+    'in reach he swipes',
+  );
+  assert.equal(p.mode, 'idle');
+});

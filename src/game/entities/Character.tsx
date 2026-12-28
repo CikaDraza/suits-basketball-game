@@ -510,7 +510,7 @@ export function Character({ index, legend }: CharacterProps) {
       : (preview ??
         (pushingArms
           ? 'push'
-          : p.defenseHands === 'none' && p.stanceContest
+          : p.defenseHands === 'none' && p.stanceContest && p.mode === 'post'
             ? 'up'
             : p.defenseHands === 'none' && shownCall
               ? shownCall

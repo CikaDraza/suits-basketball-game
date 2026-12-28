@@ -2,14 +2,13 @@ import { config } from '../data/gameConfig';
 import { useGameStore } from '../state/gameStore';
 
 export type SoundKind =
-  'swish' | 'rim' | 'dribble' | 'post' | 'contest' | 'flop' | 'whistle' | 'bump' | 'touch';
+  'swish' | 'rim' | 'dribble' | 'post' | 'flop' | 'whistle' | 'bump' | 'touch';
 
 const FREQUENCIES: Record<SoundKind, number> = {
   swish: 720,
   rim: 270,
   dribble: 150,
   post: 115,
-  contest: 340,
   flop: 65,
   whistle: 1900,
   bump: 90,

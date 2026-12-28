@@ -203,12 +203,14 @@ export function matchesGameplayPose(
   if (command.action === 'contest')
     return (
       pose.mode === 'contest' ||
+      // Out of his stance a human's held button contests without a pose of its own.
+      (pose.mode !== 'post' && player.stanceContest) ||
       (pose.mode === 'post' &&
         player.stanceContest &&
         pose.defense === 'up' &&
         (pose.layers.arms === 'defensive-arm-ik' || pose.layers.arms.startsWith(STANCE_FRAMES)))
     );
-  if (command.action === 'intercept_window') return pose.mode === 'contest';
+  if (command.action === 'intercept_window') return pose.mode === 'contest' || player.stanceContest;
   if (command.action === 'hand_change')
     return ownsBall && ballArms && player.hand === command.execution.data.hand;
   if (command.action === 'jab') return player.jab > 0;
