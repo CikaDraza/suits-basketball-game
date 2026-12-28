@@ -21,8 +21,8 @@ npm run test:browser  # browser regresije: input, igranje, resursi i mobilni pri
 ```
 
 Igra se instalira na početni ekran telefona (PWA). Otvara se preko celog ekrana, u landscape
-položaju, i radi bez mreže kad se jednom pokrene sa mrežom. Android Chrome: meni ⋮ → Install
-app. iPhone Safari: Share → Add to Home Screen.
+položaju, i radi bez mreže kad se jednom pokrene sa mrežom. Android Chrome: INSTALL APP u meniju
+pauze, ili meni ⋮ → Install app. iPhone Safari: Share → Add to Home Screen.
 [Instalacija, rad bez mreže i ažuriranje](docs/pwa.md).
 
 Za browser testove prvo instalirati Chromium: `npx playwright install chromium`.

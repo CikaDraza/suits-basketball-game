@@ -403,6 +403,9 @@ h2 span {
   letter-spacing: 1px;
   color: #b1bec4;
 }
+.panel-actions .install-button {
+  color: var(--accent);
+}
 .brand-footer {
   position: absolute;
   bottom: 15px;

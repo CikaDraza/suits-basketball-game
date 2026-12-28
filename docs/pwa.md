@@ -3,7 +3,8 @@
 Igra se instalira na početni ekran kao aplikacija. Otvara se preko celog ekrana, u landscape
 položaju, i radi bez mreže kad se jednom pokrene sa mrežom.
 
-- Android, Chrome: meni ⋮ → **Install app** (Instaliraj aplikaciju).
+- Android, Chrome: **INSTALL APP** u meniju pauze, ili meni ⋮ → **Install app** (Instaliraj
+  aplikaciju).
 - iPhone, Safari: **Share → Add to Home Screen**. Safari nema zaključavanje orijentacije, pa u
   portretu i dalje radi postojeći ekran za okretanje telefona.
 
@@ -19,6 +20,14 @@ položaju, i radi bez mreže kad se jednom pokrene sa mrežom.
 - `src/pwa/sw.js` je service worker. Build (`src/pwa/buildPlugin.ts`) ispred njega upisuje fajlove
   tog build-a i sve fajlove iz `public/` i piše `dist/sw.js`. `src/pwa/register.ts` ga registruje
   samo u production build-u, kad se stranica učita. Dev server ga nikad ne registruje.
+
+## Dugme INSTALL APP
+
+`src/pwa/install.ts` pre React-a hvata Chrome-ovu ponudu za instalaciju (`beforeinstallprompt`) i
+čuva je za dugme u meniju pauze. Chrome tada ne prikazuje svoju traku za instalaciju, koja bi
+pokrila kontrole na dodir. Dugme otvara Chrome-ov dijalog i odmah nestaje. Vraća se tek kad Chrome
+ponovo ponudi instalaciju. Nema ga posle instalacije (`appinstalled`), u već instaliranoj
+aplikaciji ni u Safariju, koji takvu ponudu ne šalje.
 
 ## Šta se čuva na telefonu
 
