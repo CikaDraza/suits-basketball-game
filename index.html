@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-title" content="SUITS." />
     <meta name="theme-color" content="#000000" />
     <!-- With credentials: behind the staging login a manifest fetched without them is refused. -->
-    <link rel="manifest" href="manifest.webmanifest?v=suits-pwa-1" crossorigin="use-credentials" />
+    <link rel="manifest" href="manifest.webmanifest?v=suits-pwa-2" crossorigin="use-credentials" />
     <link rel="icon" type="image/x-icon" href="suits.logo.ico?v=suits-s-dot-1" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon_32x32.png?v=suits-s-dot-1" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon_16x16.png?v=suits-s-dot-1" />
@@ -55,10 +55,56 @@
           -apple-system,
           sans-serif;
       }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        background: #080c10;
+        color: #f0e8db;
+      }
+      #boot strong {
+        font: 900 44px system-ui;
+        letter-spacing: -2px;
+        color: #e7a35a;
+      }
+      #boot button {
+        border: 0;
+        padding: 14px 28px;
+        background: #e7a35a;
+        color: #080c10;
+        font-weight: 800;
+      }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot">
+        <strong>SUITS.</strong>
+        <span id="boot-state" role="status">Opening the court…</span>
+        <button id="boot-action" type="button" hidden>TAP TO PLAY</button>
+      </div>
+    </div>
+    <script>
+      // Record arrival before any module or WebGL work. Keep only the previous phase.
+      try {
+        const key = 'suits.boot';
+        localStorage.setItem(key + '.previous', localStorage.getItem(key) || '');
+        localStorage.setItem(key, 'Page opened');
+      } catch {}
+      setTimeout(function () {
+        const button = document.getElementById('boot-action');
+        if (!button || !button.hidden) return;
+        document.getElementById('boot-state').textContent = 'Still loading. Check your connection.';
+        button.textContent = 'RETRY';
+        button.onclick = function () {
+          location.reload();
+        };
+        button.hidden = false;
+      }, 15000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

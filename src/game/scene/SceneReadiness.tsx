@@ -1,3 +1,4 @@
+import { markLaunch } from '../../pwa/launch';
 import { useLayoutEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useSceneStore } from '../state/sceneStore';
@@ -12,11 +13,17 @@ import { useSceneStore } from '../state/sceneStore';
 export function SceneReadiness() {
   const invalidate = useThree((state) => state.invalidate);
   useLayoutEffect(() => {
+    markLaunch('Scene loaded');
     invalidate();
-    return () => useSceneStore.getState().setReady(false);
+    return () => {
+      useSceneStore.getState().setReady(false);
+    };
   }, [invalidate]);
   useFrame(() => {
-    if (!useSceneStore.getState().ready) useSceneStore.getState().setReady(true);
+    if (!useSceneStore.getState().ready) {
+      useSceneStore.getState().setReady(true);
+      requestAnimationFrame(() => markLaunch('First scene frame submitted'));
+    }
   }, -200);
   return null;
 }

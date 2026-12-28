@@ -7,6 +7,9 @@ interface InstallOffer extends Event {
 }
 
 let offer: InstallOffer | null = null;
+// Fullscreen API can temporarily mask the standalone media query after the first tap.
+const openedInstalled = typeof window !== 'undefined' && runningInstalled();
+let installedHere = false;
 const listeners = new Set<() => void>();
 
 function setOffer(next: InstallOffer | null): void {
@@ -21,10 +24,15 @@ function setOffer(next: InstallOffer | null): void {
  */
 export function watchInstallOffer(host: Pick<Window, 'addEventListener'> = window): void {
   host.addEventListener('beforeinstallprompt', (event) => {
+    if (typeof (event as InstallOffer).prompt !== 'function') return;
+    installedHere = false;
     event.preventDefault();
     setOffer(event as InstallOffer);
   });
-  host.addEventListener('appinstalled', () => setOffer(null));
+  host.addEventListener('appinstalled', () => {
+    installedHere = true;
+    setOffer(null);
+  });
 }
 
 export function installOffered(): boolean {
@@ -55,18 +63,44 @@ export function useInstallOffer(): boolean {
   return useSyncExternalStore(subscribeInstallOffer, installOffered, installOffered);
 }
 
-/** How the game can be put on this phone's home screen; null once it runs from there. */
-export type InstallRoute = 'prompt' | 'ios' | 'menu' | null;
+// Platform hints only choose help text. A real browser event is required for prompt().
+export type InstallRoute =
+  'prompt' | 'mac' | 'ios' | 'firefox' | 'samsung' | 'chrome' | 'edge' | 'embedded' | 'menu' | null;
 
 export function installRoute(state: {
-  readonly offered: boolean;
-  readonly installed: boolean;
-  readonly ios: boolean;
+  offered: boolean;
+  installed: boolean;
+  ios: boolean;
+  userAgent?: string;
 }): InstallRoute {
   if (state.installed) return null;
   if (state.offered) return 'prompt';
-  // Safari never offers: its Share sheet does it. Elsewhere the browser's menu always can.
-  return state.ios ? 'ios' : 'menu';
+  const ua = state.userAgent ?? '';
+  if (/; wv\)|FBAN\/|FBAV\/|Instagram|Line\/|TikTok/i.test(ua)) return 'embedded';
+  if (state.ios) return 'ios';
+  if (/Macintosh/.test(ua) && /Version\/.*Safari\//.test(ua)) return 'mac';
+  if (!/Android/i.test(ua)) return 'menu';
+  if (/SamsungBrowser\//i.test(ua)) return 'samsung';
+  if (/Firefox\/|Fennec\//i.test(ua)) return 'firefox';
+  if (/EdgA\//i.test(ua)) return 'edge';
+  if (/Chrome\//i.test(ua) && !/OPR\/|MiuiBrowser|UCBrowser|YaBrowser/i.test(ua)) return 'chrome';
+  return 'menu';
+}
+
+export function useInstallRoute(): InstallRoute {
+  const prompted = useInstallOffer();
+  const done = useSyncExternalStore(
+    subscribeInstallOffer,
+    () => installedHere,
+    () => false,
+  );
+  if (typeof window === 'undefined') return prompted ? 'prompt' : null;
+  return installRoute({
+    offered: prompted,
+    installed: done || openedInstalled || runningInstalled(),
+    ios: isIOS(),
+    userAgent: navigator.userAgent,
+  });
 }
 
 /**
@@ -87,4 +121,13 @@ export function runningInstalled(host: Window = window): boolean {
 export function isIOS(host: Window = window): boolean {
   const { userAgent, platform, maxTouchPoints } = host.navigator;
   return /iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
+}
+
+// Android may omit the manufacturer. Never request the device model or infer permissions.
+export function deviceHelp(userAgent: string) {
+  if (/Redmi|Xiaomi|POCO|MiuiBrowser/i.test(userAgent))
+    return 'On Xiaomi or Redmi, check the browser’s Home screen shortcuts permission if available.';
+  if (/Android/i.test(userAgent))
+    return 'Check whether your launcher allows shortcuts. On Xiaomi or Redmi, this may be under Other permissions.';
+  return 'Check whether this browser and device allow adding web apps.';
 }

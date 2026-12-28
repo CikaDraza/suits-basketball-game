@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { InstallCard } from '../src/components/game-ui/InstallBanner.tsx';
 import { PauseMenu } from '../src/components/game-ui/PauseMenu.tsx';
 import {
+  deviceHelp,
   installApp,
   installOffered,
   installRoute,
@@ -93,9 +94,9 @@ test('the rotate screen shows how to install: a button where Chrome offers it, t
   const card = (route: InstallRoute) =>
     renderToStaticMarkup(createElement(InstallCard, { route, onInstall: () => undefined }));
   assert.match(card('prompt'), /INSTALL SUITS\..*<button type="button">INSTALL<\/button>/);
-  assert.match(card('ios'), /Tap Share, then Add to Home Screen\./);
+  assert.match(card('ios'), /Share → Add to Home Screen/);
   assert.doesNotMatch(card('ios'), /<button/, 'Safari has no install dialog to open');
-  assert.match(card('menu'), /Browser menu ⋮, then Install app\./);
+  assert.match(card('menu'), /Look for Install or Add to Home screen/);
   assert.equal(card(null), '');
 });
 
@@ -118,4 +119,41 @@ test("opened from the home screen it counts as installed; the game's own fullscr
   assert.equal(isIOS(phone('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')), true);
   assert.equal(isIOS(phone('Mozilla/5.0 (Macintosh)', 'MacIntel', 5)), true, 'an iPad as a Mac');
   assert.equal(isIOS(phone('Mozilla/5.0 (Linux; Android 15)', 'Linux armv8l', 5)), false);
+});
+
+test('device hints select help only, and a real install offer wins', () => {
+  const route = (agent: string, ios = false, offered = false) =>
+    installRoute({
+      offered,
+      installed: false,
+      ios,
+      userAgent: 'Mozilla/5.0 (Linux; Android 15) ' + agent,
+    });
+  assert.equal(route('Firefox/150.0'), 'firefox');
+  assert.equal(route('Chrome/134.0 SamsungBrowser/28.0'), 'samsung');
+  assert.equal(route('Chrome/134.0 EdgA/130.0'), 'edge');
+  assert.equal(route('Chrome/134.0'), 'chrome');
+  assert.equal(route('Chrome/134.0 MiuiBrowser/16'), 'menu');
+  assert.equal(route('Firefox/150.0', true), 'ios');
+  assert.equal(route('Chrome/134.0; wv)'), 'embedded');
+  assert.equal(route('Chrome/134.0 SamsungBrowser/28.0', false, true), 'prompt');
+  const card = renderToStaticMarkup(
+    createElement(InstallCard, { route: 'firefox', onInstall: () => {} }),
+  );
+  assert.match(card, /More → Add app to Home screen/);
+  assert.doesNotMatch(card, /<button/);
+});
+
+test('platform instructions are conditional and never require a hardware identifier', () => {
+  assert.match(deviceHelp('Android Redmi Note 14 Pro'), /shortcuts permission/);
+  assert.doesNotMatch(deviceHelp('iPhone'), /Xiaomi/);
+  assert.equal(
+    installRoute({
+      installed: false,
+      offered: false,
+      ios: false,
+      userAgent: 'Macintosh Version/18.0 Safari/605',
+    }),
+    'mac',
+  );
 });

@@ -1,66 +1,33 @@
-# Instalacija na telefon (PWA)
+# SUITS. na početnom ekranu
 
-Igra se instalira na početni ekran kao aplikacija. Otvara se preko celog ekrana, u landscape
-položaju, i radi bez mreže kad se jednom pokrene sa mrežom.
+U meniju pauze izaberi **APP / OFFLINE**. U uspravnom položaju telefona uputstvo se pojavljuje i ispod poruke za okretanje ekrana.
 
-- Android, Chrome: **INSTALL APP** u meniju pauze, ili meni ⋮ → **Install app** (Instaliraj
-  aplikaciju).
-- iPhone, Safari: **Share → Add to Home Screen**. Safari nema zaključavanje orijentacije, pa u
-  portretu i dalje radi postojeći ekran za okretanje telefona.
+## Instalacija
 
-## Delovi
+Dugme INSTALL se pojavljuje samo kada browser ponudi `beforeinstallprompt`. Dodir direktno poziva njegov dijalog. Uputstvo je dostupno i kada browser sam upravlja instalacijom.
 
-- `public/manifest.webmanifest`: ime `SUITS.`, `display: fullscreen`, `orientation: landscape`,
-  crna pozadina i ikone 192 i 512 px. `icon-maskable-512.png` je isti logo na crnoj pozadini preko
-  cele ikone, u sigurnoj zoni (najdalji piksel logoa je 178 px od centra, zona je 205 px). Bez nje
-  Android providnu ikonu stavlja na beli krug.
-- `index.html` učitava manifest sa `crossorigin="use-credentials"`. Staging je iza Vercel prijave,
-  a manifest tražen bez kolačića dobija preusmeravanje na prijavu (302 na `vercel.com/sso-api`), pa
-  ga telefon ne bi video.
-- `src/pwa/sw.js` je service worker. Build (`src/pwa/buildPlugin.ts`) ispred njega upisuje fajlove
-  tog build-a i sve fajlove iz `public/` i piše `dist/sw.js`. `src/pwa/register.ts` ga registruje
-  samo u production build-u, kad se stranica učita. Dev server ga nikad ne registruje.
+- Chrome na Androidu — ⋮ → Add to Home screen → Install, ako je ponuđeno.
+- Firefox na Androidu — ⋮ → More → Add app to Home screen. Starije verzije mogu prikazati Install.
+- Samsung Internet — ☰ → Add page to → Home screen ili ponuđena ikonica. Edge na Androidu može ponuditi Add to phone.
+- iPhone ili iPad — u Safariju izaberi Share → Add to Home Screen i uključi Open as Web App ako postoji. Na podržanom macOS-u u Safariju potraži File → Add to Dock.
+- U ugrađenom browseru društvene mreže otvori stranicu u običnoj kartici. Ako browser ne nudi instalaciju, igra i dalje može da se igra u kartici.
 
-## Dugme INSTALL APP
+Operativni sistem i browser određuju dostupne komande. Oznaka browsera služi samo za izbor teksta. Proizvođač često nije vidljiv u Android oznaci. SUITS ne zahteva model telefona i ne može da očitava ili menja dozvole pokretača. Ako se prečica ne pojavljuje, na nekim Xiaomi i Redmi telefonima vredi proveriti dozvolu Home screen shortcuts za browser. To nije potvrđen uzrok pada prilikom pokretanja.
 
-`src/pwa/install.ts` pre React-a hvata Chrome-ovu ponudu za instalaciju (`beforeinstallprompt`) i
-čuva je za dugme u meniju pauze. Chrome tada ne prikazuje svoju traku za instalaciju, koja bi
-pokrila kontrole na dodir. Dugme otvara Chrome-ov dijalog i odmah nestaje. Vraća se tek kad Chrome
-ponovo ponudi instalaciju. Nema ga posle instalacije (`appinstalled`), u već instaliranoj
-aplikaciji ni u Safariju, koji takvu ponudu ne šalje.
+## Pokretanje i dijagnostika
 
-## Baner na ekranu za okretanje telefona
+Manifest postavlja stabilan identitet i početnu putanju na ./ u okviru datog domena. Otvara se zaseban prozor, sa orijentacijom koju dozvoli uređaj. U instaliranoj mobilnoj igri dodirni TAP TO PLAY. Posle dodira igra traži ceo ekran i horizontalni položaj ako su podržani, pa izvršava kod 3D igre. U običnoj kartici igra kreće automatski. Ako ostane uspravna, okreni uređaj ručno. Vite deli početni JS i kod igre. Worker može već u pozadini da sačuva oba.
 
-Kad je telefon uspravan, ekran „TURN IT SIDEWAYS.“ ispod teksta pokazuje baner „INSTALL SUITS.“
-(`src/components/game-ui/InstallBanner.tsx`). Kad Chrome ponudi instalaciju, baner ima dugme
-INSTALL. Na iPhone-u piše Share → Add to Home Screen, a u ostalim browserima meni ⋮ → Install app.
-U igri otvorenoj sa početnog ekrana baner se ne prikazuje. Fullscreen koji igra uključi na dodir u
-kartici browsera se ne računa kao instalirana igra.
+APP / OFFLINE → Startup & device help prikazuje da li worker upravlja stranicom. Poslednja dostignuta faza prethodnog otvaranja ostaje lokalno na istom domenu ako je skladište dostupno. Zapis o prvom kadru govori da je petlja renderovanja stigla do tog koraka. Ne potvrđuje da je fizički ekran prikazao kadar. Ako uređaj ne otvori ni HTML, prethodni zapis može ostati nepromenjen.
 
-## Šta se čuva na telefonu
+## Dostupnost bez mreže
 
-| Šta                                         | Kako                                                                                                                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Stranica (`index.html`)                     | Prvo mreža, pa novi deploy stiže pri sledećem otvaranju. Bez mreže, ili bez odgovora za 4 s, otvara se stranica sačuvana sa ovim build-om.                               |
-| Kod build-a (hash u imenu, oko 3,6 MB)      | Čuva se pri instalaciji service worker-a i čita sa telefona. Novi build briše kod starog.                                                                                |
-| Modeli, klipovi, slike i ikone iz `public/` | Ostaju između build-ova. Kad ih igra traži, server se samo pita da li se fajl promenio (ETag). Odgovor 304 ne preuzima ništa, a promenjen fajl se odmah preuzima i igra. |
-| Google Fonts                                | Čuvaju se, pa meni i bez mreže ima ista slova.                                                                                                                           |
+Ikonica, aktivan worker i dostupnost svih fajlova su tri različita stanja. Proveri **APP / OFFLINE** dok postoji mreža. Ako fajlovi nedostaju, izaberi **SAVE FOR OFFLINE PLAY**. Može biti potrebno približno 32 MB prenosa pri prvom čuvanju. Kada se pojavi **Ready offline**, proverene su stranica, paket koda aktivne verzije, modeli oba igrača, sedam produkcijskih animacija, portreti i tekstura lopte. Fontovi imaju sistemsku zamenu. Browser može naknadno osloboditi prostor, pa se stanje proverava pri svakom otvaranju panela.
 
-Bez mreže, ili bez odgovora servera za 3 s, igra koristi sačuvanu kopiju modela. Kad server odgovori da
-je fajl promenjen, preuzimanje nema rok. Vercel ETag je MD5 sadržaja (proveren za
-`shaquille_oneal.glb` i `icon-512.png`), pa isti fajl u novom deploy-u daje 304.
+Build generiše `sw.js` na osnovu Vite izlaza i manifesta resursa igre. Prvi zahtevi mogu biti poslati pre preuzimanja kontrole nad stranicom. Zato eksplicitno čuvanje dopunjava samo ono što nedostaje. Worker ne preuzima arhive, proizvoljne URL-ove ili razvojne klipove na zahtev panela. Pri učitavanju medija proverava ETag i koristi lokalnu kopiju kada mreža izostane. HTML prijave ne sme zameniti model. Za prolazne serverske greške na početnoj putanji postoji lokalna rezerva. Greške autentifikacije ostaju vidljive.
 
-Na telefon ide samo ono što igra stvarno traži: Shaq, Chuck, čisti klipovi, lopta i portreti, oko
-32 MB. Veliki izvorni GLB-ovi i arhive iz `public/models` se ne preuzimaju. Fajl izbačen iz
-`public/` briše se sa telefona kad stigne sledeći build.
+Nova verzija workera čeka da se zatvore otvorene sesije prethodne verzije. Ako panel prijavi neslaganje verzija, zatvori sve SUITS kartice i prozore tog domena, pa ponovo otvori aplikaciju. Staging i produkcija koriste odvojena skladišta. Registracija je aktivna samo u produkcijskom buildu, uključujući staging deploy.
 
-## Ažuriranje
+## Ciljana provera
 
-Telefon pri svakom otvaranju proverava `sw.js`. Novi build instalira svoj service worker u
-pozadini. On odmah preuzima igru (`skipWaiting`, `clients.claim`) i briše kod starog build-a.
-Stranica sa mreže već učitava novi kod, pa novi deploy ne čeka zatvaranje aplikacije.
-
-## Staging
-
-Na staging adresi telefon mora biti prijavljen na Vercel. Instalirana staging aplikacija na
-Androidu deli kolačiće sa Chrome-om. Produkcija nema prijavu.
+Pokreni `node --import tsx --test --test-isolation=none tests/install-offer.test.ts tests/pwa.test.ts` i `npm run build`. Na telefonu proveri svežu instalaciju, start sa ikonice, ulazak u igru, čuvanje za rad bez mreže i ponovno pokretanje bez mreže. Testovi sa simuliranim kešom ne mogu potvrditi ponašanje Android pokretača.

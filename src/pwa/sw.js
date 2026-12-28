@@ -25,14 +25,15 @@ const FONT_FILES = 'https://fonts.gstatic.com';
 const scope = new URL('./', self.location.href);
 const page = scope.href;
 const shell = new Set(BUILD.shell.map((path) => new URL(path, scope).href));
+const offline = (BUILD.offline ?? []).map((path) => new URL(path, scope).href);
 const files = new Set(BUILD.files.map((path) => new URL(path, scope).pathname));
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL)
-      .then((cache) => cache.addAll([...shell]))
-      .then(() => self.skipWaiting()),
+    caches.open(SHELL).then(async (cache) => {
+      await cache.addAll([...shell]);
+      if (!(await validShell(cache))) throw new Error('Invalid game build');
+    }),
   );
 });
 
@@ -58,8 +59,10 @@ self.addEventListener('fetch', (event) => {
   if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
   const url = new URL(request.url);
   if (url.origin === scope.origin) {
-    if (request.mode === 'navigate') event.respondWith(openPage(event));
-    else if (shell.has(url.href)) event.respondWith(kept(event, SHELL));
+    if (request.mode === 'navigate') {
+      if (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html')
+        event.respondWith(openPage(event));
+    } else if (shell.has(url.href)) event.respondWith(kept(event, SHELL));
     else if (files.has(url.pathname)) event.respondWith(checked(event));
   } else if (url.origin === FONT_FILES) event.respondWith(kept(event, FONTS));
   else if (url.origin === FONT_CSS) event.respondWith(fresh(event, FONTS));
@@ -67,8 +70,10 @@ self.addEventListener('fetch', (event) => {
 
 /** The network's page; offline, or without an answer in time, the page kept with this build. */
 function openPage(event) {
-  return firstOf(fetch(event.request), PAGE_WAIT_MS, async () =>
-    (await caches.open(SHELL)).match(page),
+  const network = fetch(event.request);
+  const fallback = async () => (await caches.open(SHELL)).match(page);
+  return firstOf(network, PAGE_WAIT_MS, fallback).then(async (response) =>
+    response.status >= 500 ? ((await fallback()) ?? response) : response,
   );
 }
 
@@ -82,7 +87,8 @@ async function kept(event, name) {
 async function checked(event) {
   const { request } = event;
   const cache = await caches.open(MEDIA);
-  const copy = await cache.match(request, { ignoreVary: true });
+  const saved = await cache.match(request, { ignoreVary: true });
+  const copy = validMedia(saved) ? saved : null;
   if (!copy) return fetchAndKeep(event, cache);
   // Only the question has a deadline: a changed file, once answered, downloads at any speed.
   const ask = new AbortController();
@@ -100,7 +106,9 @@ async function checked(event) {
   } finally {
     clearTimeout(timer);
   }
+  if (answer.status === 401 || answer.status === 403 || answer.redirected) return answer;
   if (answer.status !== 200) return copy;
+  if (!validMedia(answer)) return copy;
   event.waitUntil(cache.put(request, answer.clone()));
   return answer;
 }
@@ -122,7 +130,8 @@ function fresh(event, name) {
 
 async function fetchAndKeep(event, cache) {
   const response = await fetch(event.request);
-  if (storable(response)) event.waitUntil(cache.put(event.request, response.clone()));
+  if (storable(response) && (response.type === 'opaque' || validMedia(response)))
+    event.waitUntil(cache.put(event.request, response.clone()));
   return response;
 }
 
@@ -163,3 +172,57 @@ function validators(copy) {
   if (modified) headers.set('if-modified-since', modified);
   return headers;
 }
+
+function validMedia(response) {
+  return (
+    response?.status === 200 &&
+    !response.redirected &&
+    !/text\/html|application\/xhtml/i.test(response.headers.get('content-type') || '')
+  );
+}
+
+async function validShell(cache) {
+  for (const url of shell) {
+    const response = await cache.match(url, { ignoreVary: true });
+    if (!response?.ok || response.redirected) return false;
+    if (url !== page && !validMedia(response)) return false;
+  }
+  return true;
+}
+
+// Only the build decides which same-origin files to save. Never fetch URLs supplied by a client.
+async function checkGame(save) {
+  if (!offline.length || !offline.every((url) => files.has(new URL(url).pathname))) return 'error';
+  if (!(await validShell(await caches.open(SHELL)))) return 'reload';
+  const media = await caches.open(MEDIA);
+  for (const url of offline) {
+    if (validMedia(await media.match(url, { ignoreVary: true }))) continue;
+    if (!save) return 'missing';
+    const response = await fetch(url, { cache: 'force-cache' });
+    if (!validMedia(response)) return 'missing';
+    await media.put(url, response);
+  }
+  return 'ready';
+}
+
+let saving;
+self.addEventListener('message', (event) => {
+  const port = event.ports?.[0];
+  if (!port || event.data?.type !== 'suits-offline') return;
+  event.waitUntil(
+    (async () => {
+      try {
+        const entry = event.data.entry;
+        if (!shell.has(entry)) return port.postMessage('reload');
+        if (event.data.save && !saving)
+          saving = checkGame(true).finally(() => {
+            saving = undefined;
+          });
+        const status = await (saving || checkGame(false));
+        port.postMessage(status === 'ready' && event.data.save ? await checkGame(false) : status);
+      } catch {
+        port.postMessage('error');
+      }
+    })(),
+  );
+});

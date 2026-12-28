@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap');
 :root {
   --color-background: #080c10;
   --color-foreground: #f0e8db;
@@ -887,10 +886,11 @@ h2 span {
   position: absolute;
   inset: 0;
   z-index: 50;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 16px;
   padding: 30px 8%;
   text-align: center;
@@ -1522,4 +1522,34 @@ h2 span {
   .training-mode {
     padding-block: 8px;
   }
+}
+
+.app-info {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+.app-info > *,
+.rotate-device > * {
+  flex-shrink: 0;
+}
+.app-info .install-banner small {
+  font-size: 13px;
+}
+.offline-info {
+  width: min(100%, 340px);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  color: #c9d5dd;
+  text-align: left;
+}
+.offline-info strong {
+  color: var(--accent);
+}
+.offline-info details {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.offline-info summary {
+  cursor: pointer;
 }
