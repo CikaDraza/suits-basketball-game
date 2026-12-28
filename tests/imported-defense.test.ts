@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ANIMATION_PATHS, MODEL_PATHS } from '../src/game/assets/manifest';
 import { config } from '../src/game/data/gameConfig';
-import { createImportedDefense } from '../src/game/entities/importedDefense';
+import { createImportedDefense, type StanceArms } from '../src/game/entities/importedDefense';
 import { isolateWalkingCharacter } from '../src/game/entities/importedWalk';
 
 const frames = config.animation.importedDefense.arms;
@@ -17,6 +17,16 @@ function hands(model: Object3D) {
   const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
   const hips = at('mixamorigHips');
   return { left: at('mixamorigLeftHand').sub(hips), right: at('mixamorigRightHand').sub(hips) };
+}
+
+/** Each wrist's distance from the hip joint on its side. */
+function wristsOffHips(model: Object3D) {
+  model.updateWorldMatrix(true, true);
+  const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
+  return {
+    left: at('mixamorigLeftHand').distanceTo(at('mixamorigLeftUpLeg')),
+    right: at('mixamorigRightHand').distanceTo(at('mixamorigRightUpLeg')),
+  };
 }
 
 test('real defense clip blends from the visible pose, ends spread after the raised hands, yields to gait/ball and resets consistently at 20–120 Hz', async (context) => {
@@ -207,7 +217,7 @@ test('real defense clip blends from the visible pose, ends spread after the rais
   for (const pose of endPoses.slice(1)) assert.deepEqual(pose, endPoses[0]);
 });
 
-test('once RS has the arms they hold filmed stance frames: spread at rest, overhead, or one spread', async (context) => {
+test('once RS has the arms they hold filmed stance frames: spread at rest, overhead, or one out and the other low off his hip', async (context) => {
   const loader = new GLTFLoader();
   const textures: Texture[] = [];
   loader.register(() => ({
@@ -236,13 +246,14 @@ test('once RS has the arms they hold filmed stance frames: spread at rest, overh
   const dt = 1 / 60;
   const play = (
     seconds: number,
-    poses: readonly ['spread' | 'overhead' | null, 'spread' | 'overhead' | null],
+    poses: StanceArms,
     interrupt = false,
     stance = true,
+    upright = false,
   ) => {
     for (let frame = 0; frame < Math.round(seconds / dt); frame++) {
       defense.step(dt, stance, true, false, false, false, false, interrupt && frame === 0);
-      defense.poseArms(dt, poses);
+      defense.poseArms(dt, poses, upright);
       defense.resetPose();
       defense.apply();
       defense.applyArms();
@@ -278,16 +289,31 @@ test('once RS has the arms they hold filmed stance frames: spread at rest, overh
   );
   assert.ok(up.left.y > spread.left.y + 0.4 && up.right.y > spread.right.y + 0.4, 'overhead');
   assert.ok(up.left.x - up.right.x < 1, 'hands together over the head');
-  // RS to his left: that arm goes to the solver, the other one comes back down spread.
-  const side = play(1, [null, 'spread']);
+  // RS to his left: that arm goes to the solver, the other one comes down low as filmed on its
+  // way out from his side, the wrist half a metre off the hip: not stuck to his body.
+  const side = play(1, [null, 'low']);
   assert.deepEqual(
     defense.debug.arms.map((arm) => [arm.pose, arm.weight]),
     [
       [null, 0],
-      ['spread', 1],
+      ['low', 1],
     ],
   );
-  assert.ok(Math.abs(side.right.y - spread.right.y) < 0.02, 'the other arm is spread again');
+  assert.equal(defense.debug.arms[1].time, frames.lowTime);
+  assert.ok(side.right.y < spread.right.y - 0.1, 'lower than spread');
+  const low = wristsOffHips(model).right;
+  assert.ok(low > 0.4 && low < 0.65, `the wrist ${low.toFixed(2)} m off the hip`);
+  // Upright, out of his stance, RS to his left still holds the other arm low.
+  play(0.6, [null, 'low'], false, false, true);
+  assert.deepEqual(
+    defense.debug.arms.map((arm) => [arm.pose, arm.weight]),
+    [
+      [null, 0],
+      ['low', 1],
+    ],
+  );
+  const upright = wristsOffHips(model).right;
+  assert.ok(upright > 0.4 && upright < 0.65, `upright: ${upright.toFixed(2)} m off the hip`);
   // Leaving the stance lets the arms go.
   play(0.4, ['spread', 'spread'], false, false);
   assert.deepEqual(

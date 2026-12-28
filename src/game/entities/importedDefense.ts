@@ -4,8 +4,11 @@ import { bindAnimationClip } from '../assets/animationClip';
 import { config } from '../data/gameConfig';
 
 export const SHAQ_DEFENSE_CLIP = 'SHAQ_DEFENSE_SEQUENCE_V01';
-/** A filmed frame of the stance an arm can hold: spread out to the side, or overhead. */
-export type StanceArm = 'spread' | 'overhead';
+/**
+ * A filmed frame of the stance an arm can hold: low, on its way out from his side with the
+ * wrist half a metre off the hip; spread out to the side; or overhead.
+ */
+export type StanceArm = 'low' | 'spread' | 'overhead';
 /** Left arm first, as the arm solvers are ordered. */
 export type StanceArms = readonly [StanceArm | null, StanceArm | null];
 const LOWER = /^mixamorig:?(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
@@ -42,7 +45,11 @@ export function createImportedDefense(
   const tuning = config.animation.importedDefense;
   const frames = tuning.arms;
   const frameTime = (arm: StanceArm) =>
-    arm === 'spread' ? frames.spreadTime : Math.min(frames.overheadTime, clip.duration);
+    arm === 'low'
+      ? frames.lowTime
+      : arm === 'spread'
+        ? frames.spreadTime
+        : Math.min(frames.overheadTime, clip.duration);
   const sampled = new Quaternion();
   const blended = new Quaternion();
   let requested = false;
@@ -208,11 +215,12 @@ export function createImportedDefense(
     /**
      * Which filmed frame each arm holds once RS has the arms (null: the arm solver has it).
      * An arm already on a frame moves to the next one along the filmed rise, not across it.
+     * `upright`: a defender out of his stance whose RS has the arms holds them too.
      */
-    poseArms(dt: number, poses: StanceArms) {
+    poseArms(dt: number, poses: StanceArms, upright = false) {
       const rate = dt / tuning.blendDuration;
       for (const [i, arm] of arms.entries()) {
-        const pose = requested && debug.armsOwned ? poses[i] : null;
+        const pose = (requested && debug.armsOwned) || upright ? poses[i] : null;
         arm.pose = pose;
         if (!pose) {
           arm.weight = Math.max(0, arm.weight - rate);

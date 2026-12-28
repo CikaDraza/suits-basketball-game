@@ -81,8 +81,14 @@ const STANCE_ARMS: Partial<Record<DefensiveArmMode, StanceArms>> = {
   none: ['spread', 'spread'],
   ready: ['spread', 'spread'],
   up: ['overhead', 'overhead'],
-  left: [null, 'spread'],
-  right: ['spread', null],
+  // RS to one side: that arm reaches out (the solver), the other is low, off his hip.
+  left: [null, 'low'],
+  right: ['low', null],
+};
+/** RS to one side in contact: the other arm goes to the man's body (the solver). */
+const SIDE_ARMS_ON_HIM: Partial<Record<DefensiveArmMode, StanceArms>> = {
+  left: [null, null],
+  right: [null, null],
 };
 const SOLVER_ARMS: StanceArms = [null, null];
 const NO_YIELD = [false, false] as const;
@@ -1285,11 +1291,16 @@ export function Character({ index, legend }: CharacterProps) {
       // The capsule remains authoritative. Hand IK below sees the final grounded torso.
       groundFeet?.(groundPoint.y);
     }
+    // RS to one side, the other arm: on the man's body in contact, else low off his hip, in his
+    // stance or upright.
+    const sideArms = defensiveHands === 'left' || defensiveHands === 'right';
+    const onHim = sideArms && opponentGap < config.defense.hands.restArmGap;
     defense?.poseArms(
       frameDt,
       defensiveArmsEnabled && preview === null
-        ? (STANCE_ARMS[defensiveHands] ?? SOLVER_ARMS)
+        ? ((onHim ? SIDE_ARMS_ON_HIM[defensiveHands] : STANCE_ARMS[defensiveHands]) ?? SOLVER_ARMS)
         : SOLVER_ARMS,
+      sideArms && !lowStance,
     );
     const importedDefenseActive =
       defense != null &&

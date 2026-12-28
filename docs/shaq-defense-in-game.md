@@ -34,8 +34,13 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   raširene (kadar `spreadTime`). RS od protivnika, ka košu, podiže obe ruke (kadar
   `overheadTime`, 4,95 s); prelaz ide snimljenim podizanjem, ubrzan
   `gestureRate` (3×). RS levo ili desno ispruža tu ruku preko arm IK-a, a druga
-  ostaje raširena iz klipa. Podlaktica ka protivniku, guranje obema rukama i
-  charge ostaju na arm IK-u i snimljenim guranjima.
+  uzima kadar `lowTime` (2,32 s): spuštena, na putu iz stava ka raširenim rukama,
+  sa zglobom šake oko pola metra od kuka, a ne uz telo. Kad su trupovi bliže od
+  `defense.hands.restArmGap` (12 cm), druga ruka podlakticom leži na protivniku,
+  kao kod brace-a. Isto važi i kad branilac stoji uspravno, van stava. Chuck nema
+  snimljen stav, pa mu druga ruka van kontakta visi kao i ranije. Podlaktica ka
+  protivniku, guranje obema rukama i charge ostaju na arm IK-u i snimljenim
+  guranjima.
 - **Hvatanje, posed i posebni potezi:** odmah isključuju novi sloj. Čekanje
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
@@ -85,7 +90,8 @@ novi sloj primenjuje rotacije, zatim hand/defensive IK imaju poslednju reč.
 Podešavanja su u `src/game/data/game-config.json`, `animation.importedDefense`:
 `blendDuration` je trajanje ulaznog/izlaznog prelaza, a `lowerBlendRate` brzina
 mešanja uvezenih rotacija donjeg dela tela dok je sloj aktivan. `arms` bira kadrove
-klipa: `spreadTime` (raširene ruke, kraj mirnog dela 2,6–3,6 s), `overheadTime`
+klipa: `lowTime` (spuštena ruka na putu ka raširenim, zglob šake oko 0,5 m od
+kuka), `spreadTime` (raširene ruke, kraj mirnog dela 2,6–3,6 s), `overheadTime`
 (početak mirnog dela sa rukama gore, 4,95–5,33 s), `returnRate` (brzina spuštanja
 posle kraja klipa) i `gestureRate` (brzina prelaza između kadrova na RS).
 

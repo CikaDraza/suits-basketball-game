@@ -67,6 +67,7 @@
       "lowerBlendRate": 12,
       "arms": {
         "spreadTime": 3.55,
+        "lowTime": 2.32,
         "overheadTime": 4.95,
         "returnRate": 1,
         "gestureRate": 3
@@ -599,6 +600,7 @@
       "contactSampleAge": 0.16,
       "contactSampleTravel": 0.33,
       "pressureApproachSpeed": 0.55,
+      "restArmGap": 0.12,
       "bodyContactSkin": 0.04,
       "braceTorsoHeight": 0.86,
       "braceLean": 0.5,

@@ -229,11 +229,17 @@ export function createDefensiveArmContact(
           continue;
         }
         const selected = (i === 0 ? 1 : -1) === contactSide;
-        const bar = mode === 'brace' || mode === 'forearm';
-        const lateral =
-          mode === 'wide' || mode === (i === 0 ? 'left' : 'right') || (bar && !selected);
+        const reaching = mode === 'wide' || mode === (i === 0 ? 'left' : 'right');
+        // RS to one side, in contact the other arm leans its forearm on the man's body, as a
+        // brace does.
+        const restOn =
+          (mode === 'left' || mode === 'right') &&
+          !reaching &&
+          debug.opponentGap < config.defense.hands.restArmGap;
+        const bar = mode === 'brace' || mode === 'forearm' || restOn;
+        const lateral = reaching || (bar && !selected && !restOn);
         const overhead = mode === 'up' || mode === 'wave';
-        const contact = (bar && selected) || mode === 'push';
+        const contact = (bar && (selected || restOn)) || mode === 'push';
         const kind = contact ? 'contact' : !active || mode === 'charge' ? 'guard' : 'extension';
         let elevation = 0;
         if (active) {
@@ -298,13 +304,14 @@ export function createDefensiveArmContact(
               if (selected) debug.target.copy(contactPoint);
             }
             const offset = target.copy(contactPoint).sub(shoulder);
-            const extension = mode === 'brace' ? 0 : push.extension;
+            const extension = mode === 'brace' || restOn ? 0 : push.extension;
             if (bar) {
               // Carry the forearm level across the chest and reach for the torso only as the
               // bodies close in. The hand lies along the opponent: an arm pointed straight
               // ahead pokes with its fingers and never brings the forearm to the body.
               direction.set(-sign * fore * BAR.across, -barDrop, fore * 0.8);
-              const reach = mode === 'forearm' ? 1 : contactCloseness(debug.opponentGap) ** 3;
+              const reach =
+                mode === 'forearm' || restOn ? 1 : contactCloseness(debug.opponentGap) ** 3;
               offset.set(
                 sign * clamp(sign * offset.dot(left), -fore * 0.85, -fore * 0.35),
                 clamp(offset.y, -upperArm * 1.35, -upperArm * 0.6),
