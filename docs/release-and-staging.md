@@ -1,5 +1,14 @@
 # Odobreni Shaq model i grane za isporuku
 
+**2026-12-28 — laki modeli.** Aktivni `shaquille_oneal.glb` (2,33 MB, ranije 14,56) i
+`charles_barkley.glb` (1,86 MB, ranije 15,00) više nisu kopije exporta: pravi ih
+`python3 scripts/optimize_characters.py --write` iz arhive. Zadržane su samo teksture boje
+(1024 px, bez crnih praznina između delova), bez reljefa i sjaja. Iz Shaqovog fajla je uklonjena
+Mixamo lutka sa svojom animacijom, a Chuckov vrat pozadi ulazi pravo u malo višu kragnu sakoa.
+Skelet, hod, lice i ostatak tela su isti kao u originalu, što proverava
+`tests/character-assets.test.ts`. Chuckov original je u `archives/charles_barkley.org.glb`.
+Tekst ispod opisuje stanje iz novembra.
+
 2026-11-08. Korisnik je prihvatio prikaz hoda u igri i odobrio arhiviranje,
 objavljivanje na GitHub-u i razdvajanje production/razvoj grana. Naknadno je
 potvrdio da aktivni novi model zadržava dosadašnje ime `shaquille_oneal.glb`.
