@@ -25,14 +25,15 @@ interface ManifestIcon {
   readonly purpose?: string;
 }
 
-test('the manifest installs the game as a fullscreen landscape app with an icon Android can mask', () => {
+test('the manifest installs the game as a standalone app before requesting landscape with an icon Android can mask', () => {
   const manifest = JSON.parse(readFileSync(root('public/manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.short_name, 'SUITS.');
   assert.ok(manifest.name);
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
-  assert.equal(manifest.display, 'fullscreen');
-  assert.equal(manifest.orientation, 'landscape');
+  assert.equal(manifest.id, './');
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.orientation, 'any');
   assert.notEqual(manifest.prefer_related_applications, true);
   const icons: ManifestIcon[] = manifest.icons;
   for (const [sizes, purpose] of [
@@ -152,6 +153,7 @@ class World {
   network: 'online' | 'offline' | 'silent' = 'online';
   /** The server's files by address: what it answers and the tag it answers with. */
   readonly server = new Map<string, { body: string; etag: string }>();
+  failure = 0;
   readonly calls: { url: string; cache?: string; ifNoneMatch: string | null; status?: number }[] =
     [];
   readonly stores = new Map<string, FakeCache>();
@@ -186,12 +188,21 @@ class World {
           reject(new DOMException('The user aborted a request.', 'AbortError'));
         }),
       );
+    if (this.failure) return new Response('unavailable', { status: this.failure });
     const file = this.server.get(url);
     const response = !file
       ? new Response('missing', { status: 404 })
       : call.ifNoneMatch === file.etag
         ? new Response(null, { status: 304, headers: { etag: file.etag } })
-        : new Response(file.body, { status: 200, headers: { etag: file.etag } });
+        : new Response(file.body, {
+            status: 200,
+            headers: {
+              etag: file.etag,
+              'content-type': file.body.startsWith('<html>')
+                ? 'text/html'
+                : 'application/octet-stream',
+            },
+          });
     call.status = response.status;
     return response;
   };
@@ -263,7 +274,7 @@ const navigation = (url: string): Asked => ({
   headers: new Headers(),
 });
 
-test('installed, the phone keeps the page and the code of its build and takes over at once', async () => {
+test('installed, the phone keeps the page and the code of its build and claims clients on activation', async () => {
   const world = boot();
   await world.lifecycle('install');
   const shell = world.stores.get(`suits-shell-${BUILD.version}`)!;
@@ -271,7 +282,7 @@ test('installed, the phone keeps the page and the code of its build and takes ov
     [...shell.entries.keys()].sort(),
     [SCOPE, ...BUILD.shell.slice(1).map((name) => `${SCOPE}${name}`)].sort(),
   );
-  assert.ok(world.skipped, 'no waiting for the old version to close');
+  assert.equal(world.skipped, false, 'no takeover in the middle of an older game');
   await world.lifecycle('activate');
   assert.ok(world.claimed, 'the open game is served by it at once');
 });
@@ -390,4 +401,66 @@ test('the service worker is registered only by a production build, once the page
   const plainHttp = { ...host, navigator: {} };
   registerServiceWorker(true, plainHttp as unknown as Window);
   assert.equal(registered.length, 2, 'no service workers over plain http');
+});
+
+test('a failed server uses the stored game only for game navigation, never for authorization', async () => {
+  const w = boot();
+  await w.lifecycle('install');
+  w.failure = 503;
+  assert.equal((await w.ask(navigation(SCOPE)))?.text, '<html>v1</html>');
+  assert.equal(await w.ask(navigation(SCOPE + 'api/health')), undefined);
+  for (const failure of [401, 403, 404]) {
+    w.failure = failure;
+    assert.equal((await w.ask(navigation(SCOPE)))?.status, failure);
+  }
+});
+test('a login page cannot replace a model', async () => {
+  const w = boot();
+  w.serve(SHAQ, 'model');
+  await w.ask(new Request(SHAQ));
+  w.serve(SHAQ, '<html>login</html>');
+  await w.ask(new Request(SHAQ));
+  w.network = 'offline';
+  assert.equal((await w.ask(new Request(SHAQ)))?.text, 'model');
+});
+
+test('active worker verifies the complete game and saves only missing assets on request', async () => {
+  assert.equal(BUILD.offline.length, 12);
+  assert.ok(BUILD.offline.includes('models/animations/shaq_shoot_clean.glb'));
+  assert.ok(!BUILD.offline.some((p) => p.includes('archives/') || p.includes('45_clean')));
+  const world = boot({ ...BUILD, offline: [publicFiles[0]] });
+  await world.lifecycle('install');
+  await world.lifecycle('activate');
+  async function check(save = false, entry = SCOPE + built[1]) {
+    let answer = '';
+    let task: Promise<unknown> | undefined;
+    world.listeners.get('message')!({
+      data: { type: 'suits-offline', save, entry },
+      ports: [
+        {
+          postMessage: (s: string) => {
+            answer = s;
+          },
+        },
+      ],
+      waitUntil: (p: Promise<unknown>) => {
+        task = p;
+      },
+    });
+    await task;
+    return answer;
+  }
+  assert.equal(await check(false, SCOPE + 'other-build.js'), 'reload');
+  assert.equal(await check(), 'missing');
+  world.serve(SHAQ, '<html>login</html>');
+  assert.equal(await check(true), 'missing');
+  world.serve(SHAQ, 'model');
+  assert.equal(await check(true), 'ready');
+  const count = world.calls.length;
+  assert.equal(await check(true), 'ready');
+  assert.equal(world.calls.length, count);
+  world.network = 'offline';
+  assert.equal((await world.ask(new Request(SHAQ)))?.text, 'model');
+  await world.stores.get('suits-media')!.delete(new Request(SHAQ));
+  assert.equal(await check(), 'missing');
 });

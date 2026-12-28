@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { PORTRAIT_PATHS } from '../../game/assets/manifest';
 import { config, type Legend } from '../../game/data/gameConfig';
 import { useGameStore, type GameSession } from '../../game/state/gameStore';
-import { installApp, useInstallOffer } from '../../pwa/install';
+import { InstallBanner } from './InstallBanner';
+import { OfflineInfo } from './OfflineInfo';
+import { installApp, useInstallRoute } from '../../pwa/install';
 import { HelpScreen } from './HelpScreen';
 import { DmdBranding } from './DmdBranding';
 import { ControlsSettings } from './ControlsSettings';
@@ -51,22 +53,38 @@ function SoundToggle() {
 
 /** Shown only while the browser offers to install the game on the home screen. */
 function InstallButton() {
-  const offered = useInstallOffer();
-  if (!offered) return null;
+  const route = useInstallRoute();
+  if (route !== 'prompt') return null;
   return (
-    <button type="button" className="install-button" onClick={() => void installApp()}>
+    <button
+      type="button"
+      className="install-button"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => void installApp()}
+    >
       INSTALL APP
     </button>
   );
 }
 
 export function PauseMenu() {
-  const [view, setView] = useState<'pause' | 'help' | 'controls' | 'training'>('pause');
+  const [view, setView] = useState<'pause' | 'help' | 'controls' | 'training' | 'app'>('pause');
   const training = useGameStore((s) => s.session.kind === 'training');
   const [drill, setDrill] = useState<'movement' | 'solo' | 'one-on-one'>('movement');
   const [role, setRole] = useState<'offense' | 'defense'>('offense');
   const practice: GameSession =
     drill === 'one-on-one' ? { kind: 'training', drill, role } : { kind: 'training', drill };
+  if (view === 'app')
+    return (
+      <div className="full-panel app-info" onPointerDown={(e) => e.stopPropagation()}>
+        <span className="eyebrow">SUITS. · ON THIS DEVICE</span>
+        <InstallBanner />
+        <OfflineInfo />
+        <button className="text-button" type="button" onClick={() => setView('pause')}>
+          ← BACK
+        </button>
+      </div>
+    );
   if (view === 'help') return <HelpScreen onBack={() => setView('pause')} />;
   if (view === 'controls') return <ControlsSettings onBack={() => setView('pause')} />;
   if (view === 'training')
@@ -187,6 +205,13 @@ export function PauseMenu() {
         </button>
         <SoundToggle />
         <InstallButton />
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setView('app')}
+        >
+          APP / OFFLINE
+        </button>
       </div>
       <footer className="brand-footer">
         <DmdBranding />

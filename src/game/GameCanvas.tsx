@@ -1,3 +1,4 @@
+import { markLaunch } from '../pwa/launch';
 import { Suspense, type CSSProperties } from 'react';
 import { Canvas, type CanvasProps } from '@react-three/fiber';
 import { SceneRoot } from './scene/SceneRoot';
@@ -26,6 +27,15 @@ export function GameCanvas() {
     <SceneErrorBoundary>
       <Canvas
         frameloop={playing && !frozen ? 'always' : 'demand'}
+        onCreated={({ gl }) => {
+          markLaunch('WebGL initialized');
+          gl.domElement.addEventListener('webglcontextlost', () =>
+            markLaunch('WebGL context lost'),
+          );
+          gl.domElement.addEventListener('webglcontextrestored', () =>
+            markLaunch('WebGL context restored'),
+          );
+        }}
         shadows={false}
         dpr={config.rendering.dpr as [number, number]}
         gl={RENDERER_OPTIONS}

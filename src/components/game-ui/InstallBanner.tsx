@@ -1,19 +1,17 @@
-import {
-  installApp,
-  installRoute,
-  isIOS,
-  runningInstalled,
-  useInstallOffer,
-  type InstallRoute,
-} from '../../pwa/install';
+import { installApp, useInstallRoute, type InstallRoute } from '../../pwa/install';
 
 const HOW: Record<NonNullable<InstallRoute>, string> = {
-  prompt: 'Home screen, fullscreen, plays offline.',
-  ios: 'Tap Share, then Add to Home Screen.',
-  menu: 'Browser menu ⋮, then Install app.',
+  prompt: 'Add the game to your home screen.',
+  mac: 'In Safari, look for File → Add to Dock.',
+  ios: 'In Safari, tap Share → Add to Home Screen. Turn on Open as Web App if shown.',
+  firefox: 'Firefox ⋮ → More → Add app to Home screen. Older versions may show Install.',
+  samsung: 'Samsung Internet ☰ → Add page to → Home screen, or use the install icon if shown.',
+  chrome: 'Chrome ⋮ → Add to Home screen → Install, if available.',
+  edge: 'In Edge, open the menu and look for Add to phone or Install.',
+  embedded: 'Open this page in your regular browser to check installation options.',
+  menu: 'Look for Install or Add to Home screen in your browser menu. You can also play here.',
 };
 
-/** The banner as `route` has it: a button where the browser offers, the way to it elsewhere. */
 export function InstallCard({
   route,
   onInstall,
@@ -23,10 +21,10 @@ export function InstallCard({
 }) {
   if (!route) return null;
   return (
-    <div className="install-banner">
+    <div className="install-banner" onPointerDown={(e) => e.stopPropagation()}>
       <img src="icon-maskable-512.png?v=suits-s-dot-1" alt="" />
       <span>
-        <strong>INSTALL SUITS.</strong>
+        <strong>{route === 'prompt' ? 'INSTALL SUITS.' : 'SUITS. · HOME SCREEN'}</strong>
         <small>{HOW[route]}</small>
       </span>
       {route === 'prompt' && (
@@ -38,9 +36,7 @@ export function InstallCard({
   );
 }
 
-/** Puts the game on the phone's home screen; gone once it runs from there. */
 export function InstallBanner() {
-  const offered = useInstallOffer();
-  const route = installRoute({ offered, installed: runningInstalled(), ios: isIOS() });
+  const route = useInstallRoute();
   return <InstallCard route={route} onInstall={() => void installApp()} />;
 }
