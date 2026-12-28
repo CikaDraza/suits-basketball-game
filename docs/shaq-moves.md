@@ -179,6 +179,12 @@ ka košu (branilac uđe u pojas od 1 m oko linije), dvokorak kreće odmah, sa me
 pusti RS pre dvokoraka, nastavlja dribling bez šuta. Ovo važi samo za RS. □/X uz sprint
 odmah ulazi u dvokorak.
 
+Dvokorak držan do kraja (`heldThrough`) ode sam na vrhu snimka. U zakucavanje prelazi samo
+dvokorak pravo ka košu (`layupSide` 0) koji tada ispunjava gornje uslove. Bočni dvokorak, RS
+levo ili desno od koša, nikad ne zakucava: igrač šutira na vrhu koraka, okrenut košu, sa
+preciznošću koju metar tada ima. Metar je tada na oko 0,81. Blizu otvorenog koša to je još u
+širem zelenom polju (90%), a uz ometanje je to kraj običnog zelenog polja.
+
 ### Otvoren dvokorak blizu koša
 
 Svaki dvokorak (polaganje, dva koraka u šut, floater iz trka) bliže od `openLayup.range`

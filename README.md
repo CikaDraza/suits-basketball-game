@@ -98,8 +98,9 @@ dalje otvoren, dvokorak prelazi u zakucavanje: skok sa loptom, obe ruke, visi na
 povuče konstrukciju koša. Ako se put zatvori, dvokorak kreće odmah i ostaje dvokorak, koji se
 šutira puštanjem palice.
 Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Ako ih držiš i posle zelenog,
-dvokorak, hook ili floater ode sam kad animacija dođe do vrha, a dvokorak blizu otvorenog koša
-(do 2,3 m) tada prelazi u zakucavanje. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
+dvokorak, hook ili floater ode sam kad animacija dođe do vrha, a dvokorak pravo ka košu blizu
+otvorenog koša (do 2,3 m) tada prelazi u zakucavanje. Bočni dvokorak (RS levo ili desno od koša)
+nikad ne prelazi u zakucavanje: na vrhu koraka šutira, sa preciznošću koju metar tada ima. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
 kontrole lopte. U gamepad podešavanjima postoje četiri smera desne palice,
 svaki isključivo kao Axis; zasebno mapiranje leve/desne ruke je uklonjeno.
 Na telefonu se u landscape prikazu koriste LS za kretanje, RS za dribling i

@@ -394,6 +394,15 @@ function alongTheBaseline(
   return from;
 }
 
+/** Where a held straight drive would go up as the dunk: close, fresh enough, the way open. */
+function dunkWithin(p: Fighter) {
+  const rim = level.hoop;
+  return (
+    Math.hypot(p.x - rim.x, p.z - rim.z) < config.shots.driveDunk.range &&
+    p.energy > config.shots.dunkEnergy
+  );
+}
+
 /** His steps went on along the baseline `way` from `from`, never bent toward the rim. */
 function stillAlong(p: Fighter, from: { x: number; z: number }, way: number) {
   const dz = p.z - from.z,
@@ -873,6 +882,29 @@ test('a layup held on that ends within reach of an open rim goes up as the dunk'
   input().setAction('actionA', false);
   input().flush();
 });
+
+for (const side of ['left', 'right'] as const)
+  test(`a layup to the rim’s ${side} along the baseline held on to the end shoots at the top of its raise, never the dunk, even at an open rim`, async (t) => {
+    const play = await post(t, { x: 2.9, z: 0.3 });
+    const { p, step } = play;
+    play.hold(side);
+    let ticks = 0;
+    for (; ticks < 150 && duel.shots === 0; ticks++) {
+      step(1);
+      if (p.shotKind === 'layup') assert.notEqual(p.layupSide, 0, 'along the baseline');
+    }
+    assert.equal(duel.shots, 1, 'it went up by itself');
+    assert.equal(duel.dunks, 0, 'no dunk off the steps away from the rim');
+    assert.notEqual(p.mode, 'dunk');
+    assert.equal(duel.flight.dunk, false);
+    assert.equal(duel.flight.arc, config.shots.hookArc * config.shots.layupArcScale);
+    assert.ok(dunkWithin(p), 'within dunking reach of an open rim when it went up');
+    assert.equal(p.move?.phase, 'release', 'his own follow-through plays');
+    play.letGo();
+    step(2);
+    assert.equal(duel.shots, 1);
+    input().flush();
+  });
 
 test('a hook held on goes up by itself at the top of its raise', async (t) => {
   const play = await post(t, { x: 3.8, z: 0.3 }, { sprint: false });

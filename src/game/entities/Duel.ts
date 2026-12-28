@@ -1553,13 +1553,15 @@ function driveDunk(i: number) {
 }
 /**
  * A filmed shot held on past the top of its raise goes up by itself, the meter where it is: off
- * a layup's two steps as the dunk, where he can dunk it. A shot button still held does nothing
- * more until it lets go.
+ * a layup's two steps straight in as the dunk, where he can dunk it. Two steps away along the
+ * baseline never end in one: he shoots at the top of them. A shot button still held does
+ * nothing more until it lets go.
  */
 function heldThrough(i: number) {
   const p = duel.players[i];
   if (p.shotInput === 'button') p.shotSpent = true;
-  if ((p.shotKind === 'layup' || p.shotKind === 'layupJumper') && dunkOpen(i)) {
+  const straightIn = (p.shotKind === 'layup' || p.shotKind === 'layupJumper') && !p.layupSide;
+  if (straightIn && dunkOpen(i)) {
     p.move = null;
     p.shotKind = 'jumper';
     shoot(i, true);
