@@ -6,14 +6,14 @@ import type { createArmContact } from './armContact';
 type ContactArm = ReturnType<typeof createArmContact>;
 
 const UP = new Vector3(0, 1, 0);
-/** How far past the ball the palm follows through as the arm lets go. */
+/** How far past the ball the palm follows through at least, as the arm lets go. */
 const FOLLOW = 0.15;
 
 /**
- * A defender's swipe at the ball on the shot button, one arm at a time: the palm up above the
- * ball, then down onto the top of it, palm down, on through it as the arm lets go. The arm is
- * posed first (Shaq's: the stance's filmed hands-up frame on that arm); this only takes its
- * palm along the swipe.
+ * A defender's swipe at the ball on the shot button, one arm at a time: the palm up at his head
+ * (higher, above a ball raised that high), then down onto the top of the ball, palm down, and on
+ * through it toward his waist as the arm lets go. The arm is posed first (Shaq's: the stance's
+ * filmed hands-up frame on that arm); this only takes its palm along the swipe.
  */
 export function createSwipeArm(arms: readonly ContactArm[]) {
   const target = new Vector3(),
@@ -40,19 +40,29 @@ export function createSwipeArm(arms: readonly ContactArm[]) {
     },
     /**
      * The palm of arm `hand`, `time` seconds into the swipe at `ball`, `forward` the way he
-     * faces: onto the top of the ball, at a dribbling hand's height at least.
+     * faces: from `head` height down onto the top of the ball, at a dribbling hand's height at
+     * least, and on toward `waist` height (heights of his own head and hips, as he stands).
      */
-    solve(hand: 0 | 1, time: number, ball: Vector3, forward: Vector3) {
+    solve(
+      hand: 0 | 1,
+      time: number,
+      ball: Vector3,
+      forward: Vector3,
+      head = -Infinity,
+      waist = Infinity,
+    ) {
       const weight = this.weight(time);
       if (weight <= 0) return;
       onto.copy(ball);
       onto.y = Math.max(onto.y, tuning.dribbleHandHeight) + config.ball.radius;
-      above.copy(onto).addScaledVector(UP, tuning.above);
+      above.copy(onto);
+      above.y = Math.max(onto.y + tuning.above, head);
       target.lerpVectors(onto, above, this.raised(time));
       if (time > tuning.hit)
         target.addScaledVector(
           UP,
-          -FOLLOW * smoothUnit((time - tuning.hit) / (tuning.duration - tuning.hit)),
+          -Math.max(FOLLOW, onto.y - waist) *
+            smoothUnit((time - tuning.hit) / (tuning.duration - tuning.hit)),
         );
       normal.set(0, -1, 0);
       fingers.set(forward.x, 0, forward.z).normalize();

@@ -67,6 +67,7 @@
       "lowerBlendRate": 12,
       "arms": {
         "spreadTime": 3.55,
+        "lowTime": 2.32,
         "overheadTime": 4.95,
         "returnRate": 1,
         "gestureRate": 3
@@ -308,6 +309,7 @@
     "dunkEnergy": 18,
     "dunkAccuracy": 0.99,
     "flightDuration": 1.05,
+    "followThrough": 0.5,
     "arcHeight": 3.2,
     "missOffset": 0.3,
     "minHold": 0.15,
@@ -349,6 +351,7 @@
     "openLayup": { "range": 3.2, "clear": 1.6, "early": 0.1, "late": 0.15, "accuracy": 0.9 },
     "driveDunk": { "range": 2.3, "lane": 1, "startWithin": 3.4 },
     "closedPath": { "rimDistance": 1.5, "band": 0.2 },
+    "fake": { "up": 0.18, "down": 0.26, "peak": 0.95 },
     "contest": {
       "groundShare": 0.2,
       "fullReach": 1.8,
@@ -549,7 +552,7 @@
     "swipe": {
       "duration": 1.1,
       "slapFrom": 0.45,
-      "hit": 0.75,
+      "hit": 0.65,
       "cooldown": 0.35,
       "moveScale": 0.25,
       "startReach": 1.8,
@@ -597,6 +600,7 @@
       "contactSampleAge": 0.16,
       "contactSampleTravel": 0.33,
       "pressureApproachSpeed": 0.55,
+      "restArmGap": 0.12,
       "bodyContactSkin": 0.04,
       "braceTorsoHeight": 0.86,
       "braceLean": 0.5,
@@ -607,6 +611,7 @@
     "support": {
       "enterAngle": 45,
       "exitAngle": 55,
+      "slideAngle": 15,
       "enterOffset": 0.25,
       "exitOffset": 0.33,
       "releaseGap": 0.04

@@ -48,9 +48,10 @@ Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. 
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
 obe podignute ruke ometaju šut samo na vreme, ispred šutera i licem ka njemu (pravila su
-niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
-dlanom odozgo dole na nju (1,1 s po zamahu, dlan stiže na loptu posle 0,75 s, a sledeći
-zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
+niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore do visine
+glave, iznad lopte, pa dlanom odozgo dole na nju i dalje ka struku (1,1 s po zamahu; sam
+udarac od glave do lopte traje 0,2 s, pa dlan stiže na loptu posle 0,65 s, pre nego što CPU
+pusti šut posle 0,68 s; sledeći zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
 ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme ne menja
 ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Uspravan
 branilac ni držanim dugmetom ne ometa šut. U niskom stavu, dok ne zamahuje, držano dugme diže
@@ -81,9 +82,15 @@ branilac koji mu je zatvorio put do koša (pravila su niže, uz zakucavanje). Br
 i u grudi, ostaje na njemu umesto da isklizne pored. Kad palica gura uglavnom ka njemu (do
 45°, a oslonac pušta tek preko 55°), a naslonjen je blizu sredine njegovih leđa ili grudi (do
 25 cm, pušta tek preko 33 cm), grudi mu se poravnaju sa napadačem i pritisak ide pravo, bez
-kruženja oko kuka (`defense.support`). Uz rame, bočnim korakom ili kad napadač ode, palica ga
-vodi kuda pokazuje, a ograničen je samo deo pritiska ka napadaču. R1 klizanje ide kuda palica
-pokazuje. Uspravan branilac između napadača i koša (`defense.guardFacing`) u hodu uzmiče
+kruženja oko kuka (`defense.support`). Do 15° od pravca ka njemu (`slideAngle`) sve je
+pritisak. Bočni deo palice ga vodi duž njegovih leđa ili grudi, poravnatog sa njim. Ispred
+napadača (sa strane koša) korak preko njegove putanje ka košu zadržava punu brzinu duž
+njegovog tela, i kad je napadač već na ramenu: deo ka napadaču ide najviše brzinom
+naslanjanja (0,55 m/s), ostatak klizi uz njega, pa branilac može da ga preseče. Iza napadača,
+ili kad napadač ode, palica ga vodi kuda pokazuje, a ograničen je samo deo pritiska ka
+napadaču. R1 klizanje ide kuda palica pokazuje. Bočno za klizanje znači preko grudi ili, ispred
+napadača, preko njegove putanje ka košu, pa radi i kad mu napadač okrene grudi, i dok ga
+napadač leđima gura. Uspravan branilac između napadača i koša (`defense.guardFacing`) u hodu uzmiče
 licem ka njemu; trk ga i dalje vodi slobodno. Kad do 1,5 m od igrača sa loptom pritisneš L1,
 igra na 0,15 s ispravi pravac koraka ka napadaču, za najviše 6° (`defense.stanceAssist`;
 `strength` 0 to isključuje). Dodir, korak uz njega ili od njega, guranje ili napadač koji
@@ -122,7 +129,8 @@ ulazi u dvokorak. Kad metar dođe do zelenog, a igrač je bliže od 2,3 m od obr
 dalje otvoren, dvokorak prelazi u zakucavanje: skok sa loptom, obe ruke, visi na obruču i
 povuče konstrukciju koša. Ako se put zatvori, dvokorak kreće odmah i ostaje dvokorak, koji se
 šutira puštanjem palice.
-Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Ako ih držiš i posle zelenog,
+Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta: lopta za 0,18 s ode do čela i za
+0,26 s se vrati u ruke (`shots.fake`), i kad je metar tek krenuo. Ako ih držiš i posle zelenog,
 dvokorak, hook ili floater ode sam kad animacija dođe do vrha, a dvokorak pravo ka košu blizu
 otvorenog koša (do 2,3 m) tada prelazi u zakucavanje. Bočni dvokorak (RS levo ili desno od koša)
 nikad ne prelazi u zakucavanje: na vrhu koraka šutira, sa preciznošću koju metar tada ima. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka
@@ -182,7 +190,9 @@ ili nazad uz R1 ga ne diže iz stava: ide u stavu, brzinom stava. Iz stava izlaz
 na L1: pritisni ga u stavu i pusti, pa uz R1 odmah trči. RS radi i pri klizanju. Kad ga pustiš, Shaq vraća raširene ruke,
 a Chuck spušta šake pored kukova, sa dlanovima ka protivniku. Dvaput brzo dodirni R1 da ostane
 uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
-Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. LS vodi poteru
+Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. Šut gasi zaključan ili
+držan R1: posle šuta igrač hoda dok ponovo ne pritisneš R1 (na gamepad-u ga prvo pusti).
+LS vodi poteru
 za slobodnom loptom. RS upravlja rukama, a lopta se preuzima po postojećim
 pravilima dometa, visine i vremena. Ciljna brzina trčanja je 2,25× osnovna brzina
 hoda pri istom unosu. Puna energija traje približno 13,5 m trčanja. Ubrzano klizanje

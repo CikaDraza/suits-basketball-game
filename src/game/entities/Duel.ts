@@ -55,7 +55,13 @@ import { clamp, distanceXZ as dist, type PointXZ } from '../utils/math';
 import { createMovementTransform } from '../simulation/coordinates';
 import { createDuelState } from '../simulation/runtime';
 import { createHudSnapshot } from '../simulation/hudSnapshot';
-import { GREEN_END, GREEN_START, releaseBonus } from '../simulation/shotMotion';
+import {
+  FAKE_DURATION,
+  GREEN_END,
+  GREEN_START,
+  releaseBonus,
+  shotMeter,
+} from '../simulation/shotMotion';
 import {
   createMoveSample,
   hasFilmedMoves,
@@ -157,6 +163,8 @@ const defensiveInputs = [0, 1].map((slot) =>
 );
 export const lastDefensiveHandGesture = (slot: number) => defensiveInputs[slot].debug.last;
 let lastTouchStickVersion = -1;
+/** Every step into the low stance in defense this game, numbered: see `Fighter.stanceEntry`. */
+let stanceEntries = 0;
 let padStickWasNeutral = false;
 
 /** Observe skill edges before Rapier; a release in a render frame cannot erase a pending command. */
@@ -790,6 +798,8 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
  */
 function holdShot(i: number, dt: number) {
   const p = duel.players[i];
+  // A new shot starts from his hands: the fake is over.
+  p.fake = null;
   updateGreen(i);
   // Whether a man has shut his way to the rim, kept up through the shot.
   wayOpen(i);
@@ -836,6 +846,8 @@ function holdShot(i: number, dt: number) {
 function shotFake(i: number) {
   const p = duel.players[i],
     o = duel.players[1 - i];
+  // The ball goes on up to his forehead and straight back down, from where he let go.
+  p.fake = { time: 0, from: p.charge };
   p.charge = 0;
   p.shotHold = 0;
   p.shotPivot = null;
@@ -1850,6 +1862,12 @@ function heldThrough(i: number) {
 function shoot(i: number, drive = false) {
   const p = duel.players[i];
   if (duel.owner !== i || duel.ballState !== 'held') return;
+  // A run on R1, held or locked, ends with the shot: after it he walks to the ball until he
+  // presses it again. The phone's lock is let go too.
+  if (isHumanPlayer(i) && p.prevSprint) {
+    p.sprintWait = true;
+    if (i === 0) useInputStore.getState().releaseSprint();
+  }
   const distance = dist(p, rim),
     green = { start: p.greenStart, end: p.greenEnd },
     perfect = p.charge >= green.start && p.charge <= green.end;
@@ -1906,8 +1924,9 @@ function shoot(i: number, drive = false) {
     p.dunkMet = false;
     impact(p, true);
   } else {
+    // He holds the follow-through, not the whole flight: then he is free to go after it.
     p.mode = 'shoot';
-    p.timer = c.shots.flightDuration;
+    p.timer = c.shots.followThrough;
   }
   p.energy = Math.max(0, p.energy - c.player.shotCost);
   const missA = Math.PI * (0.15 + random() * 0.7);
@@ -2170,6 +2189,15 @@ type Input = {
   rPressed?: boolean;
   rReleased?: boolean;
 };
+/** R1 held through his shot runs him no more: only once it has been let go, or pressed anew. */
+function afterShotSprint(p: Fighter, input: Input): Input {
+  if (!p.sprintWait) return input;
+  if (!input.sprint || (input.sprintPresses ?? 0) > 0) {
+    p.sprintWait = false;
+    return input;
+  }
+  return { ...input, sprint: false };
+}
 function controls(i: number, dt: number): Input {
   const input = useInputStore.getState();
   const releases = i === 0 ? takeReleasedMovements() : undefined;
@@ -2445,14 +2473,23 @@ export function tickDuel(delta: number) {
   });
   readStepContact();
   readStepGuards();
-  // Use the same pre-step pressure for both slots. Movement is resolved in slot order below.
-  const attacker = duel.ballState === 'held' && duel.owner >= 0 ? duel.players[duel.owner] : null;
-  const attackerMoveX = attacker?.moveVX ?? 0;
-  const attackerMoveZ = attacker?.moveVZ ?? 0;
   duel.players.forEach((p, i) => {
     const b = bodies.players[i];
     if (!b) return;
-    const input = controls(i, dt);
+    const input = afterShotSprint(p, controls(i, dt));
+    // A shot fake plays out while he holds the ball; anything else he does with it ends it.
+    if (p.fake) {
+      p.fake.time += dt;
+      if (
+        p.fake.time >= FAKE_DURATION ||
+        duel.owner !== i ||
+        duel.ballState !== 'held' ||
+        p.handling !== 'hold' ||
+        p.charge > 0 ||
+        p.move
+      )
+        p.fake = null;
+    }
     // Only a shot held this tick keeps a drive going at the rim.
     p.drivingIn = false;
     // A shot held on past its top went up by itself: the shot button does nothing more (no
@@ -2738,7 +2775,10 @@ export function tickDuel(delta: number) {
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
           if (!owner) p.defenseReleased = false;
-          if (!owner && p.mode === 'post') armStanceAssist(i);
+          if (!owner && p.mode === 'post') {
+            armStanceAssist(i);
+            p.stanceEntry = ++stanceEntries;
+          }
           // With the ball he turns on one foot as into a shot: his back to the rim into the
           // post, his face to it out of it.
           if (owner && p.charge === 0 && p.shotInput === null)
@@ -2966,7 +3006,9 @@ export function tickDuel(delta: number) {
       !latched &&
       p.charge === 0 &&
       !p.shotPivot &&
-      !p.move
+      !p.move &&
+      // A shot fake goes all the way up first; on its way back down he can go.
+      !(p.fake && p.fake.time < c.shots.fake.up)
     ) {
       const action =
         input.heldFor === undefined
@@ -3055,9 +3097,23 @@ export function tickDuel(delta: number) {
         : null;
     // With support on him his chest squares to where they touch; otherwise it finds the man.
     const stanceYaw = p.supported ? Math.atan2(contact.nx, contact.nz) : (opponentYaw ?? p.angle);
-    const sideX = Math.cos(stanceYaw);
-    const sideZ = -Math.sin(stanceYaw);
-    const sideways = direction.x * sideX + direction.z * sideZ;
+    // Low on the man with the ball, on his side toward the rim: the man's way to the rim. A
+    // step across it keeps him in front of the man, whichever way the man turns his chest.
+    const toRimX = rim.x - o.x,
+      toRimZ = rim.z - o.z;
+    const pathYaw =
+      isLowDefender(i) &&
+      bodies.players[1 - i] &&
+      Math.hypot(toRimX, toRimZ) > c.defense.support.exitOffset &&
+      (p.x - o.x) * toRimX + (p.z - o.z) * toRimZ > 0
+        ? Math.atan2(toRimX, toRimZ)
+        : null;
+    const across = (yaw: number, vx: number, vz: number) => vx * Math.cos(yaw) - vz * Math.sin(yaw);
+    // A slide is a step across his chest, or across the man's way to the rim, whichever the
+    // stick is more: with the man at his shoulder turning his chest, it still slides.
+    const chestSide = across(stanceYaw, direction.x, direction.z),
+      pathSide = pathYaw === null ? 0 : across(pathYaw, direction.x, direction.z);
+    const sideways = Math.abs(pathSide) > Math.abs(chestSide) ? pathSide : chestSide;
     const lateralSprint = c.defense.lateralSprint;
     let slideSide = 0;
     if (input.sprint && lowStance && stick > c.player.minMove) {
@@ -3081,14 +3137,8 @@ export function tickDuel(delta: number) {
     if (slideSide === 0) p.slideCommandYaw = null;
     const distance = dist(p, o);
     const gap = contact.gap;
-    const onBallStance = lowStance && isLowDefender(i) && !!bodies.players[1 - i];
-    const opponentPressing =
-      onBallStance &&
-      attacker === o &&
-      o.jump.grounded &&
-      touching(gap) &&
-      attackerMoveX * (p.x - o.x) + attackerMoveZ * (p.z - o.z) > c.player.minMove * distance;
-    // Sprint and slides share eligibility and energy. Contact still owns protected movement.
+    // Sprint and slides share eligibility and energy. A slide works on a man backing into him
+    // too: across, it is how he stays between him and the rim.
     if (p.energy >= c.player.exhaustedThreshold) p.sprintExhausted = false;
     const canBoost =
       Boolean(input.sprint) &&
@@ -3106,7 +3156,7 @@ export function tickDuel(delta: number) {
       guardAngle === null &&
       !forearmContact &&
       !dribbleSkillActive;
-    const boostLowStance = canBoost && lowStance && moving > c.player.minMove && !opponentPressing;
+    const boostLowStance = canBoost && lowStance && moving > c.player.minMove;
     p.sliding = boostLowStance && slideSide !== 0;
     // Only the stance button stands him up out of his stance: there sprint slides him sideways,
     // and forward or back he keeps the stance and its pace.
@@ -3241,20 +3291,31 @@ export function tickDuel(delta: number) {
         bodies.players[1 - i] &&
         gap < c.physics.contactPadding
       ) {
-        // Across the torsos, the same line the lean and the bodies use: never the centres.
+        // Across the torsos, the same line the lean and the bodies use: never the centres;
+        // supported, square on his back or chest. What of the stick goes into him leans on him
+        // at a lean's pace. A press keeps its own direction (supported, it goes all into him),
+        // so nothing turns him after the man or round his hip. A step across the man's back
+        // he leans on, or across the man's way to the rim from in front of him, is how he stays
+        // with him: what of it goes along the man steps him along him in full, round a shoulder
+        // too, so he can cut him off. Nearly straight into him (within `support.slideAngle`) it
+        // is all press.
         const { pressureApproachSpeed } = c.defense.hands;
         const into = x * contact.nx + z * contact.nz;
-        if (p.supported) {
-          // Supported on him, all of the stick goes into him at a lean's pace, none round him.
-          const press = clamp(into, 0, pressureApproachSpeed);
-          x = contact.nx * press;
-          z = contact.nz * press;
-        } else if (into > pressureApproachSpeed) {
-          // Round a shoulder, stepping along him or as he gets away, the stick keeps its own
-          // way: only it goes into him no faster than a lean. Nothing turns him after the man.
-          const keep = pressureApproachSpeed / into;
-          x *= keep;
-          z *= keep;
+        const pace = Math.hypot(x, z);
+        if (into > 0 && pace > 1e-6) {
+          const press = Math.min(into, pressureApproachSpeed);
+          const keep = press / into;
+          const baseX = p.supported ? contact.nx * press : x * keep,
+            baseZ = p.supported ? contact.nz * press : z * keep;
+          const along = z * contact.nx - x * contact.nz;
+          const slide =
+            Math.abs(along) > Math.tan(c.defense.support.slideAngle * (Math.PI / 180)) * into
+              ? along
+              : 0;
+          const crossYaw = p.supported ? stanceYaw : pathYaw;
+          const crossing = crossYaw === null ? 0 : Math.abs(across(crossYaw, x, z)) / pace;
+          x = baseX + (contact.nx * press - contact.nz * slide - baseX) * crossing;
+          z = baseZ + (contact.nz * press + contact.nx * slide - baseZ) * crossing;
         }
       }
       // A set defender stops a drive into his chest: touching him, the driver only leans on,
@@ -3417,11 +3478,14 @@ export function tickDuel(delta: number) {
       p.moveVZ = rampOut.z;
     }
     if (p.supported) {
-      // Supported on him, what is left of a run in along him goes into the lean, not round him.
+      // Supported on him, what is left of a run in along him goes into the lean, not round him:
+      // along his back he moves only as far and as fast as his stick steps him there now.
       // Pushes from outside (p.vx, p.vz) stay as they are.
       const along = p.moveVZ * contact.nx - p.moveVX * contact.nz;
-      p.moveVX += along * contact.nz;
-      p.moveVZ -= along * contact.nx;
+      const asked = z * contact.nx - x * contact.nz;
+      const kept = clamp(along, Math.min(0, asked), Math.max(0, asked));
+      p.moveVX += (along - kept) * contact.nz;
+      p.moveVZ -= (along - kept) * contact.nx;
     }
     p.vx *= Math.exp(-c.physics.damping * (staggering ? 0.65 : 1) * dt);
     p.vz *= Math.exp(-c.physics.damping * (staggering ? 0.65 : 1) * dt);
@@ -3870,7 +3934,7 @@ export function tickDuel(delta: number) {
         p.handling,
         p.hand,
         p.mode === 'post',
-        p.charge,
+        shotMeter(p),
         ball.translation(),
         dt,
         bodies.players[1 - duel.owner] ? duel.players[1 - duel.owner] : undefined,

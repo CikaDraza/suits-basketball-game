@@ -235,7 +235,12 @@ proceduralni, sa istim pravilom za nogu.
 ## Finta šuta
 
 Ako □/X ili RS pustiš pre zelenog polja, to je finta: lopta krene gore, vrati se u ruke i
-ništa se ne šutira. Kratak dodir □/X kraći od `shots.minHold` i dalje nije ništa, a tri brza
+ništa se ne šutira. Finta se uvek vidi, i kad je metar tek krenuo: od mesta gde je pustiš
+lopta za `shots.fake.up` (0,18 s) ide do čela, malo ispod zelenog (`peak` 0,95), i za
+`down` (0,26 s) se vraća u ruke. Ruke i kolena prate isti snimak šuta kao pravi šut, samo
+napred pa nazad. Dok finta ide gore, LS ne pokreće ni jab ni dribling; na putu nadole LS
+kreće u dribling i prekida fintu. Novi pritisak šuta takođe prekida fintu i počinje metar
+od nule. Kratak dodir □/X kraći od `shots.minHold` i dalje nije ništa, a tri brza
 dodira su smash. Od zelenog polja dalje šut ide, kasno puštanje samo bez bonusa. CPU branilac
 bliže od 2,6 m može da „kupi“ fintu kao jab: uz šansu `handling.biteChance` stoji
 zamrznut `handling.jabBite` sekundi.

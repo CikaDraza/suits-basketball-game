@@ -19,10 +19,12 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   zadržavaju njegovu pozu. RS ili Square/X contest preuzimaju ruke, prekidaju klip
   i ostavljaju niski stav.
 - **Izbijanje lopte na Square/X** (`src/game/entities/swipeArm.ts`): jedna ruka po
-  zamahu, 0,7 s (`defense.swipe`). Ruka koja zamahuje uzima kadar `overheadTime`
+  zamahu, 1,1 s (`defense.swipe`). Ruka koja zamahuje uzima kadar `overheadTime`
   (`poseFrame('overhead', …, ruka)`), druga kadar `spreadTime`. Arm IK zatim samo vodi
-  dlan: iznad lopte (`above`, 0,5 m) do `slapFrom` (0,28 s), pa odozgo dole na vrh
-  lopte do `hit` (0,49 s), dlanom nadole, i 15 cm dalje dok se ruka vraća. Driblovana
+  dlan: do `slapFrom` (0,45 s) na visinu glave, iznad lopte (najmanje `above`, 0,5 m),
+  pa za 0,2 s odozgo dole na vrh lopte do `hit` (0,65 s), dlanom nadole, i dalje ka
+  struku (najmanje 15 cm) dok se ruka vraća. Visine glave i struka su kosti `Head` i
+  `Hips` modela, kako igrač u tom trenutku stoji. Driblovana
   lopta se gađa na visini ruke koja dribla (`dribbleHandHeight`), a podignuta za šut
   na svojoj visini. Uspravan Shaq ne dohvata driblovanu loptu u visini kuka: ruka se
   ispruži ka njoj.
@@ -34,8 +36,13 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   raširene (kadar `spreadTime`). RS od protivnika, ka košu, podiže obe ruke (kadar
   `overheadTime`, 4,95 s); prelaz ide snimljenim podizanjem, ubrzan
   `gestureRate` (3×). RS levo ili desno ispruža tu ruku preko arm IK-a, a druga
-  ostaje raširena iz klipa. Podlaktica ka protivniku, guranje obema rukama i
-  charge ostaju na arm IK-u i snimljenim guranjima.
+  uzima kadar `lowTime` (2,32 s): spuštena, na putu iz stava ka raširenim rukama,
+  sa zglobom šake oko pola metra od kuka, a ne uz telo. Kad su trupovi bliže od
+  `defense.hands.restArmGap` (12 cm), druga ruka podlakticom leži na protivniku,
+  kao kod brace-a. Isto važi i kad branilac stoji uspravno, van stava. Chuck nema
+  snimljen stav, pa mu druga ruka van kontakta visi kao i ranije. Podlaktica ka
+  protivniku, guranje obema rukama i charge ostaju na arm IK-u i snimljenim
+  guranjima.
 - **Hvatanje, posed i posebni potezi:** odmah isključuju novi sloj. Čekanje
   sopstvenog inbound dodavanja, charge, jab, bite, spin, pad, stun i
   dunk zadržavaju postojeće poze i prioritete.
@@ -50,9 +57,13 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   dohvate obruč skoro opruženim laktovima, 0,3 m ispred tačke hvata. Ljuljanje
   nogu i povlačenje obruča nadole su ostali isti. Chuck nema ovaj klip, pa
   njegove ruke polaze od postojeće poze i isti IK ih stavlja na loptu i obruč.
-- **Pause** zamrzava sekvencu; Resume nastavlja. Reset/restart/teleport ne
-  nastavlja staro vreme sekvence. Dug frame pri brzom klizanju je ne restartuje:
-  tada se samo stopala ponovo postavljaju ispod tela. Chuck koristi proceduralni stav sa istim
+- **Pause** zamrzava sekvencu; Resume nastavlja. Sekvenca se pušta jednom za
+  svaki pritisak dugmeta za stav (`stanceEntry`). Ako stav na trenutak nestane, a
+  igrač je i dalje u istom stavu, nema novog čučnja: dug frame koji izgleda kao
+  teleport, frame bez tla ili zadržan charge ostavljaju ga u smirenom stavu sa
+  raširenim rukama, a ako su RS ili □ već preuzeli ruke, one ostaju njegove. Tek
+  novi pritisak dugmeta za stav pušta ulaz od početka. Dug frame pri brzom
+  klizanju samo ponovo postavlja stopala ispod tela. Chuck koristi proceduralni stav sa istim
   niskim položajem ruku.
 
 Za najjednostavniji pregled otvori igru i iz menija izaberi **Training → Free
@@ -81,7 +92,8 @@ novi sloj primenjuje rotacije, zatim hand/defensive IK imaju poslednju reč.
 Podešavanja su u `src/game/data/game-config.json`, `animation.importedDefense`:
 `blendDuration` je trajanje ulaznog/izlaznog prelaza, a `lowerBlendRate` brzina
 mešanja uvezenih rotacija donjeg dela tela dok je sloj aktivan. `arms` bira kadrove
-klipa: `spreadTime` (raširene ruke, kraj mirnog dela 2,6–3,6 s), `overheadTime`
+klipa: `lowTime` (spuštena ruka na putu ka raširenim, zglob šake oko 0,5 m od
+kuka), `spreadTime` (raširene ruke, kraj mirnog dela 2,6–3,6 s), `overheadTime`
 (početak mirnog dela sa rukama gore, 4,95–5,33 s), `returnRate` (brzina spuštanja
 posle kraja klipa) i `gestureRate` (brzina prelaza između kadrova na RS).
 

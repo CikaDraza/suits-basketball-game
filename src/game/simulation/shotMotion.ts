@@ -8,6 +8,23 @@ const filmed = config.animation.importedShot;
 export const GREEN_START = shots.perfectTime - shots.perfectWindow;
 export const GREEN_END = shots.perfectTime + shots.perfectWindow;
 
+const smooth = (x: number) => x * x * (3 - 2 * x);
+/** How long a shot fake takes, up to his forehead and back down to his hands (s). */
+export const FAKE_DURATION = shots.fake.up + shots.fake.down;
+/**
+ * The meter his ball and arms follow: the shot's own while he raises it; after a shot fake, a
+ * quick way from where he let go up to his forehead, just short of the green, and straight back
+ * down to 0, all of it on the same filmed frames as the shot.
+ */
+export function shotMeter(p: { charge: number; fake: { time: number; from: number } | null }) {
+  if (p.charge > 0 || !p.fake) return p.charge;
+  const { up, down, peak } = shots.fake;
+  const top = GREEN_START * peak;
+  const { time, from } = p.fake;
+  if (time < up) return from + (top - from) * smooth(time / up);
+  return time < up + down ? top * (1 - smooth((time - up) / down)) : 0;
+}
+
 /** The ball between the palms of a filmed shot, per recorded frame (scripts/prepare-shaq-shot.mjs). */
 interface FilmedBall {
   readonly fps: number;

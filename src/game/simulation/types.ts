@@ -65,6 +65,8 @@ export interface Fighter {
   prevR: boolean;
   prevInbound: boolean;
   prevSprint: boolean;
+  /** R1 was held or locked as he let a shot go: it runs him again only after it is let go. */
+  sprintWait: boolean;
   /** First sprint press of a two-hand push combo, made while the stance button was held. */
   lastSprintPress: number;
   /** The stance button was pressed in the stance: the stance ends when it is let go. */
@@ -147,6 +149,16 @@ export interface Fighter {
   assistUntil: number;
   /** Where the man stood from him as he stepped into the stance. */
   assistBearing: number;
+  /**
+   * Which of his steps into the low stance in defense this is, unique for the whole game: the
+   * filmed entry plays once for each, never again for the same one.
+   */
+  stanceEntry: number;
+  /**
+   * A shot fake under way: seconds into it, and the meter he let go at. The ball and his arms
+   * go on up to his forehead and straight back down to his hands; nothing is thrown.
+   */
+  fake: { time: number; from: number } | null;
   /** Since when both his hands have stood overhead, as the model shows them; null while not. */
   raisedSince: number | null;
   /** A set defender closed his way to the rim as he went up for the dunk: kept for the contact. */

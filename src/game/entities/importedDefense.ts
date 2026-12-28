@@ -4,8 +4,11 @@ import { bindAnimationClip } from '../assets/animationClip';
 import { config } from '../data/gameConfig';
 
 export const SHAQ_DEFENSE_CLIP = 'SHAQ_DEFENSE_SEQUENCE_V01';
-/** A filmed frame of the stance an arm can hold: spread out to the side, or overhead. */
-export type StanceArm = 'spread' | 'overhead';
+/**
+ * A filmed frame of the stance an arm can hold: low, on its way out from his side with the
+ * wrist half a metre off the hip; spread out to the side; or overhead.
+ */
+export type StanceArm = 'low' | 'spread' | 'overhead';
 /** Left arm first, as the arm solvers are ordered. */
 export type StanceArms = readonly [StanceArm | null, StanceArm | null];
 const LOWER = /^mixamorig:?(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
@@ -42,13 +45,25 @@ export function createImportedDefense(
   const tuning = config.animation.importedDefense;
   const frames = tuning.arms;
   const frameTime = (arm: StanceArm) =>
-    arm === 'spread' ? frames.spreadTime : Math.min(frames.overheadTime, clip.duration);
+    arm === 'low'
+      ? frames.lowTime
+      : arm === 'spread'
+        ? frames.spreadTime
+        : Math.min(frames.overheadTime, clip.duration);
   const sampled = new Quaternion();
   const blended = new Quaternion();
   let requested = false;
   let interrupted = false;
   /** The sequence ended with both hands up and now plays back down to the spread arms. */
   let returning = false;
+  /**
+   * The stance entry the sequence last played for. Back in that same stance after anything took
+   * it away for a moment (a long frame read as a teleport, a step off the floor, a held charge),
+   * he goes on settled as he was: the squat never plays twice for one entry.
+   */
+  let playedEntry: number | null = null;
+  /** That entry's sequence had been taken over (RS, the shot button) before it went away. */
+  let entryInterrupted = false;
   let transition = tuning.blendDuration;
   // Each arm can hold a filmed frame of the stance after RS has taken the arms from the clip.
   const arms = [0, 1].map(() => ({ pose: null as StanceArm | null, time: 0, weight: 0 }));
@@ -94,9 +109,11 @@ export function createImportedDefense(
       useProceduralArms = false,
       footCommand = moving,
       interrupt = false,
+      entry: number | null = null,
     ) {
       debug.applied = debug.appliedLower = 0;
       debug.requested = wantStance;
+      if (requested && (reset || !allowed || !wantStance)) entryInterrupted = interrupted;
       if (reset || !allowed) {
         requested = false;
         interrupted = false;
@@ -112,15 +129,19 @@ export function createImportedDefense(
         if (!allowed) return;
       }
       if (wantStance !== requested) {
+        const again = wantStance && entry !== null && entry === playedEntry;
         // Capture the previous final pose BEFORE procedural FK/IK is rebuilt. Entry
         // therefore starts at the visible walk pose, including its toe/finger bones.
-        // After interruption, releasing stance can finish that same blend.
+        // After interruption, releasing stance can finish that same blend. Back in the same
+        // stance after a teleport (a long frame), the visible pose is still his own.
         if (wantStance || !interrupted) {
-          for (const track of tracks) track.from.copy(reset ? track.rest : track.bone.quaternion);
+          for (const track of tracks)
+            track.from.copy(reset && !again ? track.rest : track.bone.quaternion);
           transition = 0;
         }
         requested = wantStance;
         if (requested) {
+          playedEntry = entry;
           interrupted = false;
           returning = false;
           clearArms();
@@ -128,6 +149,16 @@ export function createImportedDefense(
           debug.armsOwned = debug.overheadInterrupted = false;
           debug.armReleaseWeight = 0;
           debug.feetOwned = false;
+          if (!again) entryInterrupted = false;
+          else if (entryInterrupted) {
+            // Taken over before: the low stance with the hands his sticks give them.
+            interrupted = true;
+            debug.armsOwned = debug.feetOwned = debug.overheadInterrupted = true;
+          } else {
+            // Settled in the held stance, the arms spread, as the sequence ends.
+            returning = true;
+            debug.time = frames.spreadTime;
+          }
         }
       }
       if (requested && interrupt && !interrupted) {
@@ -184,11 +215,12 @@ export function createImportedDefense(
     /**
      * Which filmed frame each arm holds once RS has the arms (null: the arm solver has it).
      * An arm already on a frame moves to the next one along the filmed rise, not across it.
+     * `upright`: a defender out of his stance whose RS has the arms holds them too.
      */
-    poseArms(dt: number, poses: StanceArms) {
+    poseArms(dt: number, poses: StanceArms, upright = false) {
       const rate = dt / tuning.blendDuration;
       for (const [i, arm] of arms.entries()) {
-        const pose = requested && debug.armsOwned ? poses[i] : null;
+        const pose = (requested && debug.armsOwned) || upright ? poses[i] : null;
         arm.pose = pose;
         if (!pose) {
           arm.weight = Math.max(0, arm.weight - rate);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { config } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
-import { torsoGap } from '../src/game/physics/bodyShape';
+import { torsoContact, torsoGap } from '../src/game/physics/bodyShape';
+import { movementRequests } from '../src/game/entities/locomotionDebug';
 import { connectPads, court, distance, dt, input, restY, worldToStick } from './helpers/court';
 
 const { radius } = config.physics;
@@ -302,22 +303,36 @@ function takeSupport(
   assert.ok(p.supported, 'leaning square on his back he has support');
 }
 
-test('low in his stance and leaning in at an angle, he stays on the man instead of sliding round him', async (t) => {
-  const { p, player, step, drive } = await guardPost(t);
+test('low in his stance and leaning in at an angle, the side of his stick steps him along the man’s back, square on him and still leaning; nearly straight in it is all press', async (t) => {
+  const { p, o, player, opponent, step, drive, gap } = await guardPost(t);
   takeSupport(p, step, drive);
+  // 10 degrees off straight in: inside `support.slideAngle`, a press and nothing else.
   const start = player.translation();
-  drive(-1, 1);
+  drive(-Math.cos(Math.PI / 18), Math.sin(Math.PI / 18));
   step(ticks(1));
   const slid = Math.abs(player.translation().z - start.z);
   assert.ok(slid <= 0.05, `slid ${slid.toFixed(3)} m along him in 1 s`);
-  assert.ok(p.supported, 'half into him is still a press');
+  assert.ok(p.supported, 'nearly straight in is still a press');
+  // Half into him, half along: he steps along his back, leaning on him the whole way.
+  const from = player.translation(),
+    met = opponent.translation();
+  drive(-1, 1);
+  for (let tick = 0; tick < ticks(0.25); tick++) {
+    step(1);
+    assert.ok(p.supported, 'still on his back');
+    assert.ok(Math.abs(Math.sin(p.angle - o.angle)) < 0.05, 'square on his back');
+    assert.ok(gap() < skin + 0.03, `leaning: ${gap().toFixed(3)} m apart`);
+  }
+  const along = player.translation().z - from.z;
+  assert.ok(along > 0.15, `stepped ${along.toFixed(2)} m along him in 0.25 s`);
+  assert.ok(opponent.translation().x < met.x, 'and his weight still moves the man back');
   // Mostly sideways he steps along him at once: the support ends, the stick has its way.
   drive(-0.2, 1);
   step(1);
   assert.equal(p.supported, false);
-  const along = player.translation();
+  const off = player.translation();
   step(ticks(0.5));
-  assert.ok(player.translation().z - along.z > 0.4, 'he can still step round him');
+  assert.ok(player.translation().z - off.z > 0.4, 'he can still step round him');
 });
 
 for (const assist of [0, config.defense.stanceAssist.strength])
@@ -387,4 +402,46 @@ for (const sprint of [false, true])
     assert.ok(lost, 'his support went with the man');
     assert.ok(opponent.translation().z - start.z > 0.5, 'Chuck got away');
     assert.ok(player.translation().x < start.x - 0.3, 'he carried on the way he pressed');
+  });
+
+for (const sprint of [false, true])
+  test(`low between the man and the rim, with the man backing in at his shoulder, a step across the man’s way to the rim keeps its pace along him${sprint ? ' and R1 slides it' : ''}: he can still cut him off`, async (t) => {
+    const { player, opponent, setup, step } = await court(t, true);
+    const p = setup('shaq', 'live');
+    const o = duel.players[1];
+    duel.owner = 1;
+    // Chuck backs in, his back to the rim, and has got as far as Shaq's shoulder.
+    o.handling = 'dribble';
+    o.mode = 'post';
+    player.setTranslation({ x: 6, y: restY, z: 0 }, true);
+    opponent!.setTranslation({ x: 6.45, y: restY, z: 0.5 }, true);
+    o.angle = Math.PI / 2;
+    step(2);
+    input().setAction('actionB', true);
+    step(1);
+    input().setAction('actionB', false);
+    step(1);
+    assert.equal(p.mode, 'post', 'Shaq is down in his stance');
+    const contact = torsoContact(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent!.translation(), angle: o.angle, legend: 'chuck' },
+    );
+    assert.ok(contact.gap <= skin, `touching: ${contact.gap.toFixed(3)} m apart`);
+    if (sprint) input().setAction('sprint', true);
+    // Straight across Chuck's way to the rim, to his side: much of it goes into him.
+    const across = worldToStick(0, 1);
+    input().setAxis(across.x, across.z);
+    step(1);
+    assert.equal(p.sliding, sprint, sprint ? 'R1 slides him across' : 'no slide without R1');
+    const pace =
+      config.player.shaq.speed *
+      config.player.postSpeed *
+      (sprint ? config.defense.lateralSprint.speedMultiplier : 1);
+    const { x, z } = movementRequests[0]!.worldVelocity;
+    // Into him only at a lean's pace, the rest along him: most of the pace still goes across.
+    assert.ok(z > 0.55 * pace, `across ${z.toFixed(2)} of ${pace.toFixed(2)} m/s`);
+    assert.ok(
+      x * contact.nx + z * contact.nz <= config.defense.hands.pressureApproachSpeed + 0.01,
+      'into him no faster than a lean',
+    );
   });

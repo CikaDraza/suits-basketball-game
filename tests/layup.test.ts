@@ -1159,8 +1159,8 @@ type Finish = 'layup' | 'dunk off the two steps' | 'dunk off the drive';
 /**
  * Shaq sprints in with the left stick at the rim, R1 and his shot button held, and finishes as
  * `finish` says, the draw set to miss. Down on his feet with nothing left of the move, the left
- * stick he never let go of runs him at once, and the shot button still held steals nothing.
- * Then Chuck, on the second pad, catches the rebound.
+ * stick he never let go of walks him at once (R1 went with the shot), and the shot button still
+ * held steals nothing. Then Chuck, on the second pad, catches the rebound.
  */
 async function missAndCatch(t: TestContext, finish: Finish) {
   const [, pad] = connectPads(t);
@@ -1190,8 +1190,9 @@ async function missAndCatch(t: TestContext, finish: Finish) {
   assert.equal(p.move, null, 'the move is over');
   assert.equal(p.mode, 'idle');
   assert.ok(p.jump.grounded, 'down on his feet');
-  step(3);
-  assert.ok(Math.hypot(p.moveVX, p.moveVZ) > 1, 'the held stick runs him');
+  step(10);
+  assert.ok(Math.hypot(p.moveVX, p.moveVZ) > 1, 'the held stick walks him');
+  assert.equal(p.sprinting, false, 'R1 held into the shot runs him no more');
   // He stops between Chuck and the rim a step off him, the shot button he drove in with
   // still down, and the rebound comes down to Chuck.
   input().setAxis(0, 0);

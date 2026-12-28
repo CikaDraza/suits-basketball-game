@@ -40,6 +40,7 @@ menjaju u izvornom fajlu tek u odgovarajućem slice-u, uz test i zabeležen rezu
 | `physics.damping`, `floorFriction`, `ballRestitution`, `contactPadding`                        | 5 / 0.8 / 0.72 / 0.23                    | Damping / koeficijenti / m dodatka za kontakt                                                                                         | Rapier konfiguracija; `Duel` kontakt prag                               |
 | `movement.accelTime`, `brakeTime`                                                              | 0.4 / 0.28                               | s do pune brzine / kočenje pri limiteru; trenutno zajednički profil                                                                   | `movement.approachVelocity`, `Duel`                                     |
 | `defense.guardRange`, `denyBallBias`, `slideSpeed`                                             | 3.2 / 0.6 / 0.75                         | m / težina orijentacije / multiplikator brzine                                                                                        | `Duel.defensiveFacing` i kontrola kretanja                              |
+| `defense.hands.restArmGap`, `animation.importedDefense.arms.lowTime`                           | 0.12 / 2.32                              | m između trupova za podlakticu druge ruke na protivniku (RS u stranu) / s kadra klipa za spuštenu drugu ruku                          | `Character` `poseArms`, `defensiveArmContact`                           |
 | `player.energyMax`, `exhaustedThreshold`                                                       | 100 / 15                                 | Jedinice gameplay energije                                                                                                            | `Duel`; HUD izvodi prikaz                                               |
 | `player.moveDrain`, `postDrain`, `recovery`, `slowRecovery`                                    | 7 / 12 / 24 / 12                         | Energija/s; postDrain se dodaje moveDrain-u                                                                                           | `Duel` fiksni tick                                                      |
 | `player.exhaustedSpeed`, `postSpeed`, `chargingSpeed`, `exhaustedPush`                         | 0.42 / 0.74 / 0.35 / 0.4                 | Multiplikatori, trenutno skokovit exhausted prag                                                                                      | `Duel`                                                                  |
@@ -56,7 +57,9 @@ menjaju u izvornom fajlu tek u odgovarajućem slice-u, uz test i zabeležen rezu
 | `shots.baseAccuracy`, `perfectBonus`, `contestPenalty`, `distancePenalty`, `exhaustionPenalty` | 0.8 / 0.22 / 0.38 / 0.045 / 0.3          | Koeficijenti; distancePenalty po metru; contestPenalty samo za skok ispred šutera i za zakucavanje                                    | `Duel` seeded odluka `made`, ne fizički rezultat pogotka                |
 | `shots.contest.groundShare`, `raise`, `inLine`, `offLine`, `fullReach`, `reach`, `facing`      | 0.2 / 0.25 / 0.8 / 1.6 / 1.8 / 2.7 / 0.7 | Relativni deo šanse za ruke iznad glave sa poda; s do punog; m od linije šuter–obruč; m od šutera; kosinus okreta grudi (pun do ~45°) | `Duel` ometanje: vreme × položaj × okret; isto za CPU                   |
 | `shots.closedPath.rimDistance`, `band`                                                         | 1.5 / 0.2                                | m po podu od branioca do obruča; histereza, m                                                                                         | `Duel` `wayOpen`: bliže zakucavanje preko čoveka, dalje bez zakucavanja |
+| `shots.fake.up`, `down`, `peak`                                                                | 0.18 / 0.26 / 0.95                       | s gore do čela / s nazad u ruke / udeo početka zelenog                                                                                | `shotMeter`: finta pre zelenog                                          |
 | `shots.flightDuration`, `arcHeight`, `hookArc`, `dunkArc`                                      | 1.05 / 3.2 / 1.6 / 0.35                  | s / m / m / m                                                                                                                         | Trenutna kinematička putanja šuta                                       |
+| `shots.followThrough`                                                                          | 0.5                                      | s; šuter drži završni pokret, pa mu rade trk, skok i stav                                                                             | `Duel` `shoot`: lopta leti `flightDuration` nezavisno                   |
 | `shots.dunkRange`, `dunkEnergy`, `dunkJump`, `dunkHang`, `hangPull`                            | 1.85 / 18 / 0.42 / 0.85 / 0.075          | m / energija / s / s / skala sile                                                                                                     | `Duel`, `Character`, hoop rig; nije budući fizički grip                 |
 | `inbound.positionTime`, `passWindow`                                                           | 5 / 5                                    | s; autoritativni sat simulacije                                                                                                       | `Duel`; HUD samo prikazuje snapshot                                     |
 | `inbound.aiPassMin`, `aiPassMax`, `aiLateChance`                                               | 0.8 / 3.4 / 0.06                         | s / s / verovatnoća kašnjenja                                                                                                         | CPU inbound odluka                                                      |
@@ -120,7 +123,15 @@ zadržava postojeći `slowRecovery` od 12 energije/s. Pri nuli ubrzanje prestaje
 `heldDirectionRatio` (0,985) zadržava izabrani smer i njegovu suprotnost dok
 se protivnik pomera. Kad se LS svesno pomeri van tog ugla, `exitSideRatio`
 (0,72) proverava novi smer u odnosu na trenutnu orijentaciju ka protivniku.
-Bočna brzina uvek prati trenutnu bočnu osu stava. `animation.gait.sprint`
+Ispred čoveka sa loptom (sa strane koša) bočno je i ono što ide preko njegove
+putanje ka košu, pa klizanje radi i kad mu napadač na ramenu okrene grudi, i dok ga
+napadač leđima gura. Klizanje ide kuda pokazuje LS.
+
+`defense.support.slideAngle` (15°): u dodiru, do tog ugla od pravca ka napadaču
+LS je samo pritisak (bez pomeranja duž njega). Preko toga, deo ka napadaču ide
+najviše `defense.hands.pressureApproachSpeed` (0,55 m/s), a deo duž njega ostaje
+ceo kad je branilac oslonjen na njega, ili kad ispred njega korača preko njegove
+putanje ka košu. Iza napadača korak zadržava svoj pravac. `animation.gait.sprint`
 upravlja dužinom koraka, visinom zamaha stopala, zamahom ruku i nagibom trupa.
 
 ### Fizičko dodavanje i prostor

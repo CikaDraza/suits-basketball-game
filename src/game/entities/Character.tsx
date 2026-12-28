@@ -53,7 +53,7 @@ import { createImportedMove } from './importedMove';
 import { createImportedJab } from './importedJab';
 import { createDunkGrip } from './dunkGrip';
 import { createSwipeArm } from './swipeArm';
-import { GREEN_START } from '../simulation/shotMotion';
+import { GREEN_START, shotMeter } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
 import { jabReach } from '../simulation/jabStep';
 
@@ -81,8 +81,14 @@ const STANCE_ARMS: Partial<Record<DefensiveArmMode, StanceArms>> = {
   none: ['spread', 'spread'],
   ready: ['spread', 'spread'],
   up: ['overhead', 'overhead'],
-  left: [null, 'spread'],
-  right: ['spread', null],
+  // RS to one side: that arm reaches out (the solver), the other is low, off his hip.
+  left: [null, 'low'],
+  right: ['low', null],
+};
+/** RS to one side in contact: the other arm goes to the man's body (the solver). */
+const SIDE_ARMS_ON_HIM: Partial<Record<DefensiveArmMode, StanceArms>> = {
+  left: [null, null],
+  right: [null, null],
 };
 const SOLVER_ARMS: StanceArms = [null, null];
 const NO_YIELD = [false, false] as const;
@@ -488,6 +494,8 @@ export function Character({ index, legend }: CharacterProps) {
       duel.ballState === 'pass' &&
       Math.hypot(duel.ball.x - p.x, duel.ball.z - p.z) < config.animation.catchReadyDistance;
     const controlled = owner && duel.ballState === 'held' && p.mode !== 'down' && p.mode !== 'stun';
+    // The meter his ball and arms follow: the shot's, or a shot fake's way up and back down.
+    const meter = shotMeter(p);
     const lowStance = p.mode === 'post' && !owner && !awaitingPass;
     const human = isHumanPlayer(index);
     // Measured horizontal velocity = the body's actual displacement, smoothed. Rapier's
@@ -556,11 +564,9 @@ export function Character({ index, legend }: CharacterProps) {
     const blendK = dampingFactor(PO.blendRate, dt);
     st.wPost += ((states.posture === 'post' ? 1 : 0) - st.wPost) * blendK;
     st.wDefensive += ((states.posture === 'defensive' ? 1 : 0) - st.wDefensive) * blendK;
-    st.wHold += ((states.upper === 'hold' && p.charge === 0 ? 1 : 0) - st.wHold) * blendK;
+    st.wHold += ((states.upper === 'hold' && meter === 0 ? 1 : 0) - st.wHold) * blendK;
     st.wExhausted +=
-      ((exhausted && p.mode === 'idle' && !st.gait.moving && p.charge === 0 && !p.shotPivot
-        ? 1
-        : 0) -
+      ((exhausted && p.mode === 'idle' && !st.gait.moving && meter === 0 && !p.shotPivot ? 1 : 0) -
         st.wExhausted) *
       blendK;
     // brace: pushing against a blocking opponent without actually travelling
@@ -612,7 +618,7 @@ export function Character({ index, legend }: CharacterProps) {
       !jumpActive &&
       !staggering &&
       p.mode === 'idle' &&
-      p.charge === 0 &&
+      meter === 0 &&
       p.jab === 0 &&
       p.bite === 0 &&
       states.posture === 'upright' &&
@@ -722,7 +728,7 @@ export function Character({ index, legend }: CharacterProps) {
     const classicShot = classicArms(p.shotKind);
     shotLayer?.step(
       frameDt,
-      controlled && classicShot ? p.charge : 0,
+      controlled && classicShot ? meter : 0,
       p.mode === 'shoot' && classicShot,
       reset,
     );
@@ -759,7 +765,7 @@ export function Character({ index, legend }: CharacterProps) {
         !receiving &&
         !awaitingPass &&
         (p.mode === 'idle' || p.mode === 'post') &&
-        p.charge === 0 &&
+        meter === 0 &&
         p.jab === 0 &&
         p.bite === 0,
       jumpActive || gait.moving || turning || gait.feet.some((foot) => foot.swinging),
@@ -769,6 +775,8 @@ export function Character({ index, legend }: CharacterProps) {
       // LS only hands the legs to the gait; the stance keeps its shoulders and arms.
       // RS gestures and the contest button take the arms over.
       human && (movingHands || flickedHands || pressedContest),
+      // Only a new press of the stance button plays the entry again.
+      p.stanceEntry,
     );
     if (clipHeldLegs && defense?.debug.legsReleased && !reset) {
       const side = p.moveVX * lx + p.moveVZ * lz;
@@ -785,7 +793,7 @@ export function Character({ index, legend }: CharacterProps) {
         gait.locomotion === 'forward' &&
         states.posture === 'upright' &&
         p.mode === 'idle' &&
-        p.charge === 0 &&
+        meter === 0 &&
         !p.move &&
         p.jab === 0 &&
         p.bite === 0 &&
@@ -797,7 +805,7 @@ export function Character({ index, legend }: CharacterProps) {
         !grounded ||
         p.mode !== 'idle' ||
         states.posture !== 'upright' ||
-        p.charge > 0 ||
+        meter > 0 ||
         p.jab > 0 ||
         p.bite > 0,
     );
@@ -848,7 +856,7 @@ export function Character({ index, legend }: CharacterProps) {
 
     switch (states.upper) {
       case 'hold':
-        if (p.charge === 0 && p.mode !== 'post' && p.mode !== 'spin') {
+        if (meter === 0 && p.mode !== 'post' && p.mode !== 'spin') {
           // triple threat FK base (hand IK owns the final arm pose)
           target.lPitch = target.rPitch = -0.6;
           target.lDown = target.rDown = 1.3;
@@ -925,8 +933,8 @@ export function Character({ index, legend }: CharacterProps) {
       target.lElbow = target.rElbow = 0.25;
       target.headPitch = -0.35;
     }
-    if (p.charge > 0) {
-      const r = Math.min(1, p.charge / GREEN_START);
+    if (meter > 0) {
+      const r = Math.min(1, meter / GREEN_START);
       // set point: upper arms come forward to horizontal, forearms vertical → ball at the forehead
       target.lPitch = target.rPitch = -(0.6 + 1.15 * r);
       target.lDown = target.rDown = 1.3 - 0.05 * r;
@@ -964,7 +972,7 @@ export function Character({ index, legend }: CharacterProps) {
       case 'post':
         // knees/pelvis come from the posture height + foot IK; this is arms + torso only
         target.lean = 0.38;
-        if (p.charge === 0) {
+        if (meter === 0) {
           target.lDown = target.rDown = 0.85;
           target.lPitch = target.rPitch = -0.45;
           target.lElbow = target.rElbow = 1.6;
@@ -1283,11 +1291,16 @@ export function Character({ index, legend }: CharacterProps) {
       // The capsule remains authoritative. Hand IK below sees the final grounded torso.
       groundFeet?.(groundPoint.y);
     }
+    // RS to one side, the other arm: on the man's body in contact, else low off his hip, in his
+    // stance or upright.
+    const sideArms = defensiveHands === 'left' || defensiveHands === 'right';
+    const onHim = sideArms && opponentGap < config.defense.hands.restArmGap;
     defense?.poseArms(
       frameDt,
       defensiveArmsEnabled && preview === null
-        ? (STANCE_ARMS[defensiveHands] ?? SOLVER_ARMS)
+        ? ((onHim ? SIDE_ARMS_ON_HIM[defensiveHands] : STANCE_ARMS[defensiveHands]) ?? SOLVER_ARMS)
         : SOLVER_ARMS,
+      sideArms && !lowStance,
     );
     const importedDefenseActive =
       defense != null &&
@@ -1479,7 +1492,7 @@ export function Character({ index, legend }: CharacterProps) {
       incoming ? incomingPoint : ballPoint,
       controlled && !filmedShot,
       incoming,
-      controlled && p.handling === 'dribble' && p.charge === 0,
+      controlled && p.handling === 'dribble' && meter === 0,
       duel.ballControl,
       groundPoint,
       p.angle,
@@ -1537,8 +1550,8 @@ export function Character({ index, legend }: CharacterProps) {
       st.dunkHang = null;
     }
     // The shot button in defense: a swipe at the ball, one arm at a time. That arm takes the
-    // stance's filmed hands-up frame above the ball and slaps down onto it; the other one the
-    // spread-out frame.
+    // stance's filmed hands-up frame, up at his head above the ball, and slaps down onto it and
+    // on toward his waist; the other one the spread-out frame.
     if (p.swipe) {
       const weight = swipeArm.weight(p.swipe.time);
       defense?.poseFrame('spread', weight, p.swipe.hand === 0 ? 1 : 0);
@@ -1549,6 +1562,8 @@ export function Character({ index, legend }: CharacterProps) {
         p.swipe.time,
         ballPoint,
         scratch.forward.set(Math.sin(p.angle), 0, Math.cos(p.angle)),
+        rig.bones.Head?.getWorldPosition(scratch.hip).y,
+        rig.bones.Hips?.getWorldPosition(scratch.hip).y,
       );
       model.updateWorldMatrix(true, true);
     }
@@ -1653,7 +1668,7 @@ export function Character({ index, legend }: CharacterProps) {
               ? 0.2 + Math.abs(Math.sin(t * 13)) * 0.35
               : exhausted
                 ? 0.3 + Math.sin(t * 7) * 0.15
-                : p.charge > 0
+                : meter > 0
                   ? 0.12
                   : 0;
     st.jaw += (jawTarget - st.jaw) * dampingFactor(18, dt);

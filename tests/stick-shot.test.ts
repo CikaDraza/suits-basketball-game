@@ -8,10 +8,12 @@ import {
   stickShotDirection,
   type StickShotDirection,
 } from '../src/game/input/stickShot';
-import { GREEN_START } from '../src/game/simulation/shotMotion';
+import { FAKE_DURATION, GREEN_START } from '../src/game/simulation/shotMotion';
 import type { Fighter } from '../src/game/simulation/types';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { court, dt, input, restY } from './helpers/court';
+import { createDefaultProfile } from '../src/game/input/controlBindings';
+import { getSprintReleaseVersion, useInputStore } from '../src/game/state/inputStore';
+import { connectPads, court, dt, input, restY, worldToStick } from './helpers/court';
 
 const yaw = config.camera.inputAngle;
 const rise = config.camera.height - config.camera.target[1];
@@ -292,7 +294,20 @@ test('let go before the green is a shot fake: up with the ball and back down, no
   assert.equal(p.charge, 0);
   assert.equal(p.shotKind, 'jumper');
   assert.equal(p.handling, 'hold');
-  step(20);
+  // The fake goes on up to his forehead, plain to see, and straight back down.
+  const fakeTicks = Math.ceil(FAKE_DURATION / dt);
+  let top = 0;
+  for (let tick = 0; tick < fakeTicks + 20; tick++) {
+    step(1);
+    top = Math.max(top, ball.translation().y);
+  }
+  const forehead = config.player.shaq.height - config.ball.foreheadOffset;
+  assert.ok(top > resting + 0.35, `up ${(top - resting).toFixed(2)} m with the ball`);
+  assert.ok(
+    top > forehead - 0.25,
+    `to his forehead: ${top.toFixed(2)} m of ${forehead.toFixed(2)}`,
+  );
+  assert.equal(p.fake, null, 'the fake is over');
   assert.ok(Math.abs(ball.translation().y - resting) < 0.01, 'back down in his hands');
 
   // The shot button: a tap is nothing (three make a smash), a held release before the green a
@@ -330,6 +345,143 @@ test('let go before the green is a shot fake: up with the ball and back down, no
   input().setAction('actionA', false);
   step(1);
   assert.equal(duel.shots, 1);
+});
+
+for (const via of ['button', 'stick'] as const)
+  test(`let go early in the meter on the ${via === 'button' ? 'shot button' : 'stick toward the rim'}, the fake still shows: the ball goes up to his forehead and back down, and a step can only follow on its way down`, async (t) => {
+    const { p, ball, step, hold, letGo, player } = await live(t);
+    const resting = ball.translation().y;
+    if (via === 'button') input().setAction('actionA', true);
+    else hold('toward');
+    // Early in the meter the filmed gather has hardly lifted the ball yet.
+    step(via === 'button' ? 15 : HOLD + 10);
+    assert.ok(p.charge >= config.shots.minHold && p.charge < 0.35, `${p.charge} on the meter`);
+    assert.ok(ball.translation().y < resting + 0.1, 'hardly up yet');
+    // He lets go with the left stick already on: the fake goes all the way up first.
+    const away = worldToStick(1, 0);
+    input().setAxis(away.x, away.z);
+    if (via === 'button') input().setAction('actionA', false);
+    else letGo();
+    const start = { x: player.translation().x, z: player.translation().z };
+    let top = 0;
+    for (let tick = 0; tick < Math.ceil(config.shots.fake.up / dt) - 1; tick++) {
+      step(1);
+      top = Math.max(top, ball.translation().y);
+      assert.equal(p.handling, 'hold', 'no dribble while the fake goes up');
+    }
+    assert.equal(duel.fakes, 1);
+    assert.equal(duel.shots, 0);
+    for (let tick = 0; tick < 4; tick++) {
+      step(1);
+      top = Math.max(top, ball.translation().y);
+    }
+    assert.ok(top > resting + 0.35, `up ${(top - resting).toFixed(2)} m with the ball`);
+    // On its way down the stick takes him on: the dribble ends the fake.
+    step(Math.ceil(config.shots.fake.down / dt) + 20);
+    assert.equal(p.fake, null);
+    assert.equal(p.handling, 'dribble');
+    assert.ok(
+      Math.hypot(player.translation().x - start.x, player.translation().z - start.z) > 0.2,
+      'he goes',
+    );
+    assert.equal(duel.shots, 0);
+  });
+
+test('once the shot is away he holds only the follow-through: half a second later, the ball still in the air, R1 runs him and the jump button jumps him', async (t) => {
+  const { p, step } = await live(t);
+  p.energy = 100;
+  input().setAction('actionA', true);
+  step(GREEN + 3);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(p.mode, 'shoot');
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  input().setAction('sprint', true);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(duel.ballState, 'shot', 'the ball is still on its way');
+  assert.equal(p.mode, 'idle', 'the follow-through is over');
+  assert.equal(p.sprinting, true, 'R1 runs him');
+  input().setAction('sprint', false);
+  input().setAxis(0, 0);
+  step(10);
+  input().setAction('jump', true);
+  step(2);
+  input().setAction('jump', false);
+  step(6);
+  assert.notEqual(p.jump.phase, 'grounded', 'the jump button jumps him');
+});
+
+test('R1 locked on the phone as the shot goes is let go with it: the lock is off, he walks after the follow-through, and a new press runs him', async (t) => {
+  const { p, step } = await live(t);
+  p.energy = 100;
+  // The phone's lock: the bridge holds sprint on for the R1 slot.
+  input().setAction('sprint', true);
+  useInputStore.setState({ sprintLatchedControl: 'r1' });
+  step(2);
+  const released = getSprintReleaseVersion();
+  input().setAction('actionA', true);
+  step(GREEN + 3);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(getSprintReleaseVersion(), released + 1, 'the touch bridge lets its lock go');
+  assert.equal(input().sprint, false);
+  assert.equal(input().sprintLatchedControl, null, 'the lock shows off');
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(p.mode, 'idle', 'the follow-through is over');
+  assert.equal(p.sprinting, false, 'he walks');
+  input().setAction('sprint', true);
+  step(3);
+  assert.equal(p.sprinting, true, 'a new press runs him');
+});
+
+test('R1 held on a gamepad through the shot runs him only once it is let go and pressed again; without R1 nothing is let go', async (t) => {
+  const pads = connectPads(t);
+  const { p, step } = await live(t);
+  p.energy = 100;
+  const r1 = createDefaultProfile().offense.gamepad.SPRINT;
+  assert.ok(r1?.kind === 'button');
+  const press = (down: boolean) => {
+    pads[0].buttons[r1.index] = { pressed: down, value: down ? 1 : 0 };
+  };
+  const shoot = () => {
+    input().setAction('actionA', true);
+    step(GREEN + 3);
+    input().setAction('actionA', false);
+    step(1);
+  };
+  press(true);
+  step(2);
+  shoot();
+  assert.equal(duel.shots, 1);
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(p.mode, 'idle');
+  assert.equal(p.sprinting, false, 'R1 held through the shot does not run him');
+  press(false);
+  step(2);
+  press(true);
+  step(3);
+  assert.equal(p.sprinting, true, 'pressed again, it runs him');
+  // A shot with R1 up lets nothing go.
+  press(false);
+  input().setAxis(0, 0);
+  step(Math.ceil(config.shots.flightDuration / dt) + 30);
+  duel.owner = 0;
+  duel.ballState = 'held';
+  p.handling = 'hold';
+  p.mode = 'idle';
+  step(2);
+  const released = getSprintReleaseVersion();
+  shoot();
+  assert.equal(duel.shots, 2);
+  assert.equal(getSprintReleaseVersion(), released, 'no run, nothing to let go');
+  assert.equal(p.sprintWait, false);
 });
 
 test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {

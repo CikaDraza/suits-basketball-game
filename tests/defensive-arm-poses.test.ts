@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
+import { config } from '../src/game/data/gameConfig';
 import { createDefensiveArmContact } from '../src/game/entities/defensiveArmContact';
 import { createHandContactPose } from '../src/game/entities/handContactPose';
 import { createImportedWalk } from '../src/game/entities/importedWalk';
@@ -73,6 +74,45 @@ for (const legend of ['shaq', 'chuck'] as const) {
             assert.ok(d.elbowFlex > 75 && d.elbowFlex < 105, 'contact elbow stays near 90 degrees');
         }
       }
+    }
+  });
+
+  test(`${legend}: RS to one side in contact, the other arm leans its forearm on the man's body`, async (context) => {
+    const asset = await loadCharacter(legend);
+    context.after(asset.dispose);
+    const contacts = createHandContactPose(asset.model, legend);
+    const defense = createDefensiveArmContact(contacts.arms, legend, [
+      asset.bones.LeftUpLeg,
+      asset.bones.RightUpLeg,
+    ]);
+    const floor = new Vector3(),
+      // Chest to chest, the torsos a hand's breadth apart.
+      opponent = { x: 0, z: 0.6, angle: Math.PI, legend };
+    for (const mode of ['left', 'right'] as const) {
+      for (let f = 0; f < 100; f++) {
+        asset.reset();
+        defense.update(mode, floor, 0, opponent, 1 / 60, true);
+      }
+      assert.ok(defense.debug.opponentGap < config.defense.hands.restArmGap, 'in contact');
+      const other = mode === 'left' ? 1 : 0;
+      const d = readDefensiveArms(asset.model)[other];
+      const hip = asset.bones[other === 0 ? 'LeftUpLeg' : 'RightUpLeg'].getWorldPosition(
+        new Vector3(),
+      );
+      // Off his own hip and out in front, his forearm on the man: not hanging at his side.
+      assert.ok(
+        d.wrist.z - hip.z > 0.25,
+        `${mode}: wrist ${(d.wrist.z - hip.z).toFixed(2)} m ahead`,
+      );
+      const front = opponent.z - config.physics.torso[legend].halfDepth;
+      assert.ok(
+        Math.abs(d.wrist.z - front) < 0.06,
+        `${mode}: wrist at ${d.wrist.z.toFixed(2)}, his front at ${front.toFixed(2)}`,
+      );
+      assert.ok(
+        Math.abs(d.wrist.y - d.elbow.y) < d.foreLength * 0.4,
+        'the forearm lies across him',
+      );
     }
   });
 
