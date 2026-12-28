@@ -170,7 +170,8 @@ lobom preko branioca, kao ranije. Na R se preseca samo blizu primaoca, ne kod au
 linije. Ruku koju predugo drži CPU branilac pročita posle 0,45 s i stane ispred nje.
 CPU primalac pokaže ruku 0,6 s pre zahteva, pa i ti možeš da je pročitaš. Ako
 branilac stoji kod lopte (do 1,5 m), lob ide velikim lukom i R ga ne preseca dok se
-penje.
+penje, i kad primalac pokaže ruku u stranu: tada lob ide u tu ruku, nikad pravo kroz
+branioca kod lopte.
 
 [Analiza strukture, primenjena pravila i rezultati provera](docs/code-review.md).
 

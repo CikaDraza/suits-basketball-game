@@ -161,7 +161,9 @@ export function createInboundPassController(options: InboundPassOptions) {
       plan.call === 'up' && !plan.risky
         ? 'OVER THE TOP. Hands up.'
         : plan.call === 'left' || plan.call === 'right'
-          ? `TO THE ${plan.call.toUpperCase()} HAND. Meet it.`
+          ? plan.overSpotGuard
+            ? `BIG LOB to the ${plan.call} hand. Meet it.`
+            : `TO THE ${plan.call.toUpperCase()} HAND. Meet it.`
           : plan.type === 'chest'
             ? 'CHEST PASS. Meet the ball.'
             : plan.risky
