@@ -54,7 +54,6 @@
     "contactFriction": 0.6,
     "modeCooldown": 0.22,
     "minMove": 0.15,
-    "stickLatchRelease": 0.7,
     "jukeImpulse": 1.6,
     "drainThreshold": 0.5,
     "chargingSpeed": 0.35,

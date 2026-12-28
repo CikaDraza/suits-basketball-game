@@ -88,8 +88,8 @@ paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: tokom drugog k
 postepeno okrene, pa pri šutu ramenima gleda u koš. Dvokorak ka košu se na koracima ne okreće,
 jer igrač već gleda u koš. U skoku se polaganje okreće kao u snimku, pa ruka sa loptom ide ka
 košu. Bez kontakta sa braniocem dvokorak ka košu ide 1,5 puta brže, a metar sa
-njim; uz kontakt ide sporije, brzinom snimka. Leva palica bira samo pravac dvokoraka: dok je držana, posle prvog koraka
-igrača više ne okreće i ne pomera, sve do puštanja ili novog pravca. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
+njim; uz kontakt ide sporije, brzinom snimka. Leva palica bira samo pravac dvokoraka: dok je držana, kroz korake, šut i doskok
+igrača ne okreće i ne pomera. Čim doskoči, ista palica ga odmah vodi, za odbijenu loptu ili nazad u odbranu. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
 pa se oba koraka odigraju dok se puni metar. Polaganje ide upola nižim lukom. Otvoren
 dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) ima šire zeleno
 polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u

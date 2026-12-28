@@ -157,11 +157,6 @@ export interface Fighter {
    * a dunk once the meter reaches the green, if the way to the rim is open and it is close.
    */
   driveDunk: boolean;
-  /**
-   * The left stick's way (unit, on the court) as it was held into a layup's two steps. It chose
-   * their way and moves him no more until it lets go or points somewhere new. Null: free.
-   */
-  stickLatch: { x: number; z: number } | null;
   /** The shot button still held from a shot that went up by itself, held past its top. */
   shotSpent: boolean;
   /**

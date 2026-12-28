@@ -118,9 +118,9 @@ Kako teče:
   okreta kukovi su ostajali na košu, a ruka iz snimka je išla oko 40° u stranu, uz trup nagnut
   unazad, pa je izgledalo da baca loptu iza leđa. Kosti se ne menjaju, okreće se samo celo
   telo. Dva koraka u šut i floater iz trka i u vazduhu ostaju okrenuti ka košu.
-- Leva palica bira samo pravac dvokoraka. Ako je držana dok dvokorak počne, od tada igrača ne
-  okreće i ne pomera, ni kroz šut ni posle doskoka, sve dok se ne pusti ili ne pomeri u novi
-  pravac (više od 45° od starog, `player.stickLatchRelease` 0,7).
+- Leva palica bira samo pravac dvokoraka. Dok je držana, igrača ne okreće i ne pomera kroz
+  korake, šut i doskok. Čim se pokret završi, ista držana palica ga odmah vodi, bez puštanja:
+  posle promašaja može odmah da potrči za loptom ili nazad u odbranu.
 - Luk: dvokorak upola niže od klasičnog šuta (`shots.layupArcScale` 0,5, blizu koša
   `shots.hookArc` puta 0,5), dva koraka u šut kao klasičan šut, floater visok
   (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.

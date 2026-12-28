@@ -808,7 +808,7 @@ for (const [kind, at, side] of [
     input().flush();
   });
 
-test('the left stick held into a layup only picked its way: through the shot and the landing it neither turns nor moves him, until it lets go or points somewhere new', async (t) => {
+test('the left stick held into a layup only picked its way: it does not move him through the steps, the shot and the landing, and down again it runs him at once', async (t) => {
   const way = 1;
   const play = await drive(t, { x: 4.4, z: -2.6 * way });
   const { p, step } = play;
@@ -818,30 +818,26 @@ test('the left stick held into a layup only picked its way: through the shot and
   play.hold('left');
   step(HOLD);
   assert.ok(p.move?.bend !== null, 'two steps along the baseline');
-  for (let tick = 0; tick < 90 && p.charge < GREEN_START + 2 * dt; tick++) step(1);
+  for (let tick = 0; tick < 90 && p.charge < GREEN_START + 2 * dt; tick++) {
+    step(1);
+    assert.equal(p.moving, 0, 'the held stick does not move him through the steps');
+  }
   play.letGo();
   step(1);
   assert.equal(duel.shots, 1);
-  for (let tick = 0; tick < 90 && p.move; tick++) step(1);
+  for (let tick = 0; tick < 90 && p.move; tick++) {
+    assert.equal(p.moving, 0, 'nor through the shot and its landing');
+    step(1);
+  }
   assert.equal(p.move, null);
-  // Still held along the baseline, the stick does not swing him back round that way.
-  const facing = p.angle,
-    at = { x: p.x, z: p.z };
-  step(40);
-  assert.ok(Math.abs(wrap(p.angle - facing)) < (2 * Math.PI) / 180, 'he keeps facing the rim');
-  assert.ok(Math.hypot(p.x - at.x, p.z - at.z) < 0.1, 'and stays where he landed');
-  // Let go and held that way again, it runs him there.
-  input().setAxis(0, 0);
-  step(1);
-  input().setAxis(along.x, along.z);
+  // Down again, the stick still held along the baseline runs him there: after the rebound.
   step(20);
-  assert.ok(p.moveVZ * way > 1, 'the stick held anew runs him');
-  // Held into another layup and on after it, pointed somewhere new it is his at once.
+  assert.ok(p.moveVZ * way > 1, `${p.moveVZ.toFixed(2)} m/s along the stick`);
   input().setAxis(0, 0);
   input().flush();
 });
 
-test('after a layup the left stick pushed somewhere new is his at once', async (t) => {
+test('after a layup the stick still held toward the rim runs him there at once', async (t) => {
   const play = await drive(t, { x: 5.4, z: 0.4 });
   const { p, step } = play;
   input().setAction('actionA', true);
@@ -852,13 +848,12 @@ test('after a layup the left stick pushed somewhere new is his at once', async (
   step(1);
   assert.equal(duel.shots, 1);
   for (let tick = 0; tick < 90 && p.move; tick++) step(1);
+  assert.equal(p.move, null);
   step(20);
-  assert.ok(Math.hypot(p.moveVX, p.moveVZ) < 0.1, 'held toward the rim, he stands');
-  // Out to the side, a quarter turn from where it held: his again.
-  const side = worldToStick(0, 1);
-  input().setAxis(side.x, side.z);
-  step(20);
-  assert.ok(p.moveVZ > 1, 'runs where the stick now points');
+  const toRim = { x: rim.x - p.x, z: rim.z - p.z };
+  const length = Math.hypot(toRim.x, toRim.z);
+  const along = (p.moveVX * toRim.x + p.moveVZ * toRim.z) / length;
+  assert.ok(along > 1, `${along.toFixed(2)} m/s toward the rim, without letting go`);
   input().flush();
 });
 

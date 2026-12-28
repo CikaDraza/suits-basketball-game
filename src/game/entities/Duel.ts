@@ -1256,7 +1256,6 @@ function inbound(owner: number, reason: InboundReason) {
     p.stanceContest = false;
     p.passCall = null;
     p.handling = 'hold';
-    p.stickLatch = null;
     cancelHeldMovement(p);
     if (p.mode === 'contest' || p.mode === 'shoot' || p.mode === 'post') p.mode = 'idle';
   });
@@ -2638,19 +2637,10 @@ export function tickDuel(delta: number) {
     const direction = p.drivingIn
       ? { x: (rim.x - p.x) / rimward, z: (rim.z - p.z) / rimward }
       : stickToWorld(input.x, input.z);
-    // A stick held into a layup only chose the way of its two steps: from then on it neither
-    // turns nor moves him, through the shot and its landing, until it lets go or points
-    // somewhere new.
-    if (human && p.move && isLayup(moveFamily(p.move.clip)))
-      p.stickLatch = pressed ? { x: direction.x / stick, z: direction.z / stick } : null;
-    else if (
-      p.stickLatch &&
-      (!pressed ||
-        (direction.x * p.stickLatch.x + direction.z * p.stickLatch.z) / stick <
-          c.player.stickLatchRelease)
-    )
-      p.stickLatch = null;
-    const latched = p.stickLatch !== null;
+    // A stick held into a layup only chose the way of its two steps: it neither turns nor moves
+    // him through them, the shot and its landing. Down again, the same stick runs him at once,
+    // after the rebound or back on defense.
+    const latched = human && pressed && !!p.move && isLayup(moveFamily(p.move.clip));
     const holding = duel.owner === i && duel.ballState === 'held' && p.handling === 'hold';
     const dribbleJab =
       human &&
