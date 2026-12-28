@@ -153,6 +153,9 @@ pravilima dometa, visine i vremena. Ciljna brzina trčanja je 2,25× osnovna brz
 hoda pri istom unosu. Puna energija traje približno 13,5 m trčanja. Ubrzano klizanje
 ima ciljnu brzinu 2,5× normalnog kretanja u niskom stavu i troši 2× više energije
 u sekundi pri istom otklonu koji troši energiju. Fizički R1/RB radi dok ga držiš.
+Kad se energija potroši do nule, igrač ne može da trči, da klizi ni da skoči dok ne povrati
+bar 15 (`player.exhaustedThreshold`). Sve ostalo radi isto: hod istom brzinom, ruke, šut,
+guranje. Nema više zanošenja i drmanja od umora ni ispadanja lopte iz ruku.
 Veza „Trčanje“ može zasebno da se podesi za napad i odbranu u Pause → Controls.
 
 Svaki početak i restart ide sa leve aut linije. Ko postigne koš zadržava posed;

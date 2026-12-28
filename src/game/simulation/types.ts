@@ -69,7 +69,6 @@ export interface Fighter {
   prevX: number;
   aiClock: number;
   rest: boolean;
-  clumsy: number;
   moving: number;
   cooldown: number;
   /** His next drive into the other may bump him: it is spent on a bump until he eases off. */
@@ -130,6 +129,10 @@ export interface Fighter {
   sliding: boolean;
   /** Held slide command's world-space direction, oriented to the positive side of the stance. */
   slideCommandYaw: number | null;
+  /**
+   * The tank ran empty: no sprint, slide or jump until it has refilled to
+   * `player.exhaustedThreshold`. Walking, hands and everything else stay as they are.
+   */
   sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;

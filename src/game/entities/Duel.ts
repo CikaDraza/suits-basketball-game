@@ -1611,8 +1611,7 @@ function shoot(i: number, drive = false) {
       releaseBonus(p.charge, green) -
       distance * c.shots.distancePenalty -
       (contest ? c.shots.contestPenalty : 0) -
-      c.shots.jumpBlock.penalty * jumped.inWay * jumped.timing -
-      (p.energy < c.player.exhaustedThreshold ? c.shots.exhaustionPenalty : 0)) *
+      c.shots.jumpBlock.penalty * jumped.inWay * jumped.timing) *
     stat.accuracy;
   // An open layup at the rim, let go in its wider green, goes down nearly every time.
   if (perfect && p.greenStart < GREEN_START)
@@ -2241,7 +2240,6 @@ export function tickDuel(delta: number) {
     p.jabCd = Math.max(0, p.jabCd - dt);
     p.bite = Math.max(0, p.bite - dt);
     p.steal += dt;
-    p.clumsy += dt;
     const looseInPlay = duel.ballState === 'loose' && isOnCourt(duel.ball, PASS_COURT);
     // A live scramble has no post-up matchup. Leave the old stance without resetting inputs.
     if (looseInPlay && p.mode === 'post') p.mode = 'idle';
@@ -2298,15 +2296,22 @@ export function tickDuel(delta: number) {
     if ((input.jump && !p.prevJump) || input.jumpPressed) {
       const id = import.meta.env?.DEV ? motionAudit.request(i, 'jump') : 0;
       const block = isBlockJump(i);
-      const rested = !block || p.energy > c.player.blockJumpEnergy;
+      // An empty tank leaves no jump at all; a block wants fresh legs.
+      const spent = p.sprintExhausted || p.energy <= 0;
+      const rested = !spent && (!block || p.energy > c.player.blockJumpEnergy);
       const accepted = requestSmallJump(p.jump, jumpAllowed && jumpForBall(i) && rested);
       if (accepted) {
         p.jump.commandId = id;
         p.blockJump = block;
       } else if (!rested && jumpAllowed) {
-        p.jump.reason = 'needs-fresh-legs';
+        p.jump.reason = spent ? 'out-of-energy' : 'needs-fresh-legs';
         if (isHumanPlayer(i) && duel.time > duel.messageUntil - 1)
-          say('No legs left for a block. Catch your breath.', i);
+          say(
+            spent
+              ? 'Out of gas: no jump until you catch your breath.'
+              : 'No legs left for a block. Catch your breath.',
+            i,
+          );
       }
       if (import.meta.env?.DEV)
         motionAudit.decision(
@@ -2799,12 +2804,10 @@ export function tickDuel(delta: number) {
     // Only the stance button stands him up out of his stance: there sprint slides him sideways,
     // and forward or back he keeps the stance and its pace.
     p.sprinting = canBoost && p.mode === 'idle';
-    const boosted = p.sprinting || p.sliding;
     const stat = c.player[p.legend];
     const sprintSpeed = stat.speed * c.movement.sprintMultiplier;
     const normalSpeed =
       stat.speed *
-      (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedSpeed : 1) *
       (p.mode === 'post' ? c.player.postSpeed : 1) *
       (p.charge > 0 ? c.player.chargingSpeed : 1) *
       // Swiping at the ball he is all but rooted to the spot: a driver goes by him.
@@ -3047,25 +3050,9 @@ export function tickDuel(delta: number) {
         0,
         c.player.energyMax,
       );
-      if (p.sliding && p.energy === 0) p.sprintExhausted = true;
     }
-    if (
-      !boosted &&
-      p.energy < c.player.exhaustedThreshold &&
-      p.clumsy > c.player.fumbleInterval &&
-      moving > c.player.drainThreshold &&
-      !disabled
-    ) {
-      p.clumsy = 0;
-      if (random() < c.player.fumbleChance) {
-        duel.fumbles++;
-        if (duel.owner === i) loose(i, 'exhaustion-fumble');
-        p.mode = 'stun';
-        p.timer = c.player.stunDuration;
-        impact(p);
-        say('Out of gas. In a three-piece suit.', i);
-      }
-    }
+    // An empty tank, however it emptied: no sprint and no jump until he has caught his breath.
+    if (p.energy <= 0) p.sprintExhausted = true;
     // A human defender's shot button swipes at the ball, one hand at a time.
     if (human) stepSwipe(i, input.r && !p.chargeStance && !staggering && !disabled, dt);
     // CPU steals: a two-hand hold at the chest is much harder to rip than a live dribble
@@ -3389,8 +3376,7 @@ export function tickDuel(delta: number) {
       const square = into / Math.hypot(p.moveVX, p.moveVZ);
       const power =
         c.player[p.legend].power *
-        (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse) *
-        (p.energy < c.player.exhaustedThreshold ? c.player.exhaustedPush : 1);
+        (p.mode === 'post' ? c.player.postImpulse : c.player.normalImpulse);
       const ratio = c.player[p.legend].mass / c.player[o.legend].mass;
       const kick = power * ratio * square;
       const set = setAgainst(i, nx, nz);

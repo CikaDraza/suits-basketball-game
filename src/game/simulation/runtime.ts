@@ -58,7 +58,6 @@ function createFighter(slot: number, legend: Legend): Fighter {
     prevX: 0,
     aiClock: 0,
     rest: false,
-    clumsy: 0,
     moving: 0,
     cooldown: 0,
     bumpReady: true,

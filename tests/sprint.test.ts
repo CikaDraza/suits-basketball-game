@@ -31,7 +31,7 @@ test('full Sprint drains by actual court travel, falls back at zero and recovers
     const p = setup(legend, 'movement');
     player.setTranslation({ x: 7, y: restY, z: minZ }, true);
     input().setAction('sprint', true);
-    step(Math.ceil(config.player.fumbleInterval / dt));
+    step(Math.ceil(2.7 / dt));
     close(p.energy, config.player.energyMax);
     const direction = worldToStick(0, 1);
     input().setAxis(direction.x, direction.z);
@@ -53,7 +53,8 @@ test('full Sprint drains by actual court travel, falls back at zero and recovers
     step(24);
     assert.equal(p.sprinting, false);
     const { x, z } = movementRequests[0]!.worldVelocity;
-    close(Math.hypot(x, z), config.player[legend].speed * config.player.exhaustedSpeed);
+    // Out of breath he walks as fast as ever: only the sprint is gone.
+    close(Math.hypot(x, z), config.player[legend].speed);
     assert.equal(p.energy, 0);
 
     input().setAxis(0, 0);
@@ -727,4 +728,34 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   assert.equal(fighter.mode, 'down');
   assert.equal(fighter.sprinting, false);
   close(speed(), 0);
+});
+
+test('out of breath he only loses the sprint: walking with the ball and without it he never stumbles, slows or fumbles', async (t) => {
+  const { player, setup, step } = await court(t);
+  const p = setup('shaq', 'live');
+  input().setAction('handRight', true);
+  step(1);
+  input().setAction('handRight', false);
+  const directions = [worldToStick(0, 1), worldToStick(0, -1)];
+  let turns = 0;
+  for (let tick = 0; tick < Math.ceil(10 / dt); tick++) {
+    p.energy = 0;
+    // Back and forth across the court, dribbling all the way.
+    if (tick % Math.ceil(2 / dt) === 0) {
+      const way = directions[turns++ % 2];
+      input().setAxis(way.x, way.z);
+    }
+    input().setAction('sprint', tick % 2 === 0);
+    step(1);
+    assert.notEqual(p.mode, 'stun', `stunned at ${(tick * dt).toFixed(2)} s`);
+    assert.equal(duel.owner, 0, `lost the ball at ${(tick * dt).toFixed(2)} s`);
+    assert.equal(p.sprinting, false);
+  }
+  assert.equal(duel.fumbles, 0);
+  input().setAction('sprint', false);
+  const at = player.translation();
+  step(30);
+  const { x, z } = movementRequests[0]!.worldVelocity;
+  close(Math.hypot(x, z), config.player.shaq.speed, 1e-6);
+  assert.ok(distance(at, player.translation()) > 0.5, 'and walks on at his pace');
 });

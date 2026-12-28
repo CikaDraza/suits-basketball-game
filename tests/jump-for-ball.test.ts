@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { config } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
 import type { Fighter } from '../src/game/simulation/types';
-import { court, input } from './helpers/court';
+import { court, input, worldToStick } from './helpers/court';
 
 const PREPARATION = Math.ceil(config.smallJump.preparation * config.physics.timestep);
 
@@ -136,4 +136,29 @@ test('given the ball while he crouches for the takeoff, he stays down with it', 
   step(PREPARATION + 10);
   assert.equal(p.jump.takeoffs, 0);
   assert.equal(p.jump.phase, 'grounded');
+});
+
+test('on an empty tank he cannot jump, not even for a loose ball, until he has caught his breath', async (t) => {
+  const { p, step, jump, loose, settle } = await onCourt(t);
+  loose(2.4);
+  // The last of it walked away.
+  p.energy = 0.05;
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(5);
+  input().setAxis(0, 0);
+  assert.equal(p.energy, 0);
+  assert.equal(p.sprintExhausted, true, 'the tank ran empty');
+  assert.equal(jump(), 'rejected');
+  assert.equal(p.jump.reason, 'out-of-energy');
+  step(PREPARATION + 2);
+  assert.equal(p.jump.takeoffs, 0);
+  // Standing, his breath comes back; with enough of it he goes up again.
+  while (p.sprintExhausted) step(1);
+  assert.ok(p.energy >= config.player.exhaustedThreshold);
+  loose(2.4);
+  assert.equal(jump(), 'accepted');
+  step(PREPARATION + 2);
+  assert.equal(p.jump.takeoffs, 1);
+  settle();
 });
