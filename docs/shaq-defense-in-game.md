@@ -11,7 +11,8 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   1×) do raširenih ruku (`spreadTime`, 3,55 s) i tu ostaje: spušten stav, ruke
   levo i desno od tela. Ponovni pritisak izlazi iz stava kad se dugme pusti; ako
   je dok je držano došlo do guranja obema rukama (drži stav + dvaput R1), stav
-  ostaje.
+  ostaje. Sprint ga ne diže iz stava: uz R1 LS bočno je brzo klizanje, a napred ili
+  nazad ide u stavu, brzinom stava.
 - **Shaq sa loptom: Q** zadržava postojeći post-up, kontrolu lopte i hand IK.
   Novi defense klip se tada ne primenjuje.
 - **Kretanje u stavu:** LS predaje samo noge hodu: ramena i ruke nastavljaju klip i

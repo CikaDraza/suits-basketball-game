@@ -137,9 +137,9 @@ tada uzimaju poze iz snimljenog stava: neutralno su raširene levo i desno, RS u
 ispruži tu ruku dok druga ostaje raširena, a RS od protivnika podiže obe ruke. Chuck
 nema snimljen stav, pa mu se u neutralnom položaju šake spuštaju pored kukova. R1 bez smera
 ostavlja animaciju i završnu pozu aktivnim. U niskom stavu drži R1 i
-usmeri LS bočno za brzo klizanje, dok grudi ostaju okrenute ka protivniku. Usmeri
-LS napred ili nazad uz R1 za izlazak u trk kada nema aktivnog guranja ili
-blokiranog prilaza. RS radi i pri klizanju. Kad ga pustiš, Shaq vraća raširene ruke,
+usmeri LS bočno za brzo klizanje, dok grudi ostaju okrenute ka protivniku. LS napred
+ili nazad uz R1 ga ne diže iz stava: ide u stavu, brzinom stava. Iz stava izlazi samo
+na L1: pritisni ga u stavu i pusti, pa uz R1 odmah trči. RS radi i pri klizanju. Kad ga pustiš, Shaq vraća raširene ruke,
 a Chuck spušta šake pored kukova, sa dlanovima ka protivniku. Dvaput brzo dodirni R1 da ostane
 uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
 Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. LS vodi poteru

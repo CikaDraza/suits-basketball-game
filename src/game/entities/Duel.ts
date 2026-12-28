@@ -2769,9 +2769,7 @@ export function tickDuel(delta: number) {
     if (slideSide === 0) p.slideCommandYaw = null;
     const distance = dist(p, o);
     const gap = bodyGap();
-    const towardOpponent = direction.x * (o.x - p.x) + direction.z * (o.z - p.z);
     const onBallStance = lowStance && isLowDefender(i) && !!bodies.players[1 - i];
-    const pressingOpponent = onBallStance && gap < c.physics.contactPadding && towardOpponent > 0;
     const opponentPressing =
       onBallStance &&
       attacker === o &&
@@ -2798,11 +2796,9 @@ export function tickDuel(delta: number) {
       !dribbleSkillActive;
     const boostLowStance = canBoost && lowStance && moving > c.player.minMove && !opponentPressing;
     p.sliding = boostLowStance && slideSide !== 0;
-    p.sprinting =
-      canBoost &&
-      (p.mode === 'idle' ||
-        (boostLowStance && !p.sliding && !pressingOpponent && !p.stanceContest));
-    if (p.sprinting && lowStance) p.mode = 'idle';
+    // Only the stance button stands him up out of his stance: there sprint slides him sideways,
+    // and forward or back he keeps the stance and its pace.
+    p.sprinting = canBoost && p.mode === 'idle';
     const boosted = p.sprinting || p.sliding;
     const stat = c.player[p.legend];
     const sprintSpeed = stat.speed * c.movement.sprintMultiplier;

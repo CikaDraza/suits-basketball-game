@@ -163,7 +163,7 @@ test('an intercepted inbound immediately clears the former receiver’s offensiv
   assert.equal(p.mode, 'idle');
 });
 
-test('defensive Sprint waits through stationary L1 and body pressure, then exits low stance on directional retreat', async (t) => {
+test('in his stance sprint never stands a defender up: toward the man or back off him he keeps it at its pace, and only the stance button ends it', async (t) => {
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
   duel.owner = 1;
@@ -178,26 +178,37 @@ test('defensive Sprint waits through stationary L1 and body pressure, then exits
   assert.equal(p.mode, 'post');
   assert.equal(p.sprinting, false);
   const toward = worldToStick(1, 0);
-  input().setAxis(toward.x, toward.z);
-  step(1);
-  assert.equal(p.mode, 'post');
-  assert.equal(p.sprinting, false);
-  input().setAxis(-toward.x, -toward.z);
-  step(1);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
-  assert.equal(input().actionB, true);
-  input().setAction('sprint', false);
-  step(1);
-  assert.equal(p.mode, 'idle');
-  close(movementRequests[0]!.worldVelocity.x, -config.player.shaq.speed);
+  for (const [way, name] of [
+    [1, 'toward him'],
+    [-1, 'back off him'],
+  ] as const) {
+    input().setAxis(toward.x * way, toward.z * way);
+    for (let tick = 0; tick < 20; tick++) {
+      step(1);
+      assert.equal(p.mode, 'post', `${name}: still in his stance`);
+      assert.equal(p.sprinting, false, `${name}: no sprint out of it`);
+      assert.equal(p.sliding, false, `${name}: no slide either`);
+    }
+  }
+  const { x, z } = movementRequests[0]!.worldVelocity;
+  close(Math.hypot(x, z), config.player.shaq.speed * config.player.postSpeed);
+  assert.ok(x < 0, 'backing off');
+  // Letting go of the press that put him in it keeps the stance; a press in it ends it.
   input().setAction('actionB', false);
   step(1);
+  assert.equal(p.mode, 'post');
   input().setAction('actionB', true);
-  input().setAction('sprint', true);
+  step(1);
+  assert.equal(p.mode, 'post');
+  input().setAction('actionB', false);
   step(1);
   assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  step(1);
+  assert.equal(p.sprinting, true, 'up out of it, the held sprint runs him');
+  close(
+    movementRequests[0]!.worldVelocity.x,
+    -config.player.shaq.speed * config.movement.sprintMultiplier,
+  );
 });
 
 test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second drain', async (t) => {
@@ -302,15 +313,16 @@ test('a moving handler can rotate a held slide through reversal and simultaneous
   assert.ok(player.linvel().z < -0.5, `reverse velocity z = ${player.linvel().z}`);
 
   input().setSkillAxis(0, 0, 'up');
+  // Straight back off the man the slide ends, but not the stance: he backs off in it.
   const retreat = worldToStick(-Math.sin(facing()), -Math.cos(facing()));
   input().setAxis(retreat.x, retreat.z);
   step(1);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
   assert.equal(p.sliding, false);
 });
 
-test('opponent pressure blocks the R1 retreat while a nearby stationary opponent allows it', async (t) => {
+test('leaned on or not, R1 does not stand a low defender up: he stays in his stance at the man', async (t) => {
   const [, pad] = connectPads(t);
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
@@ -348,10 +360,10 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   assert.equal(p.sprinting, false);
   pad.axes.fill(0);
   step(30);
-  // Still right there: turning his shoulders to go only took a few centimetres of room.
+  // Still right there, and still low: only the stance button stands him up.
   assert.ok(apart() < config.physics.contactPadding, `${apart().toFixed(3)} m apart`);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
 });
 
 test('physical Sprint routes default and custom holds, releases and disconnects by pad slot', async (t) => {
