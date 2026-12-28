@@ -138,6 +138,15 @@ export interface Fighter {
    */
   supported: boolean;
   /**
+   * Upright and close to the man with the ball, between him and the rim: the chest stays on
+   * him while the stick walks him back or along. Behind the man he faces where he goes.
+   */
+  guarding: boolean;
+  /** Until when a fresh step into the stance still squares him up on the man. */
+  assistUntil: number;
+  /** Where the man stood from him as he stepped into the stance. */
+  assistBearing: number;
+  /**
    * The tank ran empty: no sprint, slide or jump until it has refilled to
    * `player.exhaustedThreshold`. Walking, hands and everything else stay as they are.
    */

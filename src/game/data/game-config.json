@@ -601,6 +601,19 @@
       "exitOffset": 0.33,
       "releaseGap": 0.04
     },
+    "guardFacing": {
+      "enter": 0.5,
+      "exit": -0.17,
+      "nearRim": 0.6
+    },
+    "stanceAssist": {
+      "strength": 1,
+      "range": 1.5,
+      "duration": 0.15,
+      "maxCorrection": 6,
+      "approachCone": 25,
+      "sideSwitch": 30
+    },
     "guardRange": 3.2,
     "denyBallBias": 0.6,
     "slideSpeed": 0.75,

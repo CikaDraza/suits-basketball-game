@@ -237,9 +237,14 @@ test('backing into his guard, the bodies stay leaning while he presses: a new pr
  */
 /**
  * Shaq low in his stance behind Chuck, who holds the ball with his back to him: `offset` puts
- * Chuck that far along his shoulders off Shaq's middle.
+ * Chuck that far along his shoulders off Shaq's middle. The stance assist is off unless given.
  */
-async function guardPost(t: TestContext, offset = 0) {
+async function guardPost(t: TestContext, offset = 0, assist = 0) {
+  const was = config.defense.stanceAssist.strength;
+  config.defense.stanceAssist.strength = assist;
+  t.after(() => {
+    config.defense.stanceAssist.strength = was;
+  });
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
   const o = duel.players[1];
@@ -314,30 +319,31 @@ test('low in his stance and leaning in at an angle, he stays on the man instead 
   assert.ok(player.translation().z - along.z > 0.4, 'he can still step round him');
 });
 
-for (const sprint of [false, true])
-  for (const side of [1, -1])
-    test(`a straight press ${sprint ? 'with R1 ' : ''}on a back ${side > 0 ? 'left' : 'right'} of his middle holds: two seconds without sliding round the hip`, async (t) => {
-      const { p, o, player, opponent, step, drive } = await guardPost(t, 0.15 * side);
-      if (sprint) input().setAction('sprint', true);
-      takeSupport(p, step, drive);
-      const start = player.translation(),
-        met = opponent.translation();
-      let widest = 0;
-      for (let tick = 0; tick < ticks(2); tick++) {
-        step(1);
-        assert.ok(p.supported, 'the support holds while he presses');
-        assert.equal(p.sliding, false);
-        widest = Math.max(widest, Math.abs(player.translation().z - start.z));
-      }
-      // Measured on the court's own axis, after the physics: at most 5 cm along him.
-      assert.ok(widest <= 0.05, `${widest.toFixed(3)} m along him`);
-      // His chest is square on the back he leans on, and his weight moves the man back.
-      assert.ok(Math.abs(Math.sin(p.angle - o.angle)) < 0.05, 'square on his back');
-      const pushed = met.x - opponent.translation().x;
-      assert.ok(pushed > 0.3 && pushed < 1.2, `Chuck gave ${pushed.toFixed(2)} m`);
-      const offset = player.translation().z - opponent.translation().z;
-      assert.ok(Math.abs(offset - (start.z - met.z)) < 0.03, `offset ${offset.toFixed(3)} m`);
-    });
+for (const assist of [0, config.defense.stanceAssist.strength])
+  for (const sprint of [false, true])
+    for (const side of [1, -1])
+      test(`a straight press ${sprint ? 'with R1 ' : ''}on a back ${side > 0 ? 'left' : 'right'} of his middle holds${assist ? ' (stance assist on)' : ''}: two seconds without sliding round the hip`, async (t) => {
+        const { p, o, player, opponent, step, drive } = await guardPost(t, 0.15 * side, assist);
+        if (sprint) input().setAction('sprint', true);
+        takeSupport(p, step, drive);
+        const start = player.translation(),
+          met = opponent.translation();
+        let widest = 0;
+        for (let tick = 0; tick < ticks(2); tick++) {
+          step(1);
+          assert.ok(p.supported, 'the support holds while he presses');
+          assert.equal(p.sliding, false);
+          widest = Math.max(widest, Math.abs(player.translation().z - start.z));
+        }
+        // Measured on the court's own axis, after the physics: at most 5 cm along him.
+        assert.ok(widest <= 0.05, `${widest.toFixed(3)} m along him`);
+        // His chest is square on the back he leans on, and his weight moves the man back.
+        assert.ok(Math.abs(Math.sin(p.angle - o.angle)) < 0.05, 'square on his back');
+        const pushed = met.x - opponent.translation().x;
+        assert.ok(pushed > 0.3 && pushed < 1.2, `Chuck gave ${pushed.toFixed(2)} m`);
+        const offset = player.translation().z - opponent.translation().z;
+        assert.ok(Math.abs(offset - (start.z - met.z)) < 0.03, `offset ${offset.toFixed(3)} m`);
+      });
 
 test('supported, the stick at rest or the swipe alone moves him nowhere, and nothing pulls him onto the man', async (t) => {
   const { p, player, step, drive } = await guardPost(t, 0.15);

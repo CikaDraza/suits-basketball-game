@@ -14,8 +14,9 @@ test('a defender facing away from the man with the ball reads the right stick to
   const { player, setup, step } = harness;
   const p = setup('shaq', 'live');
   duel.owner = 1;
-  harness.opponent!.setTranslation({ x: 8.5, y: restY, z: 0.5 }, true);
-  player.setTranslation({ x: 5.5, y: restY, z: 0.5 }, true);
+  // The man is between him and the rim: not guarding him, his body stays as it was turned.
+  harness.opponent!.setTranslation({ x: 5.5, y: restY, z: 0.5 }, true);
+  player.setTranslation({ x: 8.5, y: restY, z: 0.5 }, true);
   step(2);
   // His body faces up the court along the sideline, a quarter turn off the man with the ball.
   p.angle = 0;

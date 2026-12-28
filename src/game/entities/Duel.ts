@@ -990,6 +990,54 @@ function supportHeld(slot: number, gap: number, direction: PointXZ, stick: numbe
     (Math.hypot(direction.x, direction.z) || 1);
   return into >= Math.cos((held ? support.exitAngle : support.enterAngle) * (Math.PI / 180));
 }
+/** Signed turn from `from` to `to`, the short way round. */
+const turnBetween = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+/**
+ * Whether human `slot`, upright and close to the man with the ball, guards him: between him
+ * and the rim the chest stays on the man while the stick walks him back or along; with the man
+ * between him and the rim he faces where he goes. It is read from where he stands round the man
+ * on the man's way to the rim. The ways in and out differ, so a few centimetres beside him never
+ * turn him round, and with the man under the rim the last reading holds.
+ */
+function updateGuard(slot: number) {
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  if (
+    !isHumanPlayer(slot) ||
+    freeMovement() ||
+    !bodies.players[1 - slot] ||
+    duel.ballState !== 'held' ||
+    duel.owner !== 1 - slot ||
+    dist(p, o) >= c.defense.guardRange
+  ) {
+    p.guarding = false;
+    return;
+  }
+  const { enter, exit, nearRim } = c.defense.guardFacing;
+  const toRimX = rim.x - o.x,
+    toRimZ = rim.z - o.z,
+    toRim = Math.hypot(toRimX, toRimZ);
+  if (toRim < nearRim) return;
+  const fromX = p.x - o.x,
+    fromZ = p.z - o.z;
+  const between = (fromX * toRimX + fromZ * toRimZ) / ((Math.hypot(fromX, fromZ) || 1) * toRim);
+  if (p.guarding ? between < exit : between > enter) p.guarding = !p.guarding;
+}
+/**
+ * A human stepping into his stance close to the man with the ball: for a moment it squares him
+ * up on him. Once an entry, never while the stance is held.
+ */
+function armStanceAssist(slot: number) {
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  const { strength, range, duration } = c.defense.stanceAssist;
+  p.assistUntil = -Infinity;
+  if (strength <= 0 || !isHumanPlayer(slot) || freeMovement() || !bodies.players[1 - slot]) return;
+  if (duel.ballState !== 'held' || duel.owner !== 1 - slot || dist(p, o) > range) return;
+  p.assistUntil = duel.time + duration;
+  p.assistBearing = facing(p, o.x, o.z);
+}
 /**
  * How fast `slot`'s move plays on top of its rate: a layup's two steps straight in, his body
  * free of the defender's (and of his forearm), go `openPace` quicker; leaning into him they
@@ -2497,6 +2545,7 @@ export function tickDuel(delta: number) {
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
           if (!owner) p.defenseReleased = false;
+          if (!owner && p.mode === 'post') armStanceAssist(i);
           // With the ball he turns on one foot as into a shot: his back to the rim into the
           // post, his face to it out of it.
           if (owner && p.charge === 0 && p.shotInput === null)
@@ -2805,6 +2854,7 @@ export function tickDuel(delta: number) {
     const contact = stepContactFor(i);
     p.supported = supportHeld(i, contact.gap, direction, stick);
     if (p.supported) squareOn(i, contact);
+    updateGuard(i);
     const opponentYaw =
       p.mode === 'post' && !freeMovement() && bodies.players[1 - i]
         ? defensiveStanceYaw(p, o)
@@ -2922,6 +2972,16 @@ export function tickDuel(delta: number) {
         }
       } else if (p.mode === 'contest' && !freeMovement() && !looseInPlay)
         targetAngle = facing(p, o.x, o.z);
+      else if (
+        p.guarding &&
+        p.mode === 'idle' &&
+        !p.sprinting &&
+        !p.move &&
+        p.jump.phase === 'grounded'
+      )
+        // Upright on the man between him and the rim: the chest stays on him, the stick walks
+        // him back or along. A sprint runs him freely.
+        targetAngle = facing(p, o.x, o.z);
       else if (guardAngle !== null) {
         targetAngle = guardAngle; // slide/backpedal, chest on the man
         // heavy defenders slide and backpedal slower than they run forward
@@ -2944,6 +3004,43 @@ export function tickDuel(delta: number) {
       )
         targetAngle = facing(p, o.x, o.z);
       if (staggering) targetAngle = p.staggerYaw;
+      // Just down in his stance near the man, a small error in the way he comes at him is
+      // taken out, at most a few degrees and for a moment. Contact, a step along him or back
+      // off him, a push or the man switching sides ends it; with the stick at rest it adds no
+      // step.
+      let assisting = false;
+      if (duel.time < p.assistUntil) {
+        const assist = c.defense.stanceAssist;
+        const bearing = facing(p, o.x, o.z);
+        const degree = Math.PI / 180;
+        if (
+          !lowStance ||
+          !isLowDefender(i) ||
+          touching(gap) ||
+          forearmMode !== null ||
+          pushAge < c.defense.hands.pushDuration ||
+          Math.abs(turnBetween(p.assistBearing, bearing)) > assist.sideSwitch * degree
+        )
+          p.assistUntil = -Infinity;
+        else {
+          assisting = true;
+          if (moving > c.player.minMove && Math.hypot(x, z) > 1e-6) {
+            const error = turnBetween(Math.atan2(x, z), bearing);
+            if (Math.abs(error) > assist.approachCone * degree) p.assistUntil = -Infinity;
+            else {
+              const limit = assist.maxCorrection * degree;
+              const turn = clamp(error, -limit, limit) * assist.strength;
+              const cos = Math.cos(turn),
+                sin = Math.sin(turn);
+              // Turning by `turn` on this court: angle = atan2(x, z).
+              const nx = x * cos + z * sin,
+                nz = -x * sin + z * cos;
+              x = nx;
+              z = nz;
+            }
+          }
+        }
+      }
       if (
         isLowDefender(i) &&
         p.jump.grounded &&
@@ -3019,7 +3116,10 @@ export function tickDuel(delta: number) {
         targetAngle = p.angle;
       }
       const turn = Math.atan2(Math.sin(targetAngle - p.angle), Math.cos(targetAngle - p.angle));
-      p.angle += turn * (1 - Math.exp(-c.ballControl.turnRate * dt));
+      // The assist after a fresh step into the stance also squares his chest a little sooner.
+      const turnRate =
+        c.ballControl.turnRate * (assisting ? 1 + c.defense.stanceAssist.strength : 1);
+      p.angle += turn * (1 - Math.exp(-turnRate * dt));
       movementRequests[i] = {
         stick: { x: input.x, z: input.z },
         worldVelocity: { x, z },
