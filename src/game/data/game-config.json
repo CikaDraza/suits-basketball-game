@@ -607,6 +607,7 @@
     "support": {
       "enterAngle": 45,
       "exitAngle": 55,
+      "slideAngle": 15,
       "enterOffset": 0.25,
       "exitOffset": 0.33,
       "releaseGap": 0.04

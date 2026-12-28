@@ -120,7 +120,15 @@ zadržava postojeći `slowRecovery` od 12 energije/s. Pri nuli ubrzanje prestaje
 `heldDirectionRatio` (0,985) zadržava izabrani smer i njegovu suprotnost dok
 se protivnik pomera. Kad se LS svesno pomeri van tog ugla, `exitSideRatio`
 (0,72) proverava novi smer u odnosu na trenutnu orijentaciju ka protivniku.
-Bočna brzina uvek prati trenutnu bočnu osu stava. `animation.gait.sprint`
+Ispred čoveka sa loptom (sa strane koša) bočno je i ono što ide preko njegove
+putanje ka košu, pa klizanje radi i kad mu napadač na ramenu okrene grudi, i dok ga
+napadač leđima gura. Klizanje ide kuda pokazuje LS.
+
+`defense.support.slideAngle` (15°): u dodiru, do tog ugla od pravca ka napadaču
+LS je samo pritisak (bez pomeranja duž njega). Preko toga, deo ka napadaču ide
+najviše `defense.hands.pressureApproachSpeed` (0,55 m/s), a deo duž njega ostaje
+ceo kad je branilac oslonjen na njega, ili kad ispred njega korača preko njegove
+putanje ka košu. Iza napadača korak zadržava svoj pravac. `animation.gait.sprint`
 upravlja dužinom koraka, visinom zamaha stopala, zamahom ruku i nagibom trupa.
 
 ### Fizičko dodavanje i prostor

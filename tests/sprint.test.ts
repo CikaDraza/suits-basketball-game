@@ -264,6 +264,48 @@ test('in his stance, sliding on R1 across, back and forward is one entry into it
   assert.ok(p.stanceEntry > entry);
 });
 
+test('low on a man backing into him, R1 still slides him across at the slide’s pace: he can cut the man off', async (t) => {
+  const [, pad] = connectPads(t);
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  const o = duel.players[1];
+  duel.owner = 1;
+  duel.ballState = 'held';
+  o.handling = 'dribble';
+  // Chuck's back on Shaq's chest, a hair inside the skin the torsos touch at.
+  const { torso } = config.physics;
+  const touch =
+    torso.shaq.halfDepth + torso.chuck.halfDepth + config.defense.hands.bodyContactSkin / 2;
+  player.setTranslation({ x: 5, y: restY, z: 0 }, true);
+  opponent!.setTranslation({ x: 5 + touch, y: restY, z: 0 }, true);
+  p.angle = Math.PI / 2;
+  o.angle = Math.PI / 2;
+  input().setAction('actionB', true);
+  step(1);
+  input().setAction('actionB', false);
+  // Chuck backs into him.
+  const back = worldToStick(-1, 0);
+  pad.axes[0] = back.x;
+  pad.axes[1] = -back.z;
+  step(JAB_WAIT + 5);
+  assert.ok(o.moveVX < -config.player.minMove, 'Chuck is backing in');
+  input().setAction('sprint', true);
+  const across = worldToStick(0, 1);
+  input().setAxis(across.x, across.z);
+  step(12);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sliding, true, 'the slide works on a man pressing into him');
+  const { x, z } = movementRequests[0]!.worldVelocity;
+  close(
+    z,
+    config.player.shaq.speed *
+      config.player.postSpeed *
+      config.defense.lateralSprint.speedMultiplier,
+    0.01,
+  );
+  assert.ok(Math.abs(x) < 0.05);
+});
+
 test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second drain', async (t) => {
   const { player, opponent, setup, step } = await court(t, true);
   const measure = (side: number, magnitude: number, boost: boolean) => {

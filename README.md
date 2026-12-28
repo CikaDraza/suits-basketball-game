@@ -81,9 +81,15 @@ branilac koji mu je zatvorio put do koša (pravila su niže, uz zakucavanje). Br
 i u grudi, ostaje na njemu umesto da isklizne pored. Kad palica gura uglavnom ka njemu (do
 45°, a oslonac pušta tek preko 55°), a naslonjen je blizu sredine njegovih leđa ili grudi (do
 25 cm, pušta tek preko 33 cm), grudi mu se poravnaju sa napadačem i pritisak ide pravo, bez
-kruženja oko kuka (`defense.support`). Uz rame, bočnim korakom ili kad napadač ode, palica ga
-vodi kuda pokazuje, a ograničen je samo deo pritiska ka napadaču. R1 klizanje ide kuda palica
-pokazuje. Uspravan branilac između napadača i koša (`defense.guardFacing`) u hodu uzmiče
+kruženja oko kuka (`defense.support`). Do 15° od pravca ka njemu (`slideAngle`) sve je
+pritisak. Bočni deo palice ga vodi duž njegovih leđa ili grudi, poravnatog sa njim. Ispred
+napadača (sa strane koša) korak preko njegove putanje ka košu zadržava punu brzinu duž
+njegovog tela, i kad je napadač već na ramenu: deo ka napadaču ide najviše brzinom
+naslanjanja (0,55 m/s), ostatak klizi uz njega, pa branilac može da ga preseče. Iza napadača,
+ili kad napadač ode, palica ga vodi kuda pokazuje, a ograničen je samo deo pritiska ka
+napadaču. R1 klizanje ide kuda palica pokazuje. Bočno za klizanje znači preko grudi ili, ispred
+napadača, preko njegove putanje ka košu, pa radi i kad mu napadač okrene grudi, i dok ga
+napadač leđima gura. Uspravan branilac između napadača i koša (`defense.guardFacing`) u hodu uzmiče
 licem ka njemu; trk ga i dalje vodi slobodno. Kad do 1,5 m od igrača sa loptom pritisneš L1,
 igra na 0,15 s ispravi pravac koraka ka napadaču, za najviše 6° (`defense.stanceAssist`;
 `strength` 0 to isključuje). Dodir, korak uz njega ili od njega, guranje ili napadač koji
