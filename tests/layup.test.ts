@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { COURT } from '../src/game/court/constants';
 import { config, level, type Legend } from '../src/game/data/gameConfig';
-import { duel, hoopOnScreen } from '../src/game/entities/Duel';
+import { duel, hoopOnScreen, opponentOnScreen } from '../src/game/entities/Duel';
 import { useGameStore } from '../src/game/state/gameStore';
 import type { SkillVector } from '../src/game/input/skillGesture';
 import { stickShotDirection, type StickShotDirection } from '../src/game/input/stickShot';
@@ -16,7 +16,7 @@ import {
 } from '../src/game/simulation/shotMoves';
 import type { Fighter, ShotKind } from '../src/game/simulation/types';
 import { torsoGap } from '../src/game/physics/bodyShape';
-import { court, dt, input, restY, worldToStick } from './helpers/court';
+import { connectPads, court, dt, input, restY, worldToStick } from './helpers/court';
 
 const rim = { x: level.hoop.x, z: level.hoop.z };
 /** Ticks for a held stick to count as a shot, for the shot button to count as held, and for
@@ -994,4 +994,157 @@ test('leaning into the defender the two steps straight in keep the filmed pace; 
   assert.ok(Math.abs(leaning.pace - 1) < 0.02, `pace ${leaning.pace} leaning into him`);
   const ratio = leaning.elapsed / open.elapsed;
   assert.ok(ratio > 1.35, `${ratio.toFixed(2)}× as long leaning into him`);
+});
+
+type Finish = 'layup' | 'dunk off the two steps' | 'dunk off the drive';
+
+/**
+ * Shaq sprints in with the left stick at the rim, R1 and his shot button held, and finishes as
+ * `finish` says, the draw set to miss. Down on his feet with nothing left of the move, the left
+ * stick he never let go of runs him at once, and the shot button still held steals nothing.
+ * Then Chuck, on the second pad, catches the rebound.
+ */
+async function missAndCatch(t: TestContext, finish: Finish) {
+  const [, pad] = connectPads(t);
+  const play = await drive(
+    t,
+    finish === 'layup'
+      ? { x: 5.4, z: 0.4 }
+      : finish === 'dunk off the drive'
+        ? { x: rim.x + 2.6, z: 0.3 }
+        : { x: 4.9, z: 0.6 },
+  );
+  const { p, ball, step } = play;
+  const o = duel.players[1];
+  play.opponent!.setTranslation({ x: rim.x + 2.4, y: restY, z: 2 }, true);
+  if (finish === 'dunk off the drive') play.hold('toward');
+  else input().setAction('actionA', true);
+  for (let tick = 0; tick < 150 && duel.shots === 0; tick++) {
+    duel.seed = seedFor((draw) => draw > 0.995);
+    if (finish === 'layup' && p.charge >= GREEN_START + 2 * dt) input().setAction('actionA', false);
+    step(1);
+  }
+  assert.equal(duel.shots, 1, 'it went up');
+  assert.equal(duel.dunks, finish === 'layup' ? 0 : 1, finish);
+  assert.equal(duel.flight.made, false, 'and missed');
+  for (let tick = 0; tick < 120 && (p.move || p.mode !== 'idle' || !p.jump.grounded); tick++)
+    step(1);
+  assert.equal(p.move, null, 'the move is over');
+  assert.equal(p.mode, 'idle');
+  assert.ok(p.jump.grounded, 'down on his feet');
+  step(3);
+  assert.ok(Math.hypot(p.moveVX, p.moveVZ) > 1, 'the held stick runs him');
+  // He stops between Chuck and the rim a step off him, the shot button he drove in with
+  // still down, and the rebound comes down to Chuck.
+  input().setAxis(0, 0);
+  input().setAction('sprint', false);
+  for (let tick = 0; tick < 150 && duel.ballState === 'shot'; tick++) step(1);
+  play.player.setTranslation({ x: o.x - 1.1, y: restY, z: o.z }, true);
+  step(2);
+  ball.setTranslation({ x: o.x + 0.3, y: 0.3, z: o.z }, true);
+  ball.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  for (let tick = 0; tick < 60 && duel.owner !== 1; tick++) step(1);
+  assert.equal(duel.owner, 1, 'Chuck caught it');
+  // Squared up to the rim, Chuck holds the ball out in front of Shaq, in his reach.
+  step(15);
+  assert.ok(Math.hypot(p.x - o.x, p.z - o.z) < config.defense.swipe.startReach);
+  assert.equal(p.swipe, null, 'the shot button held from his shot steals nothing');
+  return { ...play, o, pad };
+}
+
+for (const finish of ['layup', 'dunk off the two steps', 'dunk off the drive'] as const)
+  test(`after a missed ${finish} and the other man's catch, down again he defends on the ground at once; a block wants fresh legs`, async (t) => {
+    const { p, o, pad, player, opponent, step, letGo } = await missAndCatch(t, finish);
+    // He lets go of everything he held into the drive.
+    input().setAxis(0, 0);
+    input().setAction('sprint', false);
+    input().setAction('actionA', false);
+    letGo();
+    step(2);
+    // Between the man and the rim, a step off him, his legs too tired for a block.
+    player.setTranslation({ x: o.x - 1.1, y: restY, z: o.z }, true);
+    step(3);
+    p.energy = config.player.blockJumpEnergy;
+    input().setAction('jump', true);
+    step(1);
+    input().setAction('jump', false);
+    step(1);
+    assert.equal(p.jump.phase, 'grounded', 'no block at 90');
+    assert.equal(p.jump.reason, 'needs-fresh-legs');
+    // Everything on the ground still works: the stance, the hands, the swipe, the feet, the body.
+    input().setAction('actionB', true);
+    step(1);
+    input().setAction('actionB', false);
+    step(1);
+    assert.equal(p.mode, 'post', 'down in his stance');
+    // In the stance the stick away from the man raises both hands (toward him is the forearm).
+    const toward = opponentOnScreen(0)!;
+    const length = Math.hypot(toward.x, toward.z);
+    input().setSkillAxis(0, 0, 'down');
+    step(1);
+    input().setSkillAxis(-toward.x / length, -toward.z / length, 'change');
+    step(2);
+    assert.equal(p.defenseHands, 'up', 'both hands up');
+    input().setSkillAxis(0, 0, 'up');
+    step(2);
+    input().setAction('actionA', true);
+    step(2);
+    assert.ok(p.swipe, 'a swipe at the ball');
+    input().setAction('actionA', false);
+    // Swiping he is all but rooted; the swipe over, his feet are his own again.
+    for (let tick = 0; tick < 90 && p.swipe; tick++) step(1);
+    assert.equal(p.swipe, null);
+    const side = worldToStick(0, 1);
+    input().setAxis(side.x, side.z);
+    const before = player.translation();
+    step(30);
+    const stepped = player.translation().z - before.z;
+    assert.ok(stepped > 0.3, `he steps along: ${stepped.toFixed(2)} m`);
+    input().setAxis(0, 0);
+    step(20);
+    // Chuck walks into him: the body still stops him.
+    const at = opponent.translation();
+    const into = worldToStick(Math.sign(player.translation().x - at.x), 0);
+    pad.axes[0] = into.x;
+    pad.axes[1] = -into.z;
+    step(40);
+    pad.axes.fill(0);
+    const gap = torsoGap(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent.translation(), angle: o.angle, legend: 'chuck' },
+    );
+    assert.ok(gap > -0.03, `${gap.toFixed(3)} m into him`);
+    input().flush();
+  });
+
+test('after the miss and the catch, with fresh legs his jump in time blocks the man’s shot', async (t) => {
+  const { p, pad, player, opponent, step, letGo } = await missAndCatch(t, 'dunk off the two steps');
+  input().setAxis(0, 0);
+  input().setAction('sprint', false);
+  input().setAction('actionA', false);
+  letGo();
+  step(30);
+  // Chuck squares up for a jump shot five metres out; Shaq a metre in front of him, rested.
+  opponent.setTranslation({ x: rim.x + 5, y: restY, z: 0.2 }, true);
+  player.setTranslation({ x: rim.x + 4, y: restY, z: 0.2 }, true);
+  step(40);
+  assert.equal(duel.owner, 1);
+  p.energy = 100;
+  const release = Math.ceil((GREEN_START + GREEN_END) / 2 / dt);
+  const jumpAt = release - Math.round(0.4 / dt);
+  const blocks = duel.blocks;
+  let blocker = -1,
+    legs = p.energy;
+  for (let tick = 0; tick < release + 60; tick++) {
+    pad.buttons[2] = { pressed: tick < release, value: tick < release ? 1 : 0 };
+    input().setAction('jump', tick === jumpAt);
+    step(1);
+    legs = Math.min(legs, p.energy);
+    if (blocker < 0 && duel.blocks > blocks) blocker = duel.lastTouch;
+  }
+  pad.buttons[2] = { pressed: false, value: 0 };
+  input().flush();
+  assert.equal(duel.blocks, blocks + 1, 'blocked');
+  assert.equal(blocker, 0, 'his hand on it');
+  assert.ok(legs <= 100 - config.player.blockJumpCost + 1, `the block took half his legs: ${legs}`);
 });
