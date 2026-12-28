@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { config, level } from '../src/game/data/gameConfig';
-import { duel } from '../src/game/entities/Duel';
-import { GREEN_START } from '../src/game/simulation/shotMotion';
+import { duel, opponentOnScreen } from '../src/game/entities/Duel';
+import { GREEN_END, GREEN_START } from '../src/game/simulation/shotMotion';
 import { useHarnessStore } from '../src/game/state/harnessStore';
 import { connectPads, court, dt, input, restY } from './helpers/court';
 
@@ -131,3 +131,89 @@ test('the CPU without fresh legs has no block in them: he stays down', async (t)
   assert.equal(duel.dunks, 1);
   assert.equal(duel.blocks, 0);
 });
+
+/**
+ * The direct finish, the shot button near the rim: `shooter` (Shaq, or with the roles swapped
+ * Chuck on the second pad) stands 1.8 m from the rim with the ball and lets go in the green. The
+ * other man stands `from` metres from the rim inside his way to it, 0.85 m off his line, his
+ * chest to him, his right stick raising both hands over his head or stretching one arm out
+ * wide. Returns the shot as it went up.
+ */
+async function directFinish(
+  t: TestContext,
+  shooter: 'shaq' | 'chuck',
+  from: number,
+  hands: 'up' | 'wide',
+) {
+  const [, pad] = connectPads(t);
+  const h = await court(t, true);
+  h.setup('shaq', 'live');
+  const slot = shooter === 'shaq' ? 0 : 1;
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  duel.owner = slot;
+  const aside = 0.85;
+  const at = { x: rim.x + Math.sqrt(from * from - aside * aside), z: aside };
+  (slot === 0 ? h.player : h.opponent!).setTranslation({ x: rim.x + 1.8, y: restY, z: 0 }, true);
+  (slot === 0 ? h.opponent! : h.player).setTranslation({ ...at, y: restY }, true);
+  o.angle = Math.atan2(rim.x + 1.8 - at.x, -at.z);
+  h.step(30);
+  // His hands: away from the shooter both go up, to the side one arm stretches out.
+  const toward = opponentOnScreen(1 - slot)!;
+  const l = Math.hypot(toward.x, toward.z);
+  const v =
+    hands === 'up' ? { x: -toward.x / l, z: -toward.z / l } : { x: -toward.z / l, z: toward.x / l };
+  if (slot === 1) {
+    input().setSkillAxis(0, 0, 'down');
+    h.step(1);
+    input().setSkillAxis(v.x, v.z, 'change');
+  } else pad.axes.splice(2, 2, v.x, -v.z);
+  h.step(30);
+  assert.equal(o.defenseHands === 'up', hands === 'up', `his hands ${o.defenseHands}`);
+  const press = (down: boolean) => {
+    if (slot === 0) input().setAction('actionA', down);
+    else pad.buttons[2] = { pressed: down, value: down ? 1 : 0 };
+  };
+  const release = Math.ceil((GREEN_START + GREEN_END) / 2 / dt);
+  press(true);
+  h.step(release);
+  press(false);
+  h.step(1);
+  const shot = { ...duel.flight };
+  const mode = p.mode;
+  input().setSkillAxis(0, 0, 'up');
+  pad.axes.fill(0);
+  input().flush();
+  assert.equal(duel.shots, 1, 'it went up');
+  return { shot, mode, p, o };
+}
+
+for (const shooter of ['shaq', 'chuck'] as const)
+  test(`the direct finish (${shooter} shooting): over a set man 1.45 m from the rim it is the dunk, a contested one with his hands up; 1.55 m out he shuts it and the shot goes up instead`, async (t) => {
+    const { contest, contestPenalty, dunkContestMultiplier, dunkAccuracy } = config.shots;
+    // 0.85 m off the line: a little short of square in front of him.
+    const line = (contest.offLine - 0.85) / (contest.offLine - contest.inLine);
+    const over = await directFinish(t, shooter, 1.45, 'up');
+    assert.equal(duel.dunks, 1, 'dunked over him');
+    assert.equal(over.mode, 'dunk');
+    const contested = dunkAccuracy - contestPenalty * dunkContestMultiplier * line;
+    assert.ok(
+      Math.abs(over.shot.accuracy - contested) < 0.005,
+      `${over.shot.accuracy.toFixed(3)}, wanted ${contested.toFixed(3)}`,
+    );
+    const wide = await directFinish(t, shooter, 1.45, 'wide');
+    assert.equal(duel.dunks, 1);
+    assert.equal(wide.shot.accuracy, dunkAccuracy, 'an arm out wide is no contest');
+
+    const shut = await directFinish(t, shooter, 1.55, 'up');
+    assert.equal(duel.dunks, 0, 'no dunk through him');
+    assert.equal(shut.mode, 'shoot', 'the classic shot goes up');
+    assert.equal(shut.shot.dunk, false);
+    const shutWide = await directFinish(t, shooter, 1.55, 'wide');
+    assert.equal(duel.dunks, 0);
+    const ratio = shut.shot.accuracy / shutWide.shot.accuracy;
+    assert.ok(
+      Math.abs(ratio - (1 - contest.groundShare * line)) < 0.01,
+      `${shutWide.shot.accuracy.toFixed(3)} arm out, ${shut.shot.accuracy.toFixed(3)} hands up`,
+    );
+  });

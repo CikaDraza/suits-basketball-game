@@ -47,12 +47,14 @@ Guranje obema rukama: drži dugme za stav (L1/LB, Q/J) i dvaput brzo pritisni R1
 Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. Pritisak na
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
-obe podignute ruke računaju se kao contest. □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
+obe podignute ruke ometaju šut samo na vreme, ispred šutera i licem ka njemu (pravila su
+niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
 dlanom odozgo dole na nju (1,1 s po zamahu, dlan stiže na loptu posle 0,75 s, a sledeći
 zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
 ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme ne menja
-ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Držano i
-tada ometa šut, a u niskom stavu diže obe ruke. Dugme nema zvuk. Na driblovanu loptu ide bliža ruka: prvi zamah
+ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Uspravan
+branilac ni držanim dugmetom ne ometa šut. U niskom stavu, dok ne zamahuje, držano dugme diže
+obe ruke iznad glave, i to ometa šut. Dugme nema zvuk. Na driblovanu loptu ide bliža ruka: prvi zamah
 samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
 leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
@@ -74,10 +76,18 @@ nazad u njega. Što jače gura, to teže klizi bočno (trenje), a prolaz uz rame
 skoro ne uspori. Jedan naboj daje jedan bump: dok pritisak traje, tela ostaju oslonjena, a
 novi bump traži da popustiš pa ponovo pritisneš. Postavljen branilac (stav licem ka
 napadaču, charge ili podlaktica na njemu) zaustavlja naboj u grudi: napadač primi težinu
-i dalje se samo naslanja. Branilac u stavu koji LS-om pritiska čoveka sa loptom, i u leđa
-i u grudi, ostaje na njemu umesto da isklizne pored: što više palica gura ka njemu, to
-manje klizi u stranu (`defense.hands.stanceFriction` 1,2), a palica skoro bočno i dalje
-ga vodi oko napadača. Dok pritiska, polako ga pomera unazad, Shaq Chucka oko 0,3 m/s
+i dalje se samo naslanja. Protiv igrača sa loptom (osim u postu) postavljen je i uspravan
+branilac koji mu je zatvorio put do koša (pravila su niže, uz zakucavanje). Branilac u stavu koji LS-om pritiska čoveka sa loptom, i u leđa
+i u grudi, ostaje na njemu umesto da isklizne pored. Kad palica gura uglavnom ka njemu (do
+45°, a oslonac pušta tek preko 55°), a naslonjen je blizu sredine njegovih leđa ili grudi (do
+25 cm, pušta tek preko 33 cm), grudi mu se poravnaju sa napadačem i pritisak ide pravo, bez
+kruženja oko kuka (`defense.support`). Uz rame, bočnim korakom ili kad napadač ode, palica ga
+vodi kuda pokazuje, a ograničen je samo deo pritiska ka napadaču. R1 klizanje ide kuda palica
+pokazuje. Uspravan branilac između napadača i koša (`defense.guardFacing`) u hodu uzmiče
+licem ka njemu; trk ga i dalje vodi slobodno. Kad do 1,5 m od igrača sa loptom pritisneš L1,
+igra na 0,15 s ispravi pravac koraka ka napadaču, za najviše 6° (`defense.stanceAssist`;
+`strength` 0 to isključuje). Dodir, korak uz njega ili od njega, guranje ili napadač koji
+pređe na drugu stranu prekidaju ispravku. Dok pritiska, polako ga pomera unazad, Shaq Chucka oko 0,3 m/s
 (`defense.hands.stanceLean` 1,5), osim ako se napadač isto toliko naslanja nazad. Prvi
 dodir pritiska je tih dodir, a napadaču se trup zanjiše jednom. Četiri Axis smera mogu se podesiti
 odvojeno u napadu i odbrani.
@@ -106,7 +116,7 @@ dvokorak blizu koša (do 3,2 m od obruča, branilac dalje od 1,6 m i ne ometa) i
 polje, 0,1 s ranije i 0,15 s kasnije, i takvo se vidi na metru; pušten u njemu ulazi bar u
 90% slučajeva.
 Zakucavanje iz dvokoraka: uz držan sprint (R1) i RS zadržan ka košu igrač ne mora da pušta
-palicu. Ako je put do koša otvoren (branilac nije u pojasu od 1 m oko linije do obruča), igrač
+palicu. Ako je put do koša otvoren, igrač
 prvo ide driblingom i sprintom pravo ka košu, i bez leve palice, dok ne priđe na 3,4 m, pa
 ulazi u dvokorak. Kad metar dođe do zelenog, a igrač je bliže od 2,3 m od obruča i put je i
 dalje otvoren, dvokorak prelazi u zakucavanje: skok sa loptom, obe ruke, visi na obruču i
@@ -125,18 +135,37 @@ loptom u rukama dugme za skok ne radi ništa. Zakucavanje se blokira skokom sa z
 branilac koji je u vazduhu dok lopta ide nagore, na manje od 0,8 m od nje i sa rukom
 (1,33 × visina + skok) iznad nje, izbija loptu i ona postaje slobodna. Ko skoči u trenutku
 izbačaja, kasni: lopta je već iznad njegovog dometa. Skok branioca do 2,7 m od šutera
-računa se i kao ometanje šuta. Šut iz mesta, dvokorak, hook i floater blokira branilac koji
+računa se i kao ometanje šuta, po istoj meri položaja kao podignute ruke (niže). Šut iz mesta, dvokorak, hook i floater blokira branilac koji
 je u trenutku izbačaja (lopta kod čela, kod dvokoraka na drugom koraku) u vazduhu, bar 10 cm
 od poda, i stoji na liniji od lopte ka košu: do 1,4 m ispred lopte i do 0,35 m sa strane te
 linije za punu blokadu. Lopta je izbijena 0,08 s posle izbačaja nazad u teren, od koša,
 4,5 m/s nadole. Ko je na liniji, ali skoči prerano (pada) ili prekasno (još se spušta u
-čučanj ili se tek odvaja od poda), šut ne blokira, ali mu oduzme još do 0,4 (pored 0,38 za
-podignute ruke). Skok u trenutku izbačaja kasni i ne menja ništa. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
+čučanj ili se tek odvaja od poda), šut ne blokira, ali mu oduzme još do 0,4 (pored do 0,38 za
+sam skok ispred njega). Skok u trenutku izbačaja kasni i ne menja ništa. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
 zakucavaču i skoči kad metar dođe između 0,2 i 0,6 s, pa ga finta šuta podigne u vazduh.
 Skok u blokadu (na igrača sa loptom ili na njegov šut dok lopta ide nagore) u odrazu odnese
 pola energije (`blockJumpCost`), pa igrač posle njega može i dalje da se kreće. Skok u blokadu
 je moguć samo sa više od 90 energije (`blockJumpEnergy`). Isto važi i za CPU.
 Skok za odbijenu loptu ili dodavanje ne troši energiju.
+Ometanje šuta sa poda: obe ruke iznad glave, onako kako ih model pokazuje (RS od protivnika,
+RS ka njemu van dometa podlaktice ili dok šutira, □ držano u niskom stavu bez zamaha, CPU kad
+ometa), oduzimaju šuteru do petine šanse (`shots.contest.groundShare` 0,2, relativno: 50%
+postaje 40%). Puno samo ako su ruke gore bar 0,25 s pre izbačaja (`contest.raise`), ako
+branilac stoji ispred šutera, do 0,8 m od njegove linije ka košu i do 1,8 m od njega, i ako je
+grudima okrenut ka njemu. Dalje od linije (do 1,6 m) ili od šutera (do 2,7 m) ometa sve
+slabije, a iza šutera, bočno okrenut ili sa rukama podignutim tek u izbačaju ne ometa. Podlaktica
+u leđima, raširene ruke, guranje, charge i zamah na loptu ne ometaju šut. Skok ispred šutera
+oduzima apsolutno, do 0,38, a ruke sa poda se tada ne računaju: jedna odbrana se računa
+jednom. Ista mera važi za igrača i za CPU, a stanje oba igrača čita se iz istog koraka.
+Zatvoren put: uspravan ili u stavu, branilac koji stoji na podu (ne trči), grudima okrenut ka
+napadaču, ispred njega i do 1 m od njegove linije do obruča, zatvara mu put, i sa spuštenim
+rukama. Ako stoji dalje od 1,5 m od obruča (`shots.closedPath.rimDistance`, mereno po podu od
+branioca do obruča), nema zakucavanja, ni iz mesta ni iz dvokoraka: koraci se zaustave na
+njegovim grudima, a polaganje i dalje ide. Bliže od 1,5 m napadač zakucava preko njega:
+branilac primi udarac i malo se pomeri, a zakucavanje ulazi u 80% slučajeva kad su mu ruke na
+vreme gore (0,99 − 0,38 × 0,5), a inače u 99%. Kad se put u šutu zatvori, ostaje zatvoren dok
+branilac ne uđe 0,2 m preko te granice (`closedPath.band`), pa se izbor ne menja na granici.
+Branilac iza napadača, daleko u strani ili još u trku ne zatvara put, koliko god bio blizu.
 Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u
 odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: noga na strani

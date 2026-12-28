@@ -90,7 +90,8 @@ rukama. Snaga, domet i snimci su u [DEFENSE-1](../defense-1.md).
 Dupli potezi traže neutralu između aktivacija, imaju vremenski prozor iz config-a (0,3 s)
 i ne ponavljaju se držanjem. Odgurivanje ima pripremu i cooldown; zamah u prazno
 ne deluje naknadno kada protivnik priđe.
-Neutralni položaj spušta ruke. Obe podignute ruke računaju se kao contest u dometu.
+Neutralni položaj spušta ruke. Obe podignute ruke ometaju šut samo na vreme, ispred
+šutera i grudima ka njemu (`shots.contest` u [GAMEPLAY_TUNING](GAMEPLAY_TUNING.md)).
 Četiri Axis smera mogu se nezavisno dodeliti u odbrambenoj mapi; gubitak veze,
 pauza, reset i prelazak u napad čiste odbrambenu komandu.
 Brza serija napred i dupli potez nazad izvršavaju tri prebacivanja: početna leva

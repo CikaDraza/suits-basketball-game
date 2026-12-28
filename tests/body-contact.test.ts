@@ -49,10 +49,11 @@ async function meet(
 }
 
 test('a sprint is no bump while there is still air between the bodies: it waits for them to touch', async (t) => {
-  const { o, opponent, step, gap, drive } = await meet(t, { x: 7, z: 0 }, { x: 4.6, z: 0 }, false);
+  // Away from the rim: Chuck has not closed Shaq's way to it, so he is not set against him.
+  const { o, opponent, step, gap, drive } = await meet(t, { x: 4.6, z: 0 }, { x: 7, z: 0 }, false);
   const start = opponent.translation();
   input().setAction('sprint', true);
-  drive(-1, 0);
+  drive(1, 0);
   let bumpedAt: number | null = null;
   for (let tick = 0; tick < ticks(2) && bumpedAt === null; tick++) {
     const before = gap(),
@@ -66,7 +67,7 @@ test('a sprint is no bump while there is still air between the bodies: it waits 
   assert.ok(bumpedAt <= skin + 0.05, `bumped ${bumpedAt.toFixed(3)} m apart`);
   // Chuck was not set: he takes the bump, rocked the way it goes.
   assert.ok(duel.time - o.nudgedAt < 0.05);
-  assert.ok(Math.cos(o.nudgeYaw - -Math.PI / 2) > 0.99, 'rocked back toward the rim');
+  assert.ok(Math.cos(o.nudgeYaw - Math.PI / 2) > 0.99, 'rocked back the way Shaq drove');
 });
 
 test('a sprint straight into a set defender’s chest is stopped: the driver takes the weight, the defender gives a short step', async (t) => {

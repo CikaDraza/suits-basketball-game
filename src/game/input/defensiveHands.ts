@@ -141,6 +141,24 @@ export function createDefensiveHandInput(observe?: GestureObserver) {
   };
 }
 
-export function hasRaisedDefensiveHands(hands: DefensiveHands) {
+export function hasRaisedDefensiveHands(hands: DefensiveHands | DefensiveArmMode) {
   return hands === 'up' || hands === 'wave';
+}
+
+/**
+ * The hands a player shows, as the model poses them: taking a charge, the two-hand push, the
+ * shot button held low in his stance (both hands up), the hand a receiver calls an inbound
+ * with, or what the right stick asks for. The model and the game read this same answer, so
+ * hands the game counts as raised are hands the model shows raised.
+ */
+export function shownDefensiveHands(
+  p: { chargeStance: boolean; stanceContest: boolean; mode: string; defenseHands: DefensiveHands },
+  pushing: boolean,
+  call: DefensiveHands | null = null,
+): DefensiveArmMode {
+  if (p.chargeStance) return 'charge';
+  if (pushing) return 'push';
+  if (p.defenseHands === 'none' && p.stanceContest && p.mode === 'post') return 'up';
+  if (p.defenseHands === 'none' && call) return call;
+  return p.defenseHands;
 }

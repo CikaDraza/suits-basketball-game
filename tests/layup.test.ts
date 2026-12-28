@@ -24,7 +24,7 @@ const rim = { x: level.hoop.x, z: level.hoop.z };
 const HOLD = Math.ceil(config.shots.stickHold / dt) + 2;
 const PRESS = Math.ceil(config.shots.minHold / dt) + 1;
 const GREEN = Math.ceil(GREEN_START / dt) + 2;
-const distanceToRim = (p: Fighter) => Math.hypot(p.x - rim.x, p.z - rim.z);
+const distanceToRim = (p: { x: number; z: number }) => Math.hypot(p.x - rim.x, p.z - rim.z);
 const rimHeading = (p: Fighter) => Math.atan2(rim.x - p.x, rim.z - p.z);
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const degrees = (angle: number) => ((angle * 180) / Math.PI).toFixed(1);
@@ -657,16 +657,168 @@ test('a drive held on toward an open rim goes up as a dunk once the meter reache
   }
 });
 
-test('with the defender in the way the drive stays a layup: held on, no dunk; let go, the layup goes up', async (t) => {
-  const play = await driveIn(t, 3.6, true, true);
-  assert.equal(duel.dunks, 0);
-  assert.equal(duel.shots, 0);
-  assert.ok(play.p.charge >= GREEN_START, 'held into the green');
-  assert.ok(play.p.move, 'still the layup');
+/**
+ * Chuck on the second pad, `from` metres from the rim on Shaq's line to it, his chest to Shaq
+ * (`behind`: a metre behind Shaq instead, trailing the drive). His right stick raises both hands
+ * over his head (`up`) or stretches one arm out to the side (`wide`).
+ */
+function setChuck(
+  play: Awaited<ReturnType<typeof drive>>,
+  pad: ReturnType<typeof connectPads>[1],
+  from: number,
+  hands: 'up' | 'wide',
+  behind = false,
+) {
+  const { p, step } = play;
+  const o = duel.players[1];
+  const dx = p.x - rim.x,
+    dz = p.z - rim.z,
+    length = Math.hypot(dx, dz);
+  const reach = behind ? length + 1 : from;
+  const at = { x: rim.x + (dx / length) * reach, z: rim.z + (dz / length) * reach };
+  play.opponent!.setTranslation({ ...at, y: restY }, true);
+  o.angle = Math.atan2(p.x - at.x, p.z - at.z);
+  step(1);
+  const toward = opponentOnScreen(1)!;
+  const l = Math.hypot(toward.x, toward.z);
+  const v =
+    hands === 'up' ? { x: -toward.x / l, z: -toward.z / l } : { x: -toward.z / l, z: toward.x / l };
+  pad.axes.splice(2, 2, v.x, -v.z);
+  step(2);
+  assert.equal(o.defenseHands === 'up', hands === 'up', `Chuck's hands ${o.defenseHands}`);
+  return o;
+}
+
+/**
+ * Shaq drives at the rim from 3.6 m, the right stick held toward it on the sprint (the two steps
+ * held on into the dunk where he may), with Chuck set `from` metres from the rim, or trailing.
+ * Runs until the shot has gone up and some way on.
+ */
+async function finishPast(
+  t: TestContext,
+  from: number,
+  hands: 'up' | 'wide',
+  { behind = false } = {},
+) {
+  const [, pad] = connectPads(t);
+  const play = await drive(t, { x: rim.x + 3.6, z: 0.3 });
+  const { p } = play;
+  const o = setChuck(play, pad, from, hands, behind);
+  const chuckFrom = { x: o.x, z: o.z };
+  play.hold('toward');
+  let closest = Infinity,
+    pushed = 0,
+    shot: typeof duel.flight | null = null,
+    shotAt = Infinity,
+    shotTime = Infinity,
+    nudged = -Infinity,
+    passed = false;
+  // On until the shot has gone up and half a second more.
+  for (let tick = 0; tick < Math.round(2.5 / dt) && tick < shotAt + 30; tick++) {
+    play.step(1);
+    if (duel.ballState === 'held') {
+      closest = Math.min(closest, torsoGap({ ...p, legend: 'shaq' }, { ...o, legend: 'chuck' }));
+      pushed = Math.max(pushed, distanceToRim(chuckFrom) - distanceToRim(o));
+    }
+    passed ||= duel.ballState === 'held' && distanceToRim(p) < distanceToRim(o);
+    if (!shot && duel.shots > 0) {
+      shot = { ...duel.flight };
+      shotAt = tick;
+      shotTime = duel.time;
+    }
+    if (o.nudgedAt > nudged) nudged = o.nudgedAt;
+  }
   play.letGo();
-  play.step(1);
-  assert.equal(duel.shots, 1);
-  assert.equal(duel.dunks, 0);
+  pad.axes.fill(0);
+  input().flush();
+  assert.ok(shot, 'the shot went up');
+  return { ...play, o, shot, shotTime, closest, pushed, passed, nudged, chuckFrom };
+}
+
+for (const hands of ['up', 'wide'] as const)
+  test(`a set man 1.55 m from the rim shuts the drive, hands ${hands}: held on, the two steps stop at his chest and the layup goes up, never the dunk`, async (t) => {
+    const { p, shot, closest, pushed, passed } = await finishPast(t, 1.55, hands);
+    assert.equal(duel.dunks, 0, 'no dunk through him');
+    assert.equal(duel.shots, 1, 'the layup went up: he did not hang on his last step');
+    assert.ok(shot.dunk === false && p.mode !== 'dunk');
+    // Stopped at the chest: the bodies no more than touch, and the man holds his spot.
+    assert.ok(closest > -0.05, `the steps went ${(-closest).toFixed(3)} m into his chest`);
+    assert.ok(pushed < 0.06, `he was pushed ${pushed.toFixed(3)} m back toward the rim`);
+    assert.equal(passed, false, 'not past him with the ball');
+    // He took the weight: rocked back as he met the chest.
+    assert.ok(Number.isFinite(p.nudgedAt), 'the driver rocked back on the contact');
+  });
+
+test('against a set man 1.55 m from the rim the same layup goes up a fifth worse with his hands up than with an arm out wide', async (t) => {
+  const wide = await finishPast(t, 1.55, 'wide');
+  const up = await finishPast(t, 1.55, 'up');
+  const ratio = up.shot.accuracy / wide.shot.accuracy;
+  assert.ok(
+    Math.abs(ratio - (1 - config.shots.contest.groundShare)) < 0.01,
+    `${wide.shot.accuracy.toFixed(3)} arm out, ${up.shot.accuracy.toFixed(3)} hands up`,
+  );
+});
+
+test('a set man 1.45 m from the rim, under it, is dunked over: 0.80 with his hands up in time, 0.99 with an arm out wide, and either way the dunk rocks him back a step', async (t) => {
+  for (const [hands, accuracy] of [
+    [
+      'up',
+      config.shots.dunkAccuracy - config.shots.contestPenalty * config.shots.dunkContestMultiplier,
+    ],
+    ['wide', config.shots.dunkAccuracy],
+  ] as const) {
+    const { shot, shotTime, nudged, o, chuckFrom } = await finishPast(t, 1.45, hands);
+    assert.equal(duel.dunks, 1, `hands ${hands}: the dunk`);
+    assert.ok(
+      Math.abs(shot.accuracy - accuracy) < 0.005,
+      `hands ${hands}: ${shot.accuracy.toFixed(3)}, wanted ${accuracy.toFixed(2)}`,
+    );
+    assert.ok(nudged >= shotTime, `hands ${hands}: the dunk met him and rocked him`);
+    const moved = Math.hypot(o.x - chuckFrom.x, o.z - chuckFrom.z);
+    assert.ok(moved > 0.03 && moved < 0.4, `hands ${hands}: he gave ${moved.toFixed(2)} m`);
+  }
+});
+
+test('the 1.5 m line holds steady: a man who shut the drive at 1.55 m and is shoved a little under it keeps it shut; well under the rim, the dunk goes over him', async (t) => {
+  for (const [to, dunk] of [
+    [1.42, false],
+    [1.2, true],
+  ] as const) {
+    const [, pad] = connectPads(t);
+    const play = await drive(t, { x: rim.x + 3.6, z: 0.3 });
+    const { p } = play;
+    const o = setChuck(play, pad, 1.55, 'wide');
+    play.hold('toward');
+    // Into the raise, the man shuts it at 1.55 m.
+    for (let tick = 0; tick < 90 && p.move?.phase !== 'raise'; tick++) play.step(1);
+    assert.equal(p.move?.phase, 'raise');
+    assert.equal(duel.dunks, 0);
+    // Then he is moved to `to` m from the rim, still on the line, still square to Shaq.
+    const dx = o.x - rim.x,
+      dz = o.z - rim.z,
+      length = Math.hypot(dx, dz);
+    play.opponent!.setTranslation(
+      { x: rim.x + (dx / length) * to, y: restY, z: rim.z + (dz / length) * to },
+      true,
+    );
+    for (let tick = 0; tick < 90 && duel.shots === 0; tick++) play.step(1);
+    assert.equal(duel.shots, 1, `moved to ${to} m: it went up`);
+    assert.equal(duel.dunks, dunk ? 1 : 0, `moved to ${to} m`);
+    play.letGo();
+    pad.axes.fill(0);
+    input().flush();
+  }
+});
+
+test('a guard trailing the drive with his hands up takes nothing off the dunk; an open rim is 0.99', async (t) => {
+  const late = await finishPast(t, 0, 'up', { behind: true });
+  assert.equal(duel.dunks, 1);
+  assert.equal(late.shot.accuracy, config.shots.dunkAccuracy);
+  // Open: Chuck nowhere near.
+  const open = await driveIn(t, 3.6);
+  assert.equal(duel.dunks, 1);
+  assert.equal(duel.flight.accuracy, config.shots.dunkAccuracy);
+  open.letGo();
   input().flush();
 });
 
@@ -723,8 +875,14 @@ test('the way to the rim closing on the drive, the two steps go at once', async 
   for (let tick = 0; tick < 60 && !(p.shotInput === 'stick' && distanceToRim(p) < 6); tick++)
     step(1);
   assert.equal(p.move, null, 'still driving in');
-  // A defender steps into the lane ahead of him.
+  // A defender runs back into the lane ahead of him, his back to him: he has not closed it.
+  const o = duel.players[1];
   play.opponent!.setTranslation({ x: rim.x + 2.5, y: restY, z: 0.3 }, true);
+  o.angle = -Math.PI / 2;
+  step(2);
+  assert.equal(p.move, null, 'turned away, he has not shut it: still driving in');
+  // He turns to face him, set: the way is closed.
+  o.angle = Math.PI / 2;
   step(2);
   assert.ok(p.move, 'the two steps right away');
   assert.ok(distanceToRim(p) > config.shots.driveDunk.startWithin);
@@ -1049,7 +1207,7 @@ async function missAndCatch(t: TestContext, finish: Finish) {
   step(15);
   assert.ok(Math.hypot(p.x - o.x, p.z - o.z) < config.defense.swipe.startReach);
   assert.equal(p.swipe, null, 'the shot button held from his shot steals nothing');
-  return { ...play, o, pad };
+  return { ...play, opponent: play.opponent!, o, pad };
 }
 
 for (const finish of ['layup', 'dunk off the two steps', 'dunk off the drive'] as const)

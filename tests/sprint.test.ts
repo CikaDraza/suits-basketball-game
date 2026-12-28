@@ -455,7 +455,8 @@ test('standard gamepad X contests while a low defender can still move and use RS
   pad.axes.fill(0);
   step(20);
   assert.equal(p.defenseHands, 'none');
-  opponent!.setTranslation({ x: p.x, y: restY, z: p.z + 2 }, true);
+  // Shaq stands in Chuck's way to the rim, two metres in front of him.
+  opponent!.setTranslation({ x: p.x + 2, y: restY, z: p.z }, true);
   shooterPad.buttons[2] = { pressed: true, value: 1 };
   step(LATE_SHOT);
   shooterPad.buttons[2] = { pressed: false, value: 0 };

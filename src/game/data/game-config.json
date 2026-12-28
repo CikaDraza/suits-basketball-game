@@ -347,7 +347,17 @@
       "swatLift": -0.5
     },
     "openLayup": { "range": 3.2, "clear": 1.6, "early": 0.1, "late": 0.15, "accuracy": 0.9 },
-    "driveDunk": { "range": 2.3, "lane": 1, "startWithin": 3.4 }
+    "driveDunk": { "range": 2.3, "lane": 1, "startWithin": 3.4 },
+    "closedPath": { "rimDistance": 1.5, "band": 0.2 },
+    "contest": {
+      "groundShare": 0.2,
+      "fullReach": 1.8,
+      "reach": 2.7,
+      "inLine": 0.8,
+      "offLine": 1.6,
+      "facing": 0.7,
+      "raise": 0.25
+    }
   },
   "ball": {
     "radius": 0.13,

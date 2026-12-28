@@ -32,8 +32,9 @@ export interface Fighter {
   hand: number;
   defenseHands: DefensiveHands;
   /**
-   * A human defender holds the shot button: it contests a shot within range without changing
-   * how he moves; in his low stance it also raises both hands.
+   * A human defender holds the shot button. Low in his stance, with no swipe at the ball going,
+   * it raises both hands over his head, which contests a shot; upright it swipes and raises
+   * nothing. It never changes how he moves.
    */
   stanceContest: boolean;
   /** Retains the last explicit stance exit if control returns from a gamepad to the CPU. */
@@ -146,6 +147,17 @@ export interface Fighter {
   assistUntil: number;
   /** Where the man stood from him as he stepped into the stance. */
   assistBearing: number;
+  /** Since when both his hands have stood overhead, as the model shows them; null while not. */
+  raisedSince: number | null;
+  /** A set defender closed his way to the rim as he went up for the dunk: kept for the contact. */
+  dunkSet: boolean;
+  /** His dunk has met the body in its way: it rocked him back once. */
+  dunkMet: boolean;
+  /**
+   * On the shot he is making, a set man closed his way to the rim short of it: no dunk through
+   * him. Pushed a little under that line it holds; only well under it does the way open again.
+   */
+  pathShut: boolean;
   /**
    * The tank ran empty: no sprint, slide or jump until it has refilled to
    * `player.exhaustedThreshold`. Walking, hands and everything else stay as they are.

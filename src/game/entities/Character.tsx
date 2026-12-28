@@ -37,7 +37,7 @@ import { deriveStates, type CallForPassFallback } from './posture';
 import { locomotionDebug, movementRequests } from './locomotionDebug';
 import { createImportedWalk, isolateWalkingCharacter } from './importedWalk';
 import { createImportedDefense, type StanceArms } from './importedDefense';
-import type { DefensiveArmMode } from '../input/defensiveHands';
+import { shownDefensiveHands, type DefensiveArmMode } from '../input/defensiveHands';
 import { defensivePushPose } from './defensivePushPose';
 import {
   chestTarget,
@@ -505,16 +505,10 @@ export function Character({ index, legend }: CharacterProps) {
     const pushingArms = pushAge >= 0 && pushAge < config.defense.hands.pushDuration;
     // The receiver keeps showing the hand he called the inbound with, until it is thrown.
     const shownCall = awaitingPass && duel.ballState === 'inbound' ? freshPassCall(index) : null;
+    // The same hands the game counts against a shot: see shownDefensiveHands.
     const explicitHands = p.chargeStance
       ? 'charge'
-      : (preview ??
-        (pushingArms
-          ? 'push'
-          : p.defenseHands === 'none' && p.stanceContest && p.mode === 'post'
-            ? 'up'
-            : p.defenseHands === 'none' && shownCall
-              ? shownCall
-              : p.defenseHands));
+      : (preview ?? shownDefensiveHands(p, pushingArms, shownCall));
     const contactPosture =
       !p.sprinting &&
       (explicitHands === 'brace' || explicitHands === 'forearm' || explicitHands === 'push');
