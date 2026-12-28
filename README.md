@@ -85,8 +85,9 @@ njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako 
 počelo van reketa, floater iz trka jednom rukom u kojoj je lopta, a u reketu floater iz
 mesta. Uz držan ili zaključan sprint palica levo ili desno od koša je dvokorak u tu stranu,
 paralelno sa osnovnom linijom, i iz posta, leđima okrenut košu: tokom drugog koraka se
-postepeno okrene, pa pri šutu ramenima gleda u koš. Dvokorak ka košu se ne okreće, jer igrač
-već gleda u koš. Bez kontakta sa braniocem dvokorak ka košu ide 1,5 puta brže, a metar sa
+postepeno okrene, pa pri šutu ramenima gleda u koš. Dvokorak ka košu se na koracima ne okreće,
+jer igrač već gleda u koš. U skoku se polaganje okreće kao u snimku, pa ruka sa loptom ide ka
+košu. Bez kontakta sa braniocem dvokorak ka košu ide 1,5 puta brže, a metar sa
 njim; uz kontakt ide sporije, brzinom snimka. Leva palica bira samo pravac dvokoraka: dok je držana, posle prvog koraka
 igrača više ne okreće i ne pomera, sve do puštanja ili novog pravca. Taj bočni dvokorak ide 25% brže od pravog (snimak 1,5625×),
 pa se oba koraka odigraju dok se puni metar. Polaganje ide upola nižim lukom. Otvoren

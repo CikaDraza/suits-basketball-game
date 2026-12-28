@@ -229,7 +229,8 @@ export interface ShotMove {
   bend: number | null;
   /**
    * Two steps straight in at the rim: his hips stay on `frame`, square to the rim, and the
-   * recording's own turn is left out (its lean and twist still play).
+   * recording's own turn is left out (its lean and twist still play). The layup's alone comes
+   * back from the ball at his forehead: up in the air he turns as filmed, the ball hand at the rim.
    */
   squared: boolean;
   /**

@@ -174,6 +174,7 @@ const first = createMoveSample(),
   release = createMoveSample(),
   now = createMoveSample(),
   squared = createMoveSample(),
+  airborne = createMoveSample(),
   step = { x: 0, z: 0 };
 
 /** The recording second his shoulders square up to the rim on a layup along the baseline. */
@@ -198,12 +199,25 @@ function headingAt(move: ShotMove, time: number) {
 }
 
 /**
+ * The turn a layup straight in takes back up in the air: none on his steps, square to the rim;
+ * from the ball at his forehead the recording's own, so the hand with the ball goes on at the rim
+ * as filmed instead of out to his side with his chest held on it. Its pull-up and its running
+ * floater keep their chest on the rim.
+ */
+function airTurn(move: ShotMove, yaw: number) {
+  if (moveFamily(move.clip) !== 'layup') return 0;
+  const from = greenTime(move.clip);
+  return move.time > from ? yaw - sampleMove(move.clip, from, airborne).yaw : 0;
+}
+
+/**
  * Start `clip` on `p`. The recording plays as filmed from the way he faces. A shot that would
  * then leave his hand more than the move's `offAim` from the rim turns him by the rest as he
  * goes, so a hook goes up side-on to the rim and the floater faces it. The step-back starts
  * square to the rim, so its two steps take him away from it. A layup's two steps straight in go
- * at the rim with his hips square to it the whole way: he already faces it, so the recording's
- * own turn is left out. A layup given a `baseline` heading takes its two steps that way,
+ * at the rim with his hips square to it: he already faces it, so the recording's own turn on
+ * them is left out; up in the air the layup turns as filmed (`airTurn`). A layup given a
+ * `baseline` heading takes its two steps that way,
  * parallel to the baseline, and goes on that way; from his second step down he turns to face
  * the rim with his shoulders at the green.
  */
@@ -302,7 +316,10 @@ export function stepMove(p: Fighter, move: ShotMove, dt: number, out: { x: numbe
   const heading = headingAt(move, move.time);
   sampleMove(move.clip, move.time, now);
   sampleMove(move.clip, move.origin, first);
-  p.angle = heading + (move.squared ? first.yaw : now.yaw) + move.turn * (1 - settle);
+  p.angle =
+    heading +
+    (move.squared ? first.yaw + airTurn(move, now.yaw) : now.yaw) +
+    move.turn * (1 - settle);
   onCourt(move.frame, now.left - first.left, now.ahead - first.ahead, step);
   const vx = (move.x + step.x - p.x) / dt,
     vz = (move.z + step.z - p.z) / dt;

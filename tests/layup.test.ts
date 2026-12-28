@@ -732,8 +732,47 @@ test('the way to the rim closing on the drive, the two steps go at once', async 
   input().flush();
 });
 
+test('two steps straight in at the rim keep his hips square to it; up in the air the layup turns as filmed, the hand with the ball going on at the rim', async (t) => {
+  const play = await drive(t, { x: 5.4, z: 0.4 });
+  const { p, step } = play;
+  const heading = rimHeading(p);
+  input().setAction('actionA', true);
+  step(PRESS);
+  assert.equal(p.shotKind, 'layup');
+  assert.equal(p.move?.squared, true);
+  const clip = p.move!.clip;
+  const forehead = moveTiming(clip).start + GREEN_START * moveRate(clip);
+  const sample = createMoveSample();
+  const atForehead = sampleMove(clip, forehead, createMoveSample()).yaw;
+  // The ball hand's way from his hips at the end of the follow-through, on the court.
+  let handOff = NaN,
+    turned = 0;
+  for (let tick = 0; tick < 200 && p.move; tick++) {
+    if (p.move.phase === 'raise' && p.charge >= GREEN_START + 2 * dt && p.shotInput)
+      input().setAction('actionA', false);
+    const off = wrap(p.angle - heading);
+    sampleMove(clip, p.move.time, sample);
+    // On his steps square to the rim; in the air as the recording turns from the forehead on.
+    const filmed = p.move.time > forehead ? sample.yaw - atForehead : 0;
+    assert.ok(
+      Math.abs(wrap(off - filmed)) < (2 * Math.PI) / 180,
+      `${degrees(off)}° off the rim, ${degrees(filmed)}° filmed (${p.move.phase})`,
+    );
+    turned = Math.max(turned, Math.abs(off));
+    handOff = wrap(off + Math.atan2(sample.ball.x, sample.ball.z));
+    step(1);
+  }
+  assert.equal(p.move, null);
+  assert.equal(duel.shots, 1);
+  assert.ok(turned > (30 * Math.PI) / 180, `turned ${degrees(turned)}° in the air`);
+  assert.ok(
+    Math.abs(handOff) < (15 * Math.PI) / 180,
+    `the ball hand ${degrees(handOff)}° off the rim at the end`,
+  );
+  input().flush();
+});
+
 for (const [kind, at, side] of [
-  ['layup', { x: 5.4, z: 0.4 }, 'button'],
   ['layupJumper', { x: 6.8, z: 0.6 }, 'button'],
   ['runningFloater', { x: 6.8, z: 0.6 }, 'back'],
 ] as const)

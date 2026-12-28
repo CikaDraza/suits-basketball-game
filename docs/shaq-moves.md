@@ -108,10 +108,16 @@ Kako teče:
   2,3 m od obruča, ima snage i put je otvoren. Isto važi za hook i floater. Dugme koje je i
   dalje držano posle toga ne radi ništa dok se ne pusti.
 - Telo ide putanjom kukova iz snimka. Dvokorak pravo ka košu (polaganje, dva koraka u šut i
-  floater iz trka) ide pravo na koš, a kukovi od prvog koraka do doskoka gledaju u koš. Igrač
-  već gleda u koš, pa se ne okreće: okret kukova iz snimka se ne igra, a nagib i uvijanje
+  floater iz trka) ide pravo na koš, a kukovi na oba koraka gledaju u koš. Igrač već gleda u
+  koš, pa se na koracima ne okreće: okret kukova iz snimka se tu ne igra, a nagib i uvijanje
   trupa ostaju. Ako je pre dvokoraka gledao na drugu stranu, okrene se ka košu za `turnTime`
   (0,25 s).
+- Polaganje se u vazduhu okreće kao u snimku (`airTurn` u `shotMoves.ts`): od trenutka kad je
+  lopta kod čela telo prati okret kukova iz snimka, desnom rukom ulevo, levom udesno, do oko
+  46° na vrhu. Tako ruka sa loptom ide ka košu, kao u snimku, i ramena ostaju uz nju. Bez tog
+  okreta kukovi su ostajali na košu, a ruka iz snimka je išla oko 40° u stranu, uz trup nagnut
+  unazad, pa je izgledalo da baca loptu iza leđa. Kosti se ne menjaju, okreće se samo celo
+  telo. Dva koraka u šut i floater iz trka i u vazduhu ostaju okrenuti ka košu.
 - Leva palica bira samo pravac dvokoraka. Ako je držana dok dvokorak počne, od tada igrača ne
   okreće i ne pomera, ni kroz šut ni posle doskoka, sve dok se ne pusti ili ne pomeri u novi
   pravac (više od 45° od starog, `player.stickLatchRelease` 0,7).
