@@ -50,9 +50,13 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   dohvate obruč skoro opruženim laktovima, 0,3 m ispred tačke hvata. Ljuljanje
   nogu i povlačenje obruča nadole su ostali isti. Chuck nema ovaj klip, pa
   njegove ruke polaze od postojeće poze i isti IK ih stavlja na loptu i obruč.
-- **Pause** zamrzava sekvencu; Resume nastavlja. Reset/restart/teleport ne
-  nastavlja staro vreme sekvence. Dug frame pri brzom klizanju je ne restartuje:
-  tada se samo stopala ponovo postavljaju ispod tela. Chuck koristi proceduralni stav sa istim
+- **Pause** zamrzava sekvencu; Resume nastavlja. Sekvenca se pušta jednom za
+  svaki pritisak dugmeta za stav (`stanceEntry`). Ako stav na trenutak nestane, a
+  igrač je i dalje u istom stavu, nema novog čučnja: dug frame koji izgleda kao
+  teleport, frame bez tla ili zadržan charge ostavljaju ga u smirenom stavu sa
+  raširenim rukama, a ako su RS ili □ već preuzeli ruke, one ostaju njegove. Tek
+  novi pritisak dugmeta za stav pušta ulaz od početka. Dug frame pri brzom
+  klizanju samo ponovo postavlja stopala ispod tela. Chuck koristi proceduralni stav sa istim
   niskim položajem ruku.
 
 Za najjednostavniji pregled otvori igru i iz menija izaberi **Training → Free

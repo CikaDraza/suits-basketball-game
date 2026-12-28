@@ -216,6 +216,54 @@ test('in his stance sprint never stands a defender up: toward the man or back of
   );
 });
 
+test('in his stance, sliding on R1 across, back and forward is one entry into it: only a new press of the stance button is a new one', async (t) => {
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  duel.owner = 1;
+  duel.ballState = 'held';
+  player.setTranslation({ x: 7, y: restY, z: -1 }, true);
+  opponent!.setTranslation({ x: 8.4, y: restY, z: 0 }, true);
+  step(2);
+  const before = p.stanceEntry;
+  input().setAction('actionB', true);
+  step(1);
+  input().setAction('actionB', false);
+  step(1);
+  assert.equal(p.mode, 'post');
+  const entry = p.stanceEntry;
+  assert.ok(entry > before, 'the press is an entry into the stance');
+  input().setAction('sprint', true);
+  for (const [x, z] of [
+    [0, 1],
+    [0, -1],
+    [-1, 0],
+    [1, 0],
+    [0, 1],
+  ] as const) {
+    const stick = worldToStick(x, z);
+    input().setAxis(stick.x, stick.z);
+    for (let tick = 0; tick < 24; tick++) {
+      step(1);
+      assert.equal(p.mode, 'post');
+      assert.equal(p.stanceEntry, entry, 'moving in it never enters it again');
+    }
+  }
+  input().setAction('sprint', false);
+  input().setAxis(0, 0);
+  // Out with a press, and in with the next one: a new entry.
+  input().setAction('actionB', true);
+  step(1);
+  input().setAction('actionB', false);
+  step(2);
+  assert.equal(p.mode, 'idle');
+  input().setAction('actionB', true);
+  step(1);
+  input().setAction('actionB', false);
+  step(1);
+  assert.equal(p.mode, 'post');
+  assert.ok(p.stanceEntry > entry);
+});
+
 test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second drain', async (t) => {
   const { player, opponent, setup, step } = await court(t, true);
   const measure = (side: number, magnitude: number, boost: boolean) => {

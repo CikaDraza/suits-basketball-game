@@ -157,6 +157,8 @@ const defensiveInputs = [0, 1].map((slot) =>
 );
 export const lastDefensiveHandGesture = (slot: number) => defensiveInputs[slot].debug.last;
 let lastTouchStickVersion = -1;
+/** Every step into the low stance in defense this game, numbered: see `Fighter.stanceEntry`. */
+let stanceEntries = 0;
 let padStickWasNeutral = false;
 
 /** Observe skill edges before Rapier; a release in a render frame cannot erase a pending command. */
@@ -2738,7 +2740,10 @@ export function tickDuel(delta: number) {
         } else {
           p.mode = p.mode === 'post' ? 'idle' : 'post';
           if (!owner) p.defenseReleased = false;
-          if (!owner && p.mode === 'post') armStanceAssist(i);
+          if (!owner && p.mode === 'post') {
+            armStanceAssist(i);
+            p.stanceEntry = ++stanceEntries;
+          }
           // With the ball he turns on one foot as into a shot: his back to the rim into the
           // post, his face to it out of it.
           if (owner && p.charge === 0 && p.shotInput === null)

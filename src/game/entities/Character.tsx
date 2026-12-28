@@ -769,6 +769,8 @@ export function Character({ index, legend }: CharacterProps) {
       // LS only hands the legs to the gait; the stance keeps its shoulders and arms.
       // RS gestures and the contest button take the arms over.
       human && (movingHands || flickedHands || pressedContest),
+      // Only a new press of the stance button plays the entry again.
+      p.stanceEntry,
     );
     if (clipHeldLegs && defense?.debug.legsReleased && !reset) {
       const side = p.moveVX * lx + p.moveVZ * lz;

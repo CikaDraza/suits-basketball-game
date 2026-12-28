@@ -147,6 +147,11 @@ export interface Fighter {
   assistUntil: number;
   /** Where the man stood from him as he stepped into the stance. */
   assistBearing: number;
+  /**
+   * Which of his steps into the low stance in defense this is, unique for the whole game: the
+   * filmed entry plays once for each, never again for the same one.
+   */
+  stanceEntry: number;
   /** Since when both his hands have stood overhead, as the model shows them; null while not. */
   raisedSince: number | null;
   /** A set defender closed his way to the rim as he went up for the dunk: kept for the contact. */
