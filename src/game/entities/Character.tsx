@@ -1550,8 +1550,8 @@ export function Character({ index, legend }: CharacterProps) {
       st.dunkHang = null;
     }
     // The shot button in defense: a swipe at the ball, one arm at a time. That arm takes the
-    // stance's filmed hands-up frame above the ball and slaps down onto it; the other one the
-    // spread-out frame.
+    // stance's filmed hands-up frame, up at his head above the ball, and slaps down onto it and
+    // on toward his waist; the other one the spread-out frame.
     if (p.swipe) {
       const weight = swipeArm.weight(p.swipe.time);
       defense?.poseFrame('spread', weight, p.swipe.hand === 0 ? 1 : 0);
@@ -1562,6 +1562,8 @@ export function Character({ index, legend }: CharacterProps) {
         p.swipe.time,
         ballPoint,
         scratch.forward.set(Math.sin(p.angle), 0, Math.cos(p.angle)),
+        rig.bones.Head?.getWorldPosition(scratch.hip).y,
+        rig.bones.Hips?.getWorldPosition(scratch.hip).y,
       );
       model.updateWorldMatrix(true, true);
     }

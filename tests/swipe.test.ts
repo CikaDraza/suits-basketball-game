@@ -346,7 +346,23 @@ test('a swipe slaps down at a ball going up for a shot and may knock it loose', 
   assert.notEqual(duel.owner, 1);
 });
 
-test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then its palm slaps down onto the ball, the other arm spread out', async (t) => {
+test('pressed as he starts up for his shot, the slap is on the ball before the CPU would let it go', async (t) => {
+  const { p, o, step, until } = await guard(t, 'shot');
+  const keep = seedFor((draw) => draw >= swipe.shotSlapChance);
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null));
+  const slap = p.swipe!,
+    from = o.charge;
+  while (!slap.hit) {
+    duel.seed = keep;
+    step(1);
+  }
+  // His meter fills a second a second: what it filled meanwhile is how long the slap took.
+  const took = o.charge - from;
+  assert.ok(took < config.ai.charge, `${took.toFixed(2)} s to the slap`);
+});
+
+test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame to his head, then its palm slaps down onto the ball and on toward his waist, the other arm spread out', async (t) => {
   const active = await loadCharacter('shaq');
   t.after(active.dispose);
   const loader = new GLTFLoader();
@@ -363,8 +379,12 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then
   // A ball held at his chest in front of him, on his left (facing +z his left is +x).
   const ball = new Vector3(0.15, 1.2, 0.6);
   const top = ball.y + config.ball.radius;
-  /** The left arm's swipe `time` seconds in, as the character poses it. */
-  const pose = (time: number) => {
+  active.reset();
+  active.model.updateWorldMatrix(true, true);
+  const head = active.bones.Head.getWorldPosition(new Vector3()).y,
+    waist = active.bones.Hips.getWorldPosition(new Vector3()).y;
+  /** The left arm's swipe `time` seconds in at the ball `at`, as the character poses it. */
+  const pose = (time: number, at = ball) => {
     active.reset();
     const weight = arm.weight(time);
     defense.poseFrame('spread', weight, 1);
@@ -375,7 +395,7 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then
       name,
       quaternion: active.bones[name].quaternion.toArray(),
     }));
-    arm.solve(0, time, ball, forward);
+    arm.solve(0, time, at, forward, head, waist);
     active.model.updateWorldMatrix(true, true);
     for (const { name, quaternion } of kept)
       assert.deepEqual(active.bones[name].quaternion.toArray(), quaternion, `${name} as posed`);
@@ -391,11 +411,23 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then
   const up = pose(swipe.slapFrom),
     on = pose(swipe.hit);
   assert.ok(up.palm.y > top + 0.3, `up above the ball first: ${(up.palm.y - top).toFixed(2)} m`);
+  assert.ok(up.palm.y > head - 0.05, `up at his head: ${(up.palm.y - head).toFixed(2)} m`);
   assert.ok(up.palm.y - on.palm.y > 0.25, `then down: ${(up.palm.y - on.palm.y).toFixed(2)} m`);
   assert.ok(on.palm.distanceTo(arm.target) < up.palm.distanceTo(arm.target) + 1e-9);
   assert.ok(Math.abs(arm.target.y - top) < 1e-9, 'onto the top of the ball');
   assert.ok(on.palm.x > 0, 'with the arm on the ball’s side');
   assert.ok(up.down > 0.9 && on.down > 0.9, 'palm down');
+  // A ball raised for a shot: slapped at its height, and the palm goes on down toward his waist.
+  const raised = new Vector3(0.15, 2, 0.45),
+    raisedTop = raised.y + config.ball.radius;
+  const slap = pose(swipe.hit, raised);
+  assert.ok(Math.abs(arm.target.y - raisedTop) < 1e-9, 'onto the raised ball');
+  const through = pose((swipe.hit + swipe.duration) / 2, raised);
+  assert.ok(
+    arm.target.y < raisedTop - (raisedTop - waist) / 2 + 1e-9,
+    `halfway on toward his waist: ${arm.target.y.toFixed(2)} m`,
+  );
+  assert.ok(through.palm.y < slap.palm.y - 0.15, 'the palm swings on down through the ball');
   // Before and after the swipe the arm is the character's own.
   assert.equal(arm.weight(0), 0);
   assert.equal(arm.weight(swipe.duration), 0);

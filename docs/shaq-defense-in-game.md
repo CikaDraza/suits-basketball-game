@@ -19,10 +19,12 @@ parametar. Originalni model, walking klip i `importedWalk.ts` ostaju isti.
   zadržavaju njegovu pozu. RS ili Square/X contest preuzimaju ruke, prekidaju klip
   i ostavljaju niski stav.
 - **Izbijanje lopte na Square/X** (`src/game/entities/swipeArm.ts`): jedna ruka po
-  zamahu, 0,7 s (`defense.swipe`). Ruka koja zamahuje uzima kadar `overheadTime`
+  zamahu, 1,1 s (`defense.swipe`). Ruka koja zamahuje uzima kadar `overheadTime`
   (`poseFrame('overhead', …, ruka)`), druga kadar `spreadTime`. Arm IK zatim samo vodi
-  dlan: iznad lopte (`above`, 0,5 m) do `slapFrom` (0,28 s), pa odozgo dole na vrh
-  lopte do `hit` (0,49 s), dlanom nadole, i 15 cm dalje dok se ruka vraća. Driblovana
+  dlan: do `slapFrom` (0,45 s) na visinu glave, iznad lopte (najmanje `above`, 0,5 m),
+  pa za 0,2 s odozgo dole na vrh lopte do `hit` (0,65 s), dlanom nadole, i dalje ka
+  struku (najmanje 15 cm) dok se ruka vraća. Visine glave i struka su kosti `Head` i
+  `Hips` modela, kako igrač u tom trenutku stoji. Driblovana
   lopta se gađa na visini ruke koja dribla (`dribbleHandHeight`), a podignuta za šut
   na svojoj visini. Uspravan Shaq ne dohvata driblovanu loptu u visini kuka: ruka se
   ispruži ka njoj.

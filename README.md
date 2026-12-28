@@ -48,9 +48,10 @@ Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. 
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
 obe podignute ruke ometaju šut samo na vreme, ispred šutera i licem ka njemu (pravila su
-niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore iznad lopte, pa
-dlanom odozgo dole na nju (1,1 s po zamahu, dlan stiže na loptu posle 0,75 s, a sledeći
-zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
+niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore do visine
+glave, iznad lopte, pa dlanom odozgo dole na nju i dalje ka struku (1,1 s po zamahu; sam
+udarac od glave do lopte traje 0,2 s, pa dlan stiže na loptu posle 0,65 s, pre nego što CPU
+pusti šut posle 0,68 s; sledeći zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
 ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme ne menja
 ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Uspravan
 branilac ni držanim dugmetom ne ometa šut. U niskom stavu, dok ne zamahuje, držano dugme diže

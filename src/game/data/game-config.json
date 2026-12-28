@@ -552,7 +552,7 @@
     "swipe": {
       "duration": 1.1,
       "slapFrom": 0.45,
-      "hit": 0.75,
+      "hit": 0.65,
       "cooldown": 0.35,
       "moveScale": 0.25,
       "startReach": 1.8,
