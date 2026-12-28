@@ -34,7 +34,12 @@ import {
 } from './stickDirections';
 import type { SkillVector } from '../input/skillGesture';
 
-type Bodies = { players: (RapierRigidBody | null)[]; ball: RapierRigidBody | null };
+type Bodies = {
+  players: (RapierRigidBody | null)[];
+  ball: RapierRigidBody | null;
+  /** The players meet with these; their capsules pass through each other. */
+  torsos?: ({ handle: number } | null)[];
+};
 type Decision = { commandId: number; action: string; stage: string; reason?: string };
 type ResolvedInput = {
   x: number;
@@ -479,24 +484,27 @@ export const motionAudit = {
           executed(slot, movement.id, 'move', { evidence: 'measured-body-travel', distance });
         }
       }
-      world.contactPairsWith(body.collider(0), (other) => {
-        let touching = false;
-        world.contactPair(body.collider(0), other, (manifold) => {
-          if (manifold.numSolverContacts() > 0) touching = true;
-        });
-        if (touching)
-          pairs.push({
-            slot,
-            other:
-              bodies.players[1 - slot] &&
-              other.parent()?.handle === bodies.players[1 - slot]!.handle
-                ? 'opponent'
-                : bodies.ball && other.parent()?.handle === bodies.ball.handle
-                  ? 'ball'
-                  : 'environment',
-            collider: other.handle,
+      const torso = bodies.torsos?.[slot];
+      const own = torso ? [body.collider(0), world.getCollider(torso.handle)] : [body.collider(0)];
+      for (const collider of own)
+        world.contactPairsWith(collider, (other) => {
+          let touching = false;
+          world.contactPair(collider, other, (manifold) => {
+            if (manifold.numSolverContacts() > 0) touching = true;
           });
-      });
+          if (touching)
+            pairs.push({
+              slot,
+              other:
+                bodies.players[1 - slot] &&
+                other.parent()?.handle === bodies.players[1 - slot]!.handle
+                  ? 'opponent'
+                  : bodies.ball && other.parent()?.handle === bodies.ball.handle
+                    ? 'ball'
+                    : 'environment',
+              collider: other.handle,
+            });
+        });
     });
     const key = JSON.stringify(pairs);
     if (key !== lastContactKey) {

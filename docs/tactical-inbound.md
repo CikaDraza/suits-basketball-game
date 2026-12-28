@@ -25,8 +25,17 @@ branilac i dalje sam zatvara liniju u spuštenom stavu.
 
 Dodavanje uzima stvarni položaj tela iz Rapiera i poslednji animirani položaj
 šaka, preveden na trenutni položaj tela. Primalac i šake moraju biti unutar
-terena. Cilj se određuje pri izbačaju: lopta potom leti fizički, pa pomeranje
-primaoca može dovesti do promašenog hvatanja.
+terena. Cilj se određuje pri izbačaju: lopta potom leti fizički, pa primalac koji
+posle izbačaja promeni pravac može da promaši loptu.
+
+Primalac u trku dobija loptu ispred sebe, tamo gde će mu biti šake kad lopta
+stigne (`receiverTravel` u `Duel.ts`, `rampTravel` u `simulation/movement.ts`).
+Igra računa koliko će primalac preći do dolaska lopte ako nastavi da radi isto
+što radi u trenutku izbačaja. Ako drži LS, trči dalje. Ako je pustio LS, koči do
+zaustavljanja. Ubrzanje i kočenje su isti kao u kretanju. Trajanje leta zavisi od
+cilja, pa se cilj i let usklađuju u tri kruga (`leadRounds`). Ako primalac trči
+do linije, cilj ostaje na terenu: telo staje na liniji, a šake ga dočekuju sa ove
+strane. Lopta se hvata do 0.4 m od šaka (`catchRadius`).
 Dok su ruke spuštene ili jedna traži loptu, cilj je tačka prijema ispred grudi,
 izračunata iz stvarne pozicije tela. Poza hvatanja uključuje se tek kada lopta
 priđe primaocu. To sprečava dodavanje prema spuštenim šakama ili zamišljeno
@@ -53,20 +62,23 @@ Za Shaqa je to 0.93 m u stranu na 1.79 m, odnosno 2.53 m. Za Chucka je 0.85 m na
 stavu ostaje okrenut ka liniji, pa mu ruka ne beži za loptom. CPU primalac se
 pomera tako da baš ta ruka stigne na cilj.
 
-| Situacija pri izbačaju                                              | Rezultat                                                    |
-| ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Primalac pokazuje ruku levo ili desno                               | Dodavanje u grudi pravo u tu ruku, bez obzira na odbranu    |
-| Primalac pokazuje obe ruke gore                                     | Lob preko vrha u podignute ruke, vrh oko 3.8–4.0 m          |
-| Otvorena linija, uključujući odbranu između primaoca i koša         | Brzo dodavanje u grudi, uz kompenzaciju gravitacije         |
-| Odbrana zatvara liniju između aut linije i primaoca, blizu primaoca | Visoki lob preko odbrane, vrh oko 3.8 m                     |
-| Zatvorena linija i primalac unutar 2 m od obruča                    | Neprecizan lob prema tabli, fizički odskok i borba za loptu |
-| Branilac stoji kod lopte na aut liniji, do 1.5 m od nje             | Veliki lob, vrh 2.25 m iznad višeg kraja putanje            |
+| Situacija pri izbačaju                                              | Rezultat                                                         |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Primalac pokazuje ruku levo ili desno                               | Dodavanje u grudi pravo u tu ruku, osim preko branioca kod lopte |
+| Primalac pokazuje obe ruke gore                                     | Lob preko vrha u podignute ruke, vrh oko 3.8–4.0 m               |
+| Otvorena linija, uključujući odbranu između primaoca i koša         | Brzo dodavanje u grudi, uz kompenzaciju gravitacije              |
+| Odbrana zatvara liniju između aut linije i primaoca, blizu primaoca | Visoki lob preko odbrane, vrh oko 3.8 m                          |
+| Zatvorena linija i primalac unutar 2 m od obruča                    | Neprecizan lob prema tabli, fizički odskok i borba za loptu      |
+| Branilac stoji kod lopte na aut liniji, do 1.5 m od nje             | Veliki lob, vrh 2.25 m iznad višeg kraja putanje                 |
 
-Pokazana ruka ima prednost nad izborom prema odbrani. Lob na obe podignute ruke
-ide u dubokoj zoni pod košem i dalje prema tabli, kao rizičan lob.
+Pokazana ruka ima prednost nad izborom prema odbrani, osim kod branioca uz loptu.
+Lob na obe podignute ruke ide u dubokoj zoni pod košem i dalje prema tabli, kao
+rizičan lob.
 
-Branilac parkiran uz loptu dobija veliki lob (`spotGuardRadius`, `spotLobRise`),
-i kada primalac nije pokazao ruku i kada je pokazao obe ruke gore. Vrh je oko
+Branilac parkiran uz loptu uvek dobija veliki lob (`spotGuardRadius`, `spotLobRise`):
+kada primalac nije pokazao ruku, kada je pokazao obe ruke gore i kada je pokazao ruku
+levo ili desno. Tada lob pada u pokazanu ruku. Ranije je ruka u stranu dobijala
+dodavanje u grudi pravo kroz branioca kod lopte, pa ga je on presecao na R. Vrh je oko
 4.55 m, a let traje oko 1.15 s. R ga ne preseca dok se penje. Na silasku branilac
 može da ga preseče samo ako stigne do primaoca. Pravilo dubokog loba pod košem ima
 prednost i ovde.

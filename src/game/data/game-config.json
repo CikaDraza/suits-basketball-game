@@ -29,10 +29,11 @@
     "smashCost": 18,
     "flopCost": 12,
     "shotCost": 8,
+    "blockJumpCost": 50,
+    "blockJumpEnergy": 90,
     "recovery": 24,
     "slowRecovery": 12,
     "exhaustedThreshold": 15,
-    "exhaustedSpeed": 0.42,
     "postSpeed": 0.74,
     "postImpulse": 4.8,
     "normalImpulse": 1.8,
@@ -44,16 +45,15 @@
     "mashRecovery": 0.48,
     "stunDuration": 1.2,
     "tripDistance": 1.45,
-    "fumbleInterval": 2.7,
-    "fumbleChance": 0.48,
     "bumpCooldown": 0.5,
     "bumpRecoil": 0.3,
+    "walkContactSpeed": 1,
+    "contactFriction": 0.6,
     "modeCooldown": 0.22,
     "minMove": 0.15,
     "jukeImpulse": 1.6,
     "drainThreshold": 0.5,
     "chargingSpeed": 0.35,
-    "exhaustedPush": 0.4,
     "spinEndRetention": 0.3,
     "spinTurnRate": 15
   },
@@ -93,7 +93,6 @@
         "set": 3.5,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 12,
         "turnTime": 0.25
       },
       "layupJumper": {
@@ -102,7 +101,6 @@
         "forehead": 3.09,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 8,
         "turnTime": 0.25
       },
       "runningFloater": {
@@ -111,13 +109,20 @@
         "set": 3.4,
         "end": 3.6,
         "releaseRate": 1.25,
-        "offAim": 30,
         "turnTime": 0.25,
         "armsFrom": 2.45,
         "armsBlend": 0.25
       },
-      "baseline": { "turnFrom": 2.95, "turnTime": 0.3, "beside": 0.5, "alongSpeed": 0.5 },
+      "baseline": {
+        "turnFrom": 2.75,
+        "turnTime": 0.2,
+        "beside": 0.5,
+        "alongSpeed": 0.5,
+        "rate": 1.25
+      },
       "jab": { "from": 2.05, "to": 2.45, "blendOut": 0.12 },
+      "openPace": 1.5,
+      "paceBlend": 0.1,
       "maxSpeed": 4,
       "blendIn": 0.15,
       "blendOut": 0.3
@@ -187,7 +192,6 @@
       "defensiveSpread": 0.16,
       "postSpread": 0.15,
       "reachSlack": 0.985,
-      "braceSway": 0.03,
       "braceLean": 0.14,
       "movingDrop": 0.07,
       "maxReachDrop": 0.1,
@@ -251,7 +255,11 @@
     "halfHeight": 0.5,
     "floorFriction": 0.8,
     "ballRestitution": 0.72,
-    "contactPadding": 0.23
+    "contactPadding": 0.23,
+    "torso": {
+      "shaq": { "halfWidth": 0.42, "halfDepth": 0.25, "bottom": 1.0, "top": 1.85 },
+      "chuck": { "halfWidth": 0.42, "halfDepth": 0.26, "bottom": 0.95, "top": 1.72 }
+    }
   },
   "ai": {
     "reaction": 0.2,
@@ -277,7 +285,12 @@
     "holdRead": 0.45,
     "jabChance": 0.55,
     "jabTap": 0.05,
-    "jabPause": 0.3
+    "jabPause": 0.3,
+    "blockChance": 0.6,
+    "blockRange": 1.6,
+    "blockEarliest": 0.2,
+    "blockLatest": 0.6,
+    "blockCloseout": 0.6
   },
   "shots": {
     "raiseDuration": 1.05,
@@ -291,7 +304,6 @@
     "floaterArc": 4.2,
     "contestPenalty": 0.38,
     "distancePenalty": 0.045,
-    "exhaustionPenalty": 0.3,
     "dunkRange": 1.85,
     "dunkEnergy": 18,
     "dunkAccuracy": 0.99,
@@ -319,7 +331,33 @@
     "dunkSlamVelocity": -7,
     "dunkSlam": 0.09,
     "hangPull": 0.075,
-    "rimClank": 3
+    "rimClank": 3,
+    "block": { "reachRatio": 1.33, "reach": 0.8, "minLift": 0.08, "kick": 3.2, "lift": 1.2 },
+    "jumpBlock": {
+      "along": 1.4,
+      "aside": 0.7,
+      "inWay": 0.5,
+      "height": 0.1,
+      "lowTiming": 0.8,
+      "crouchTiming": 0.6,
+      "landingTiming": 0.3,
+      "penalty": 0.4,
+      "swatAt": 0.08,
+      "swat": 4.5,
+      "swatLift": -0.5
+    },
+    "openLayup": { "range": 3.2, "clear": 1.6, "early": 0.1, "late": 0.15, "accuracy": 0.9 },
+    "driveDunk": { "range": 2.3, "lane": 1, "startWithin": 3.4 },
+    "closedPath": { "rimDistance": 1.5, "band": 0.2 },
+    "contest": {
+      "groundShare": 0.2,
+      "fullReach": 1.8,
+      "reach": 2.7,
+      "inLine": 0.8,
+      "offLine": 1.6,
+      "facing": 0.7,
+      "raise": 0.25
+    }
   },
   "ball": {
     "radius": 0.13,
@@ -409,7 +447,8 @@
       "boardOvershoot": 0.25,
       "boardAimAboveRim": 0.12,
       "boardLateralFactor": 0.6,
-      "catchRadius": 0.22,
+      "catchRadius": 0.4,
+      "leadRounds": 3,
       "interceptRadius": 0.65,
       "interceptWindow": 0.25,
       "interceptReachAboveHead": 0.3,
@@ -508,15 +547,26 @@
   },
   "defense": {
     "swipe": {
-      "duration": 0.7,
-      "slapFrom": 0.28,
-      "hit": 0.49,
+      "duration": 1.1,
+      "slapFrom": 0.45,
+      "hit": 0.75,
+      "cooldown": 0.35,
+      "moveScale": 0.25,
+      "startReach": 1.8,
       "reach": 1.3,
       "moved": 0.3,
       "markFor": 2,
       "shotSlapChance": 0.5,
       "above": 0.5,
-      "dribbleHandHeight": 0.85
+      "dribbleHandHeight": 0.85,
+      "keepChance": 0.5,
+      "tipStagger": 0.3,
+      "knockSide": 0.7,
+      "knockSpeed": 4,
+      "knockSpread": 0.35,
+      "knockDrop": 1,
+      "recover": 0.9,
+      "chase": 1.5
     },
     "hands": {
       "waveRate": 2.5,
@@ -531,13 +581,15 @@
       "pushCooldown": 0.75,
       "pushRange": 1.3,
       "pushMinFacing": 0.6,
-      "pushSpeed": 1.8,
+      "pushSpeed": 2.8,
       "pushRecovery": 0.42,
       "forearmRange": 1.2,
       "forearmCycle": 1.5,
       "forearmContactTime": 0.25,
       "forearmContactEnd": 0.55,
-      "forearmSpeed": 1,
+      "forearmSpeed": 1.3,
+      "forearmLean": 1,
+      "stanceLean": 1.5,
       "nudgeDuration": 0.45,
       "nudgeLean": 0.24,
       "plantedBumpScale": 0.32,
@@ -551,6 +603,26 @@
       "braceContactLean": 0.15,
       "bracePress": 0.09,
       "braceSink": 0.08
+    },
+    "support": {
+      "enterAngle": 45,
+      "exitAngle": 55,
+      "enterOffset": 0.25,
+      "exitOffset": 0.33,
+      "releaseGap": 0.04
+    },
+    "guardFacing": {
+      "enter": 0.5,
+      "exit": -0.17,
+      "nearRim": 0.6
+    },
+    "stanceAssist": {
+      "strength": 1,
+      "range": 1.5,
+      "duration": 0.15,
+      "maxCorrection": 6,
+      "approachCone": 25,
+      "sideSwitch": 30
     },
     "guardRange": 3.2,
     "denyBallBias": 0.6,

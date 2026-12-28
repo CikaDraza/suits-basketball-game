@@ -11,16 +11,27 @@ import { createImportedDefense } from '../src/game/entities/importedDefense';
 import { createSwipeArm } from '../src/game/entities/swipeArm';
 import { createDefaultProfile } from '../src/game/input/controlBindings';
 import type { Fighter } from '../src/game/simulation/types';
-import { connectPads, court, dt, input, restY } from './helpers/court';
+import { connectPads, court, dt, input, restY, worldToStick } from './helpers/court';
 import { loadCharacter } from './helpers/loadCharacter';
 
 const swipe = config.defense.swipe;
 
-/** A seed whose first draw of the duel's random numbers `wanted` accepts. */
-function seedFor(wanted: (draw: number) => boolean) {
-  for (let seed = 1; ; seed++)
-    if (wanted(((Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)) return seed;
+/** A seed whose first draws of the duel's random numbers `wanted` accept, in turn. */
+function seedFor(...wanted: ((draw: number) => boolean)[]) {
+  for (let seed = 1; ; seed++) {
+    let next = seed;
+    if (
+      wanted.every((accepts) => {
+        next = (Math.imul(1664525, next) + 1013904223) >>> 0;
+        return accepts(next / 4294967296);
+      })
+    )
+      return seed;
+  }
 }
+/** The draws that knock the ball away for good, and that only tip it back to its man. */
+const away = (draw: number) => draw >= swipe.keepChance;
+const tip = (draw: number) => draw < swipe.keepChance;
 
 /**
  * Shaq guards Chuck, who has the ball `gap` metres in front of him (or with his back to him):
@@ -84,15 +95,113 @@ test('the first swipe at a dribble only finds it: the second, at the same hand a
   const { p, until } = await guard(t, 'dribble');
   assert.equal(duel.ballControl.mode, 'dribble');
   const steals = duel.steals;
+  const knock = seedFor(away);
   input().setAction('actionA', true);
   assert.ok(until(() => p.swipe !== null));
   const first = p.swipe!;
   assert.ok(until(() => first.hit));
   assert.equal(duel.owner, 1, 'the first swipe does not take it');
   assert.ok(p.swipeMark, 'it marks the hand and the spot');
-  assert.ok(until(() => p.swipe !== first && p.swipe !== null && p.swipe.hit));
+  assert.ok(
+    until(() => {
+      duel.seed = knock;
+      return p.swipe !== first && p.swipe !== null && p.swipe.hit;
+    }),
+  );
   assert.equal(duel.steals, steals + 1, 'the second one does');
   assert.notEqual(duel.owner, 1);
+});
+
+test('a dribble knocked away is slapped down into the court past the defender on the swiping hand’s side; the stripped man is off balance and the defender comes up with it, no button needed', async (t) => {
+  const { p, o, step, until } = await guard(t, 'dribble');
+  const steals = duel.steals;
+  const knock = seedFor(away);
+  input().setAction('actionA', true);
+  let hand: number | null = null;
+  assert.ok(
+    until(() => {
+      duel.seed = knock;
+      if (p.swipe) hand = p.swipe.hand;
+      return duel.steals > steals;
+    }, 4),
+  );
+  // He lets go of the button: the ball he knocked away is his to take all the same.
+  input().setAction('actionA', false);
+  const from = { ...duel.ball };
+  const v = { x: 0, y: 0, z: 0 };
+  step(1);
+  v.x = duel.ball.x - from.x;
+  v.y = duel.ball.y - from.y;
+  v.z = duel.ball.z - from.z;
+  // Toward him, and past the side of the hand that swiped (+1 his left), down at the court.
+  const toward = (p.x - from.x) * v.x + (p.z - from.z) * v.z;
+  const side = Math.cos(p.angle) * v.x - Math.sin(p.angle) * v.z;
+  assert.ok(toward > 0, `the ball heads toward the defender (${toward})`);
+  assert.equal(Math.sign(side), hand === 0 ? 1 : -1, 'on the swiping hand’s side');
+  assert.ok(v.y < 0, 'slapped down');
+  const speed = Math.hypot(v.x, v.z) / dt;
+  assert.ok(speed > 0.9 * swipe.knockSpeed, `knocked hard: ${speed.toFixed(2)} m/s`);
+  assert.equal(duel.tips, 0);
+  assert.ok(o.strippedUntil > duel.time, 'the dribbler is off balance');
+  // Chuck, a CPU, would take any ball in reach: off balance he cannot, and Shaq gets there.
+  let chuckHadIt = false;
+  assert.ok(
+    until(() => {
+      chuckHadIt ||= duel.owner === 1;
+      return duel.owner >= 0;
+    }, 2),
+  );
+  assert.equal(chuckHadIt, false);
+  assert.equal(duel.owner, 0, 'the defender recovered it');
+});
+
+test('half the time a swipe that knocks the dribble out of his hands only tips it: the ball comes back to him, slapped into the floor, and he is off balance a moment', async (t) => {
+  const { p, o, until, step } = await guard(t, 'dribble');
+  const steals = duel.steals,
+    tips = duel.tips;
+  const keep = seedFor(tip);
+  input().setAction('actionA', true);
+  let at = -1;
+  assert.ok(
+    until(() => {
+      duel.seed = keep;
+      if (duel.tips > tips && at < 0) at = duel.time;
+      return duel.tips > tips;
+    }, 4),
+  );
+  input().setAction('actionA', false);
+  assert.equal(duel.steals, steals, 'no steal');
+  assert.equal(duel.owner, 1, 'still his');
+  assert.equal(duel.ballState, 'held');
+  assert.equal(o.handling, 'dribble');
+  assert.ok(duel.ballControl.phase < 0.1, 'the slap starts the ball on a new bounce');
+  assert.ok(o.staggerUntil > duel.time, 'off balance');
+  assert.ok(o.nudgedAt === duel.time, 'his upper body thrown along the slap');
+  assert.equal(p.swipeMark, null, 'the next swipe starts over');
+  // He dribbles on.
+  step(Math.round(1 / dt));
+  assert.equal(duel.owner, 1);
+  assert.equal(duel.steals, steals);
+});
+
+test('a swipe that tips a ball going up for a shot knocks the shot off him: it never goes up, and the ball is his again', async (t) => {
+  const { p, o, step, until } = await guard(t, 'shot');
+  const keep = seedFor((draw) => draw < swipe.shotSlapChance, tip);
+  const shots = duel.shots,
+    tips = duel.tips;
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null));
+  const slap = p.swipe!;
+  while (!slap.hit) {
+    duel.seed = keep;
+    step(1);
+  }
+  assert.equal(duel.tips, tips + 1);
+  assert.equal(o.charge, 0, 'the shot is knocked off him');
+  assert.equal(duel.owner, 1);
+  assert.equal(duel.ballState, 'held');
+  step(Math.round(0.5 / dt));
+  assert.equal(duel.shots, shots, 'nothing went up');
 });
 
 test('a dribbler who moves the ball between the swipes keeps it, until he stops again', async (t) => {
@@ -109,7 +218,13 @@ test('a dribbler who moves the ball between the swipes keeps it, until he stops 
   assert.equal(duel.steals, steals, 'the ball moved: the second swipe only finds it again');
   assert.equal(duel.owner, 1);
   // Standing on with it there, the third swipe takes it.
-  assert.ok(until(() => p.swipe !== second && p.swipe !== null && p.swipe.hit));
+  const knock = seedFor(away);
+  assert.ok(
+    until(() => {
+      duel.seed = knock;
+      return p.swipe !== second && p.swipe !== null && p.swipe.hit;
+    }),
+  );
   assert.equal(duel.steals, steals + 1);
 });
 
@@ -155,10 +270,55 @@ test('a ball held facing him is swiped at with the right hand, then the left, an
   const { swipes } = await guard(t, 'hold');
   const keep = seedFor((draw) => draw > 0.5);
   input().setAction('actionA', true);
-  const hands = swipes(swipe.duration * 3 - dt * 3, () => (duel.seed = keep));
+  const hands = swipes(swipe.duration * 3 + swipe.cooldown * 2 - dt * 3, () => (duel.seed = keep));
   assert.deepEqual(hands, [1, 0, 1]);
   assert.equal(duel.owner, 1);
   assert.ok(config.ai.stealChance * config.handling.holdStealFactor < 0.1);
+});
+
+test('a swipe takes its time, and the next one waits a moment after it', async (t) => {
+  const { p, step } = await guard(t, 'hold');
+  const keep = seedFor((draw) => draw > 0.5);
+  input().setAction('actionA', true);
+  const starts: number[] = [];
+  let last: Fighter['swipe'] = null;
+  for (let tick = 0; tick < Math.round(3 / dt); tick++) {
+    duel.seed = keep;
+    step(1);
+    if (p.swipe && p.swipe !== last) starts.push(duel.time);
+    last = p.swipe;
+  }
+  assert.ok(starts.length >= 2, `${starts.length} swipes`);
+  assert.ok(swipe.duration >= 1, 'a swing the eye can follow');
+  for (let k = 1; k < starts.length; k++)
+    assert.ok(
+      starts[k] - starts[k - 1] >= swipe.duration + swipe.cooldown - 1.5 * dt,
+      `${(starts[k] - starts[k - 1]).toFixed(2)} s between swipes`,
+    );
+});
+
+test('while he swipes he is all but rooted to the spot: the stick carries him at a quarter of his speed, and no sprint', async (t) => {
+  const { p, step, until } = await guard(t, 'hold');
+  const keep = seedFor((draw) => draw > 0.5);
+  // Stepping off to his left, on a held sprint.
+  const left = worldToStick(Math.cos(p.angle), -Math.sin(p.angle));
+  input().setAxis(left.x, left.z);
+  input().setAction('sprint', true);
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null && p.swipe.time > 0.3));
+  duel.seed = keep;
+  const swiping = Math.hypot(p.moveVX, p.moveVZ);
+  assert.equal(p.sprinting, false);
+  assert.ok(
+    swiping <= config.player.shaq.speed * swipe.moveScale + 0.01,
+    `${swiping.toFixed(2)} m/s while swiping`,
+  );
+  // Done swiping, he goes again at his speed.
+  input().setAction('actionA', false);
+  assert.ok(until(() => p.swipe === null));
+  step(Math.round(0.6 / dt));
+  const free = Math.hypot(p.moveVX, p.moveVZ);
+  assert.ok(free > 2 * swiping + 0.5, `${free.toFixed(2)} m/s after it`);
 });
 
 test('the button does nothing while he holds the ball with his back to the defender', async (t) => {
@@ -171,7 +331,7 @@ test('the button does nothing while he holds the ball with his back to the defen
 
 test('a swipe slaps down at a ball going up for a shot and may knock it loose', async (t) => {
   const { p, o, step, until } = await guard(t, 'shot');
-  const strip = seedFor((draw) => draw < swipe.shotSlapChance);
+  const strip = seedFor((draw) => draw < swipe.shotSlapChance, away);
   const steals = duel.steals;
   input().setAction('actionA', true);
   assert.ok(until(() => p.swipe !== null));
@@ -239,4 +399,36 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame, then
   // Before and after the swipe the arm is the character's own.
   assert.equal(arm.weight(0), 0);
   assert.equal(arm.weight(swipe.duration), 0);
+});
+
+test('out of reach of the ball the button leaves his body alone: running, he keeps his speed, his way and his facing, and goes on into the swipe once in reach', async (t) => {
+  const { p, opponent, step, until } = await guard(t, 'hold', { gap: 5 });
+  // On a held sprint, across in front of Chuck, well out of reach.
+  const across = worldToStick(1, 0);
+  input().setAxis(across.x, across.z);
+  input().setAction('sprint', true);
+  step(Math.round(0.8 / dt));
+  assert.equal(p.sprinting, true);
+  const speed = Math.hypot(p.moveVX, p.moveVZ);
+  input().setAction('actionA', true);
+  for (let tick = 0; tick < Math.round(0.6 / dt); tick++) {
+    step(1);
+    const far = Math.hypot(p.x - opponent.translation().x, p.z - opponent.translation().z);
+    if (far <= swipe.startReach) break;
+    assert.equal(p.mode, 'idle', 'no stance or contest pose of the body');
+    assert.equal(p.swipe, null, 'no swipe out of reach');
+    assert.equal(p.sprinting, true, 'still running');
+    assert.ok(Math.hypot(p.moveVX, p.moveVZ) > speed - 0.05, 'at his speed');
+    // He faces where he runs, not round at the man with the ball.
+    assert.ok(Math.sin(p.angle) > 0.97, `facing ${p.angle.toFixed(2)} rad`);
+  }
+  assert.equal(p.stanceContest, true, 'held, it still contests a shot');
+  // Steered at Chuck, within reach the swipe goes.
+  const at = worldToStick(opponent.translation().x - p.x, opponent.translation().z - p.z);
+  input().setAxis(at.x, at.z);
+  assert.ok(
+    until(() => p.swipe !== null, 3),
+    'in reach he swipes',
+  );
+  assert.equal(p.mode, 'idle');
 });

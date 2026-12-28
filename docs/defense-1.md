@@ -26,12 +26,24 @@ with the holder's back to the defender the button does nothing. A ball raised fo
 shot is slapped at its height and goes loose half the time. The CPU defender keeps
 its original steal rule and contest arms.
 
-Body contact: the bump waits for the bodies to touch, their capsules within
-`bodyContactSkin` (4 cm). Contact range (`contactPadding`, 23 cm) only readies the arms,
-lean and hips (`contactCloseness`). The bump acts along the line between the centres,
-scaled by how square the drive is to it (`into / speed`): head-on in full, past a shoulder
-a little. The driver gives back `player.bumpRecoil` of his drive, which bends his path past
-a shoulder. One bump per drive: `Fighter.bumpReady` is spent on a bump and re-armed only
+Body contact: the players meet torso to torso (`physics/bodyShape.ts`). Each torso is a box
+rounded all round, `physics.torso[legend]`: as wide as the capsule, as deep as the jacket,
+from the hips to the shoulders, turned with the player every tick. The capsules no longer
+collide with each other; they stand the players on the floor and take the ball. A ball held
+in both hands in front of the chest is a guard collider, solid to the other torso. Gaps and
+directions come from `torsoContact`: across the closest points of the two shoulder lines,
+so chest to chest the direction goes straight through the chests and a drive leaning on
+them does not slide off. The bump waits for the torsos to touch, within
+`bodyContactSkin` (4 cm), and only a sprint or a back-down (`mode === 'post'`) bumps: a
+plain walk only rubs, its stick into the other capped at `player.walkContactSpeed`. Whatever
+of a stick is capped presses the bodies together, and `player.contactFriction` of that holds
+back sliding along the other: leaning in hard he stays on him, brushing past he hardly
+slows. Contact range (`contactPadding`, 23 cm of torso gap) only readies the arms, lean and
+hips (`contactCloseness`). The bump acts across the torsos' closest points, scaled by how
+square the drive is to it (`into / speed`): head-on in full, past a shoulder a little. The
+driver gives back `player.bumpRecoil` of his drive, at most of a walk, which bends his path
+past a shoulder. A sprint stopped by a set defender stops on the spot, and does not run in
+again faster than `pressureApproachSpeed` while it is still near him. One bump per drive: `Fighter.bumpReady` is spent on a bump and re-armed only
 when the driver eases off (`minMove`), so steady pressure leans without repeated impulses;
 `bumpCooldown` still spaces them. A set defender (charge stance, forearm bar in contact,
 or the low stance square to the driver) stops the drive: touching him, the driver's stick
@@ -279,6 +291,21 @@ not change, and nothing moves without a fresh measured contact. Shaq against Chu
 **Reaction.** A forearm rocks the opponent's upper body for 0.45 s and leaves him his feet and
 controls. A shove still staggers him for 0.42 s, but he keeps his facing. Before, he spun
 toward the pusher, half a turn when shoved in the back.
+
+Since 2026-12-27 the envelope is as deep as the jacket the players collide with
+(`physics.torso[legend].halfDepth`, 0.25 m for Shaq, 0.26 m for Chuck; it was 0.336 m), so
+hands and forearms count as touching where they meet the suit, not 9 cm in front of it. A
+shove that lands rocks the upper body back the way the hands push (the forearm's 0.45 s
+nudge) before the stagger tips it forward to catch the steps, and `pushSpeed` is 2.8 m/s
+(was 1.8): Shaq throws Chuck about 0.85 m.
+
+A forearm resting on the opponent (`brace` or `forearm`, measured on his suit) is contact as
+much as a chest: it caps his drive into the defender at `pressureApproachSpeed` before the
+chests meet, and the capped part's rub holds back sliding (`contactFriction`), while a move
+across the forearm goes by at full pace. While it touches, a held forearm leans him off at
+`forearmLean` (1 m/s², 0.2 m/s once the knock decays), and each filmed repeat still pushes
+once, at `forearmSpeed` 1.3 m/s (was 1.0). A push that puts him out of reach needs the
+defender to step up for the next.
 
 **Chuck** has no recordings. His forearm push is procedural, from the same arm solver as his
 brace, and his shove is unchanged (it lands up to 0.98 m).

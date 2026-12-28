@@ -102,14 +102,35 @@ Kako teče:
   `src/game/data/shaq-moves.json`.
 - Ako pustiš tokom koraka, koraci se završe i igrač stane sa loptom u rukama, bez šuta i bez
   finte.
-- Telo ide putanjom kukova iz snimka. Ako bi lopta otišla više od `offAim` od koša (dvokorak
-  12°, floater 30°), koraci se okrenu ka košu za ostatak. Kod dva koraka u šut meri se kuda
-  gledaju kukovi kada lopta ode (8°), kao kod klasičnog šuta, gde kukovi gledaju u koš.
+- Ako držiš □/X ili RS i posle zelenog polja, igrač ne ostaje na poslednjem koraku. Kad snimak
+  stigne do vrha podizanja (`set`) ili se metar napuni, šut ode sam, sa metrom gde je tada.
+  Dvokorak (polaganje ili dva koraka u šut) tada prelazi u zakucavanje ako je igrač bliže od
+  2,3 m od obruča, ima snage i put je otvoren. Isto važi za hook i floater. Dugme koje je i
+  dalje držano posle toga ne radi ništa dok se ne pusti.
+- Telo ide putanjom kukova iz snimka. Dvokorak pravo ka košu (polaganje, dva koraka u šut i
+  floater iz trka) ide pravo na koš, a kukovi na oba koraka gledaju u koš. Igrač već gleda u
+  koš, pa se na koracima ne okreće: okret kukova iz snimka se tu ne igra, a nagib i uvijanje
+  trupa ostaju. Ako je pre dvokoraka gledao na drugu stranu, okrene se ka košu za `turnTime`
+  (0,25 s).
+- Polaganje se u vazduhu okreće kao u snimku (`airTurn` u `shotMoves.ts`): od trenutka kad je
+  lopta kod čela telo prati okret kukova iz snimka, desnom rukom ulevo, levom udesno, do oko
+  46° na vrhu. Tako ruka sa loptom ide ka košu, kao u snimku, i ramena ostaju uz nju. Bez tog
+  okreta kukovi su ostajali na košu, a ruka iz snimka je išla oko 40° u stranu, uz trup nagnut
+  unazad, pa je izgledalo da baca loptu iza leđa. Kosti se ne menjaju, okreće se samo celo
+  telo. Dva koraka u šut i floater iz trka i u vazduhu ostaju okrenuti ka košu.
+- Leva palica bira samo pravac dvokoraka. Dok je držana, igrača ne okreće i ne pomera kroz
+  korake, šut i doskok. Čim se pokret završi, ista držana palica ga odmah vodi, bez puštanja:
+  posle promašaja može odmah da potrči za loptom ili nazad u odbranu.
 - Luk: dvokorak upola niže od klasičnog šuta (`shots.layupArcScale` 0,5, blizu koša
   `shots.hookArc` puta 0,5), dva koraka u šut kao klasičan šut, floater visok
   (`shots.floaterArc`). Nijedan ne prelazi u zakucavanje.
 - Snimak je dvokorak iz mesta, pa su koraci sporiji od sprinta (oko 1,5–2,5 m/s uz 1,25).
   Brzinu menja `rate` u `animation.moves.layup`, `layupJumper` i `runningFloater`.
+- Dvokorak pravo ka košu bez kontakta sa braniocem ide još 1,5 puta brže
+  (`animation.moves.openPace`): koraci, podizanje i metar sa njim, pa i izbačaj. Uz kontakt
+  (tela se dodiruju ili je podlaktica branioca na njemu) ide brzinom snimka, jer branilac pruža
+  otpor. Prelaz između te dve brzine traje oko `paceBlend` (0,1 s). Zeleno polje ostaje isto na
+  metru, pa je pri bržem dvokoraku i kraće u sekundama. Bočni dvokorak ne menja brzinu.
 
 ## Dvokorak uz osnovnu liniju
 
@@ -126,17 +147,58 @@ kretanja, a telo se ka košu okrene tek pri šutu:
   Ispred koša levo je +z.
 - Ako stoji pored koša, pa levo i desno od koša nisu uz osnovnu liniju (`baseline.beside`),
   koraci idu ka košu, a ruku bira RS.
-- Na početku se telo za `baseline.turnTime` (0,3 s) okrene u pravac koraka. Oba koraka idu
+- Na početku se telo za `baseline.turnTime` (0,2 s) okrene u pravac koraka. Oba koraka idu
   pravo uz osnovnu liniju, kao u snimku, i putanja se ne savija ka košu ni posle šuta.
-- Kad je druga noga na podu (`baseline.turnFrom`, 2,95 s snimka), telo se okrene ka košu,
-  tako da u trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš. Ugao
-  se računa unapred, iz mesta do kog ga koraci odnesu do zelenog polja.
+- Tokom drugog koraka (od `baseline.turnFrom`, 2,75 s snimka) telo se postepeno okrene ka
+  košu, tako da u trenutku kada lopta stigne do čela (zeleno polje) ramena gledaju pravo u koš.
+  Okret je razvučen na ceo drugi korak: najviše oko 14° po frejmu, upola sporije nego ranije.
+  Ugao se računa unapred, iz mesta do kog ga koraci odnesu do zelenog polja.
 - Od zelenog polja do kraja ramena drže pravac koša: telo se u vazduhu ne okreće dalje sa
   snimkom, pa pri šutu ramena gledaju u koš (test: najviše 10° odstupanja kroz celo zeleno
   polje, a do druge noge ramena ostaju uz osnovnu liniju).
+- Ovaj dvokorak ide 25% brže od pravog (`baseline.rate` 1,25 puta `layup.rate` 1,25, snimak
+  1,5625 s po sekundi). Zeleno polje ostaje kad lopta stigne do čela, 0,55 s metra, pa metar
+  kreće skoro odmah i oba koraka se odigraju dok se puni.
 - U reketu je to polaganje, van reketa dva koraka u klasičan šut. U dometu zakucavanja ostaje
   polaganje.
 - Bez sprinta RS levo ili desno ostaje hook.
+
+### Zakucavanje iz dvokoraka
+
+Šut počet RS-om ka košu uz držan sprint (`driveDunk`) se, dok se palica drži, sam pretvara u
+zakucavanje kada metar dođe do zelenog polja (lopta kod čela, druga noga dole), ako:
+
+- je igrač bliže od `driveDunk.range` (2,3 m) od obruča; dvokorak iz reketa ga do zelenog
+  dovede oko 1,75 m bliže (sa 3,4 m start je 1,66 m od obruča u zelenom, sa 4,2 m 2,45 m);
+- je put otvoren: branilac je dalje od `driveDunk.lane` (1 m) od linije igrač–obruč;
+- ima dovoljno energije za zakucavanje (`dunkEnergy`).
+
+Tada snimak dvokoraka staje i ide zakucavanje (`mode: 'dunk'`): skok sa loptom do obruča, obe
+ruke, držanje obruča i povlačenje konstrukcije. Branilac ga i dalje može blokirati skokom.
+Ako uslov nije ispunjen, ostaje običan dvokorak: šut ide kada se palica pusti. Isto važi i za
+klasičan šut (bez snimka, npr. Chuck) uz R1 i RS ka košu.
+
+Ako je put otvoren, a igrač je dalje od `driveDunk.startWithin` (3,4 m) od obruča, dvokorak
+ne kreće odmah: igrač nastavlja driblingom i sprintom pravo ka košu, i bez leve palice, dok ne
+stigne na 3,4 m. Tada ulazi u dvokorak i zakucava u zelenom polju. Ako se put zatvori dok ide
+ka košu (branilac uđe u pojas od 1 m oko linije), dvokorak kreće odmah, sa mesta gde je. Ako
+pusti RS pre dvokoraka, nastavlja dribling bez šuta. Ovo važi samo za RS. □/X uz sprint
+odmah ulazi u dvokorak.
+
+Dvokorak držan do kraja (`heldThrough`) ode sam na vrhu snimka. U zakucavanje prelazi samo
+dvokorak pravo ka košu (`layupSide` 0) koji tada ispunjava gornje uslove. Bočni dvokorak, RS
+levo ili desno od koša, nikad ne zakucava: igrač šutira na vrhu koraka, okrenut košu, sa
+preciznošću koju metar tada ima. Metar je tada na oko 0,81. Blizu otvorenog koša to je još u
+širem zelenom polju (90%), a uz ometanje je to kraj običnog zelenog polja.
+
+### Otvoren dvokorak blizu koša
+
+Svaki dvokorak (polaganje, dva koraka u šut, floater iz trka) bliže od `openLayup.range`
+(3,2 m) od obruča, kada je branilac dalje od `openLayup.clear` (1,6 m) i ne ometa (ruke gore,
+stav, skok), ima šire zeleno polje: `openLayup.early` (0,1 s) ranije i `openLayup.late`
+(0,15 s) kasnije. Metar na ekranu ga tako i crta. Pušten u tom zelenom, šut ulazi bar u
+`openLayup.accuracy` (90%) slučajeva. Pre zelenog je i dalje finta. Uslov se proverava svaki
+tick dok se metar puni i pri puštanju.
 
 Chuck nema snimljene poteze: iz sprinta je i dalje klasičan šut. CPU ne trči sa loptom, pa ni
 ne ulazi u dvokorak. Tastatura nema dugme za sprint.

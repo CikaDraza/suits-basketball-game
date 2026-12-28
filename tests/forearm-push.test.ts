@@ -4,13 +4,13 @@ import { config } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
 import { rightStickDebug } from '../src/game/input/rightStickDebug';
 import { chestTarget, forearmContacts } from '../src/game/simulation/defensivePush';
-import { connectPads, court, distance, dt, input, restY } from './helpers/court';
+import { connectPads, court, distance, dt, input, restY, worldToStick } from './helpers/court';
 
 const hands = config.defense.hands;
 
 /** Shaq faces a Chuck who stands with the ball, `gap` metres in front of him or behind his back. */
 async function duelAt(t: TestContext, gap: number, behind = false, inbound = false) {
-  connectPads(t); // a second player who does nothing, so the CPU cannot walk away
+  const [, pad] = connectPads(t); // a second player who does nothing, so the CPU cannot walk away
   const court1v1 = await court(t, true);
   const { player, setup, step } = court1v1,
     opponent = court1v1.opponent!;
@@ -70,17 +70,29 @@ async function duelAt(t: TestContext, gap: number, behind = false, inbound = fal
   };
   input().setSkillAxis(0, 0, 'down');
   step(2);
-  return { p, o, opponent, place, run, stick, shove };
+  /** Chuck's stick (the second pad), in world terms. */
+  const drive = (x: number, z: number) => {
+    const s = worldToStick(x, z);
+    pad.axes[0] = s.x;
+    pad.axes[1] = -s.z;
+  };
+  return { p, o, player, opponent, place, run, stick, shove, drive };
 }
 
 test('a stick held next to the opponent pushes once per filmed repeat, weaker than the shove', async (t) => {
-  const { p, o, opponent, run, stick } = await duelAt(t, 0.9);
+  const { p, o, opponent, place, run, stick } = await duelAt(t, 0.9);
   const hits: number[] = [];
-  const start = opponent.translation();
+  let pushedOff = 0;
   stick(true);
-  run(hands.forearmCycle + hands.forearmContactEnd, 0, () => {
-    if (duel.forearmPushes > hits.length) hits.push(duel.time - p.forearmSince!);
-  });
+  // Each push puts him out of reach: Shaq steps up after him for the next.
+  for (const repeat of [0, 1]) {
+    const start = opponent.translation();
+    run(repeat === 0 ? hands.forearmContactEnd : hands.forearmCycle, 0, () => {
+      if (duel.forearmPushes > hits.length) hits.push(duel.time - p.forearmSince!);
+    });
+    pushedOff = Math.max(pushedOff, distance(start, opponent.translation()));
+    place(0.9);
+  }
   assert.equal(p.defenseHands, 'forearm');
   assert.equal(duel.defensePushes, 0);
   assert.equal(hits.length, 2);
@@ -88,7 +100,7 @@ test('a stick held next to the opponent pushes once per filmed repeat, weaker th
   assert.ok(Math.abs(hits[1] - hits[0] - hands.forearmCycle) < 2 * dt);
   assert.ok(o.nudgedAt > 0, 'his upper body rocks');
   assert.ok(o.staggerUntil < duel.time, 'but he keeps his feet and his controls');
-  const nudged = distance(start, opponent.translation()) / hits.length;
+  const nudged = pushedOff;
   stick(false);
   run(0.1);
   assert.equal(p.forearmSince, null);
@@ -96,11 +108,43 @@ test('a stick held next to the opponent pushes once per filmed repeat, weaker th
   const shoved = await duelAt(t, 0.9);
   const from = shoved.opponent.translation();
   shoved.shove();
-  shoved.run(hands.pushDuration);
+  shoved.run(hands.pushDuration + hands.pushRecovery + 0.5);
   assert.equal(duel.defensePushes, 1);
   assert.equal(duel.forearmPushes, 0, 'the shove adds no forearm push');
   const thrown = distance(from, shoved.opponent.translation());
-  assert.ok(nudged > 0.08 && nudged < thrown * 0.6, `forearm ${nudged} m, shove ${thrown} m`);
+  // A repeat leans him off all the while the forearm touches, but stays well short of a shove.
+  assert.ok(nudged > 0.25 && nudged < thrown * 0.7, `forearm ${nudged} m, shove ${thrown} m`);
+});
+
+test('his forearm on a driver holds him off before the chests meet; along it he slides by', async (t) => {
+  const { o, player, opponent, run, stick, drive } = await duelAt(t, 0.9);
+  stick(true);
+  run(0.1);
+  const toShaq = () => {
+    const a = opponent.translation(),
+      b = player.translation();
+    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: (b.x - a.x) / d, z: (b.z - a.z) / d };
+  };
+  const at = toShaq();
+  drive(at.x, at.z);
+  let fastest = 0;
+  run(1, 0, () => {
+    const v = opponent.linvel(),
+      n = toShaq();
+    fastest = Math.max(fastest, v.x * n.x + v.z * n.z);
+  });
+  assert.ok(
+    fastest <= hands.pressureApproachSpeed + 0.05,
+    `on the forearm he comes on at ${fastest.toFixed(2)} m/s`,
+  );
+  // Across the forearm, not into it: he goes by at his own pace.
+  const n = toShaq();
+  drive(-n.z, n.x);
+  run(0.8);
+  const v = opponent.linvel();
+  const along = Math.abs(v.x * -n.z + v.z * n.x);
+  assert.ok(along > 0.85 * config.player[o.legend].speed, `sliding by at ${along.toFixed(2)} m/s`);
 });
 
 test('a forearm that stops short of the chest moves nobody', async (t) => {
@@ -148,6 +192,19 @@ test('a stick still held after the shove starts one forearm push from its beginn
   run(0.3);
   assert.equal(p.defenseHands, 'forearm');
   assert.ok(p.forearmSince! >= shovedAt + hands.pushDuration - dt);
+});
+
+test('a shove that lands throws his upper body back, then most of a metre of stumbling', async (t) => {
+  const { o, opponent, run, shove } = await duelAt(t, 0.9);
+  const from = opponent.translation(),
+    facing = o.angle;
+  shove();
+  run(hands.pushDuration + hands.pushRecovery + 0.6);
+  assert.equal(duel.defensePushes, 1);
+  assert.ok(o.nudgedAt > 0, 'his upper body takes the hands');
+  assert.ok(Math.cos(o.nudgeYaw - facing) < -0.9, 'back, the way the hands pushed');
+  const thrown = distance(from, opponent.translation());
+  assert.ok(thrown > 0.7 && thrown < 1.2, `thrown ${thrown.toFixed(2)} m`);
 });
 
 test('shoved in the back he stumbles on the way he was facing', async (t) => {

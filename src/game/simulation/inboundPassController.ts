@@ -23,6 +23,8 @@ interface InboundPassOptions {
   getCatchTarget: (slot: PlayerSlot, call: PassCall | null) => PassPoint;
   /** The hand the receiver is showing, or showed a moment ago. */
   getPassCall?: (slot: PlayerSlot) => PassCall | null;
+  /** How far the receiver gets in `seconds` doing what he does now: the throw leads him. */
+  getReceiverTravel?: (slot: PlayerSlot, seconds: number) => { x: number; z: number };
   onPossession: (slot: PlayerSlot, intercepted: boolean) => void;
   onMessage: (text: string) => void;
   onOutOfBounds: () => void;
@@ -98,17 +100,33 @@ export function createInboundPassController(options: InboundPassOptions) {
       call = null;
       hands = getCatchTarget(receiver, null);
     }
-    const plan = planInboundPass(
-      options.source,
-      receiverPosition,
-      hands,
-      defenderPosition,
-      config.player[runtime.players[defender].legend].height,
-      gravity,
-      court,
-      settings,
-      call,
-    );
+    // Run up to a line, his hands reach out over it: the ball meets them on this side.
+    const planTo = (travel: { x: number; z: number }) =>
+      planInboundPass(
+        options.source,
+        { ...receiverPosition, x: receiverPosition.x + travel.x, z: receiverPosition.z + travel.z },
+        travel.x === 0 && travel.z === 0
+          ? hands
+          : {
+              ...hands,
+              x: Math.min(court.maxX, Math.max(court.minX, hands.x + travel.x)),
+              z: Math.min(court.maxZ, Math.max(court.minZ, hands.z + travel.z)),
+            },
+        defenderPosition,
+        config.player[runtime.players[defender].legend].height,
+        gravity,
+        court,
+        settings,
+        call,
+      );
+    let plan = planTo({ x: 0, z: 0 });
+    // A running receiver is thrown to where his hands will be when the ball gets there, not
+    // to where they were: the flight time and his travel settle together in a few rounds.
+    for (let round = 0; plan && options.getReceiverTravel && round < settings.leadRounds; round++) {
+      const led = planTo(options.getReceiverTravel(receiver, plan.duration));
+      if (!led) break;
+      plan = led;
+    }
     if (!plan) {
       options.onMessage('Get both feet and your hands on the court before the pass.');
       return false;
@@ -143,7 +161,9 @@ export function createInboundPassController(options: InboundPassOptions) {
       plan.call === 'up' && !plan.risky
         ? 'OVER THE TOP. Hands up.'
         : plan.call === 'left' || plan.call === 'right'
-          ? `TO THE ${plan.call.toUpperCase()} HAND. Meet it.`
+          ? plan.overSpotGuard
+            ? `BIG LOB to the ${plan.call} hand. Meet it.`
+            : `TO THE ${plan.call.toUpperCase()} HAND. Meet it.`
           : plan.type === 'chest'
             ? 'CHEST PASS. Meet the ball.'
             : plan.risky

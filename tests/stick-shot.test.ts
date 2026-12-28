@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { config, level, type Legend } from '../src/game/data/gameConfig';
-import { duel } from '../src/game/entities/Duel';
+import { duel, hoopOnScreen } from '../src/game/entities/Duel';
 import { resolveSkillFrame, type SkillVector } from '../src/game/input/skillGesture';
 import {
   createStickShot,
@@ -10,6 +10,7 @@ import {
 } from '../src/game/input/stickShot';
 import { GREEN_START } from '../src/game/simulation/shotMotion';
 import type { Fighter } from '../src/game/simulation/types';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { court, dt, input, restY } from './helpers/court';
 
 const yaw = config.camera.inputAngle;
@@ -21,45 +22,90 @@ const NEUTRAL = { x: 0, z: 0 };
 const HOLD = Math.ceil(config.shots.stickHold / dt) + 2;
 const GREEN = Math.ceil(GREEN_START / dt) + 2;
 
-/** The stick pointing toward, away from or beside the rim, as the screen shows it. */
-function stickFor(heading: number, side: StickShotDirection): SkillVector {
-  const ahead = resolveSkillFrame({ x: 1, z: 0 }, heading, yaw, pitch)!.screenForward;
+/** The right stick toward, away from or beside the hoop, as the screen shows it from him. */
+function stickFor(p: Fighter, side: StickShotDirection): SkillVector {
+  const ahead = hoopOnScreen(p);
+  const length = Math.hypot(ahead.x, ahead.z);
+  const x = ahead.x / length,
+    z = ahead.z / length;
   const vector =
     side === 'toward'
-      ? ahead
+      ? { x, z }
       : side === 'back'
-        ? { x: -ahead.x, z: -ahead.z }
+        ? { x: -x, z: -z }
         : side === 'left'
-          ? { x: -ahead.z, z: ahead.x }
-          : { x: ahead.z, z: -ahead.x };
-  assert.equal(stickShotDirection(vector, heading, yaw, pitch), side);
+          ? { x: -z, z: x }
+          : { x: z, z: -x };
+  assert.equal(stickShotDirection(vector, ahead), side);
   return vector;
 }
-const rimHeading = (p: Fighter) => Math.atan2(rim.x - p.x, rim.z - p.z);
 const distanceToRim = (p: Fighter) => Math.hypot(p.x - rim.x, p.z - rim.z);
 
-test('the stick reads against the rim on screen: toward it, away from it, its left and right', () => {
-  for (const heading of [0, 0.9, -1.4, Math.PI / 2, 2.8, -Math.PI + 0.2])
-    for (const side of ['toward', 'back', 'left', 'right'] as const) stickFor(heading, side);
+test('the stick reads against the hoop on screen: toward it, away from it, its left and right', () => {
+  for (const angle of [0, 0.9, -1.4, Math.PI / 2, 2.8, -Math.PI + 0.2]) {
+    const x = Math.cos(angle),
+      z = Math.sin(angle);
+    const ahead = { x: x * 2.5, z: z * 2.5 };
+    assert.equal(stickShotDirection({ x, z }, ahead), 'toward');
+    assert.equal(stickShotDirection({ x: -x, z: -z }, ahead), 'back');
+    assert.equal(stickShotDirection({ x: -z, z: x }, ahead), 'left');
+    assert.equal(stickShotDirection({ x: z, z: -x }, ahead), 'right');
+  }
+});
+
+test('the hoop is read up in the air, where the eye sees it from him: from the top of the key the stick straight right is its right, never away from it', () => {
+  const p = { x: rim.x + 4.5, z: 0.3, legend: 'shaq' } as Fighter;
+  const ahead = hoopOnScreen(p);
+  assert.equal(stickShotDirection({ x: 0, z: 1 }, ahead), 'toward');
+  assert.equal(stickShotDirection({ x: 1, z: 0 }, ahead), 'right');
+  assert.equal(stickShotDirection({ x: -1, z: 0 }, ahead), 'left');
+  assert.equal(stickShotDirection({ x: 0, z: -1 }, ahead), 'back');
+  // The camera that draws the court sees it the same way.
+  const camera = new PerspectiveCamera(30, 844 / 390, 0.5, 200);
+  const [tx, ty, tz] = config.camera.target,
+    [px, , pz] = config.camera.position;
+  const flat = new Vector3(px - tx, 0, pz - tz).normalize();
+  camera.position
+    .set(tx, 0, tz)
+    .addScaledVector(flat, config.camera.horizontalDistance)
+    .setY(config.camera.height);
+  camera.lookAt(tx, ty, tz);
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  const seen = hoopOnScreen(p, camera);
+  const off = Math.acos(
+    (seen.x * ahead.x + seen.z * ahead.z) /
+      Math.hypot(seen.x, seen.z) /
+      Math.hypot(ahead.x, ahead.z),
+  );
+  assert.ok(off < 0.1, `${((off * 180) / Math.PI).toFixed(1)}° from the camera's view`);
+  // The floor under the hoop, as the stick was read before, is far more to his left on screen:
+  // the stick straight right was away from it.
+  const floor = resolveSkillFrame(
+    { x: 1, z: 0 },
+    Math.atan2(rim.x - p.x, rim.z - p.z),
+    yaw,
+    pitch,
+  )!.screenForward;
+  assert.equal(stickShotDirection({ x: 1, z: 0 }, floor), 'back');
 });
 
 test('a right stick held one way is a shot until it comes back; a flick or a stale hold is not', () => {
   const shot = createStickShot(config.shots.stickHold);
-  const heading = 0.7;
+  const ahead = { x: Math.cos(0.7), z: Math.sin(0.7) };
   const sample = (vector: SkillVector, time: number, eligible = true, device = 'touch:offense') =>
     shot.sample({
       device,
       version: 1,
       vector,
-      rim: heading,
-      cameraAngle: yaw,
-      verticalScale: pitch,
+      toward: ahead,
       time,
       enabled: true,
       eligible,
     });
-  const toward = stickFor(heading, 'toward'),
-    left = stickFor(heading, 'left');
+  const toward = ahead,
+    left = { x: -ahead.z, z: ahead.x };
+  assert.equal(stickShotDirection(left, ahead), 'left');
 
   // A flick back to neutral before the hold counts is a dribble move, never a shot.
   sample(NEUTRAL, 0);
@@ -117,7 +163,7 @@ async function live(t: TestContext, legend: Legend = 'shaq', at?: { x: number; z
   input().setSkillAxis(0, 0, 'down');
   harness.step(1);
   const hold = (side: StickShotDirection) => {
-    const vector = stickFor(rimHeading(p), side);
+    const vector = stickFor(p, side);
     input().setSkillAxis(vector.x, vector.z, 'change');
   };
   const letGo = () => input().setSkillAxis(0, 0, 'up');

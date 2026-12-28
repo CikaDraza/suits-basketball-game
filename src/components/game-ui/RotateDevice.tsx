@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../../game/state/gameStore';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { InstallBanner } from './InstallBanner';
 
 const portraitQuery = '(orientation: portrait)';
 
@@ -26,6 +27,7 @@ export function RotateDevice() {
       <p className="panel-intro">
         SUITS is played in landscape. Rotate your phone to get back to business.
       </p>
+      <InstallBanner />
     </div>
   );
 }

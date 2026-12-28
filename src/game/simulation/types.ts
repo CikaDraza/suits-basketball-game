@@ -18,6 +18,12 @@ export interface Fighter {
   mode: Mode;
   angle: number;
   charge: number;
+  /**
+   * The green of the meter he fills, in its seconds: wider, both ways, on a layup close to the
+   * rim with nobody near him. The meter's seconds before it are a fake.
+   */
+  greenStart: number;
+  greenEnd: number;
   timer: number;
   grace: number;
   spin: number;
@@ -25,7 +31,11 @@ export interface Fighter {
   vz: number;
   hand: number;
   defenseHands: DefensiveHands;
-  /** The primary button is contesting during a human defender's low stance. */
+  /**
+   * A human defender holds the shot button. Low in his stance, with no swipe at the ball going,
+   * it raises both hands over his head, which contests a shot; upright it swipes and raises
+   * nothing. It never changes how he moves.
+   */
   stanceContest: boolean;
   /** Retains the last explicit stance exit if control returns from a gamepad to the CPU. */
   defenseReleased: boolean;
@@ -50,6 +60,8 @@ export interface Fighter {
   prevQ: boolean;
   prevJump: boolean;
   jump: SmallJump;
+  /** The jump under way is a block: its takeoff takes his whole energy. */
+  blockJump: boolean;
   prevR: boolean;
   prevInbound: boolean;
   prevSprint: boolean;
@@ -61,7 +73,6 @@ export interface Fighter {
   prevX: number;
   aiClock: number;
   rest: boolean;
-  clumsy: number;
   moving: number;
   cooldown: number;
   /** His next drive into the other may bump him: it is spent on a bump until he eases off. */
@@ -72,8 +83,14 @@ export interface Fighter {
    * it: which hand (0 left, 1 right), seconds into it, and whether it has reached the ball.
    */
   swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
+  /** When his next swipe may start: a moment after the last one. */
+  swipeReadyAt: number;
   /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */
   swipeMark: { hand: number; x: number; z: number; time: number } | null;
+  /** Until when the ball knocked off him is out of his hands' reach: he is off balance. */
+  strippedUntil: number;
+  /** Until when a ball he knocked away is his to take, in his reach, without a button. */
+  chaseUntil: number;
   /** The hand his next swipe at a held ball takes: the right first, then the left. */
   swipeNext: 0 | 1;
   flopClock: number;
@@ -98,6 +115,11 @@ export interface Fighter {
   biteZ: number;
   holdClock: number;
   aiJab: boolean;
+  /**
+   * The CPU defender's read of a dunk coming: the meter at which he leaves the floor to block
+   * it, Infinity when he stays down, NaN before he has read this raise.
+   */
+  aiBlockAt: number;
   /** World position between the palms, written by Character each frame. */
   grip: { x: number; y: number; z: number; ok: boolean };
   /** Last animated hand position relative to the rigid body's origin. */
@@ -111,6 +133,35 @@ export interface Fighter {
   sliding: boolean;
   /** Held slide command's world-space direction, oriented to the positive side of the stance. */
   slideCommandYaw: number | null;
+  /**
+   * Low in his stance, leaning square on the back or chest of the man with the ball with the
+   * stick mostly into him: he has support there and presses straight in, never round him.
+   */
+  supported: boolean;
+  /**
+   * Upright and close to the man with the ball, between him and the rim: the chest stays on
+   * him while the stick walks him back or along. Behind the man he faces where he goes.
+   */
+  guarding: boolean;
+  /** Until when a fresh step into the stance still squares him up on the man. */
+  assistUntil: number;
+  /** Where the man stood from him as he stepped into the stance. */
+  assistBearing: number;
+  /** Since when both his hands have stood overhead, as the model shows them; null while not. */
+  raisedSince: number | null;
+  /** A set defender closed his way to the rim as he went up for the dunk: kept for the contact. */
+  dunkSet: boolean;
+  /** His dunk has met the body in its way: it rocked him back once. */
+  dunkMet: boolean;
+  /**
+   * On the shot he is making, a set man closed his way to the rim short of it: no dunk through
+   * him. Pushed a little under that line it holds; only well under it does the way open again.
+   */
+  pathShut: boolean;
+  /**
+   * The tank ran empty: no sprint, slide or jump until it has refilled to
+   * `player.exhaustedThreshold`. Walking, hands and everything else stay as they are.
+   */
   sprintExhausted: boolean;
   /** Simulation time of this slot's last explicit inbound pass request. */
   passRequestAt: number;
@@ -133,6 +184,18 @@ export interface Fighter {
    * it, where the right stick asked for them; 0 straight in, the hand with the ball picking them.
    */
   layupSide: -1 | 0 | 1;
+  /**
+   * The shot began on a held sprint with the right stick toward the rim: held on, it goes up as
+   * a dunk once the meter reaches the green, if the way to the rim is open and it is close.
+   */
+  driveDunk: boolean;
+  /** The shot button still held from a shot that went up by itself, held past its top. */
+  shotSpent: boolean;
+  /**
+   * This tick a drive held at an open rim from too far out to dunk it carries him at the rim on
+   * the sprint, before the two steps.
+   */
+  drivingIn: boolean;
   /** Which input holds that shot: the shot button or a held right stick. */
   shotInput: 'button' | 'stick' | null;
   /** Whether the right stick held a shot last tick. */
@@ -163,6 +226,8 @@ export type MoveClip = 'hookLeft' | 'hookRight' | 'floater' | 'stepBack' | Layup
 /** A filmed move playing on a player: his body follows the recording's hips. */
 export interface ShotMove {
   clip: MoveClip;
+  /** Recording seconds it plays per second: its steps, and its raise per second of meter. */
+  rate: number;
   /** Seconds of the recording on show. */
   time: number;
   /**
@@ -189,6 +254,17 @@ export interface ShotMove {
    * straight along `frame`. Null: the recording plays straight from `frame`.
    */
   bend: number | null;
+  /**
+   * Two steps straight in at the rim: his hips stay on `frame`, square to the rim, and the
+   * recording's own turn is left out (its lean and twist still play). The layup's alone comes
+   * back from the ball at his forehead: up in the air he turns as filmed, the ball hand at the rim.
+   */
+  squared: boolean;
+  /**
+   * How fast it plays on top of `rate`, its steps, its raise (the meter with it) and its release:
+   * 1 as filmed; a layup straight in free of the defender quicker.
+   */
+  pace: number;
 }
 
 /** Never a shot behind the back: he turns on the foot of the side he turns toward. */
@@ -232,6 +308,10 @@ export interface BallFlight {
   points: number;
   shooter: number;
   dunk: boolean;
+  /** Seconds into the flight a defender who went up in its way swats it; Infinity: none. */
+  blockAt: number;
+  /** The chance it had of going in, as it left the shooter's hands. */
+  accuracy: number;
 }
 
 export const INITIAL_MESSAGE = 'Big suits. Bigger problems.';

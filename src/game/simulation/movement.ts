@@ -37,3 +37,30 @@ export function approachVelocity(
   }
   return out;
 }
+
+/**
+ * How far the same ramp carries a body in `seconds` if the intent stays as it is now: running
+ * on at the speed he runs, or braking to a stop with the stick let go.
+ */
+export function rampTravel(
+  current: { x: number; z: number },
+  target: { x: number; z: number },
+  topSpeed: number,
+  accelTime: number,
+  brakeTime: number,
+  seconds: number,
+  step = 1 / 120,
+): { x: number; z: number } {
+  const velocity = { x: current.x, z: current.z },
+    next = { x: 0, z: 0 },
+    travel = { x: 0, z: 0 };
+  for (let time = 0; time < seconds - 1e-9; time += step) {
+    const h = Math.min(step, seconds - time);
+    approachVelocity(velocity, target, topSpeed, accelTime, brakeTime, h, next);
+    travel.x += ((velocity.x + next.x) / 2) * h;
+    travel.z += ((velocity.z + next.z) / 2) * h;
+    velocity.x = next.x;
+    velocity.z = next.z;
+  }
+  return travel;
+}

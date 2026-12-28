@@ -11,6 +11,11 @@ import {
   tickDuel,
 } from '../../src/game/entities/Duel';
 import { PLAYER_COLLISION_GROUPS } from '../../src/game/physics/ballCollision';
+import {
+  NO_COLLISION_GROUPS,
+  TORSO_COLLISION_GROUPS,
+  torsoShape,
+} from '../../src/game/physics/bodyShape';
 import { createMovementTransform } from '../../src/game/simulation/coordinates';
 import { useGameStore } from '../../src/game/state/gameStore';
 import { useHarnessStore } from '../../src/game/state/harnessStore';
@@ -48,6 +53,7 @@ export async function court(t: TestContext, withOpponent = false) {
       .setTranslation(7, -0.2, 0)
       .setFriction(config.physics.floorFriction),
   );
+  /** The arena's player: capsule first, then the torso and the guard of a ball held in front. */
   function spawn(legend: Legend) {
     const body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().lockRotations().setLinearDamping(config.physics.damping),
@@ -59,10 +65,28 @@ export async function court(t: TestContext, withOpponent = false) {
         .setCollisionGroups(PLAYER_COLLISION_GROUPS),
       body,
     );
-    return body;
+    const shape = torsoShape(legend);
+    const torso = world.createCollider(
+      RAPIER.ColliderDesc.roundCuboid(shape.halfX, shape.halfY, shape.halfZ, shape.round)
+        .setTranslation(0, shape.centerY, 0)
+        .setDensity(0)
+        .setFriction(0)
+        .setCollisionGroups(TORSO_COLLISION_GROUPS),
+      body,
+    );
+    const guard = world.createCollider(
+      RAPIER.ColliderDesc.ball(config.ball.radius)
+        .setDensity(0)
+        .setFriction(0)
+        .setCollisionGroups(NO_COLLISION_GROUPS),
+      body,
+    );
+    return { body, torso, guard };
   }
-  const player = spawn('shaq');
-  const opponent = withOpponent ? spawn('chuck') : null;
+  const shaq = spawn('shaq');
+  const chuck = withOpponent ? spawn('chuck') : null;
+  const player = shaq.body;
+  const opponent = chuck?.body ?? null;
   const ball = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true));
   world.createCollider(
     RAPIER.ColliderDesc.ball(config.ball.radius)
@@ -79,10 +103,16 @@ export async function court(t: TestContext, withOpponent = false) {
   useSceneStore.setState({ ready: true });
   bodies.players[0] = player;
   bodies.players[1] = opponent;
+  bodies.torsos[0] = shaq.torso;
+  bodies.torsos[1] = chuck?.torso ?? null;
+  bodies.ballGuards[0] = shaq.guard;
+  bodies.ballGuards[1] = chuck?.guard ?? null;
   bodies.ball = ball;
   t.after(() => {
     bodies.players[0] = null;
     bodies.players[1] = null;
+    bodies.torsos[0] = bodies.torsos[1] = null;
+    bodies.ballGuards[0] = bodies.ballGuards[1] = null;
     bodies.ball = null;
     useGameStore.setState(previousGame);
     useHarnessStore.getState().setTestMode(previousTestMode);
@@ -114,7 +144,7 @@ export async function court(t: TestContext, withOpponent = false) {
     return duel.players[0];
   }
 
-  return { player, opponent, ball, setup, step };
+  return { player, opponent, ball, setup, step, world };
 }
 
 export function close(actual: number, expected: number, tolerance = 0.001) {

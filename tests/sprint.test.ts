@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { config, level } from '../src/game/data/gameConfig';
 import { duel } from '../src/game/entities/Duel';
+import { torsoGap } from '../src/game/physics/bodyShape';
 import { movementRequests } from '../src/game/entities/locomotionDebug';
 import { useControlSettingsStore } from '../src/game/state/controlSettingsStore';
 import { rightStickDebug } from '../src/game/input/rightStickDebug';
@@ -30,7 +31,7 @@ test('full Sprint drains by actual court travel, falls back at zero and recovers
     const p = setup(legend, 'movement');
     player.setTranslation({ x: 7, y: restY, z: minZ }, true);
     input().setAction('sprint', true);
-    step(Math.ceil(config.player.fumbleInterval / dt));
+    step(Math.ceil(2.7 / dt));
     close(p.energy, config.player.energyMax);
     const direction = worldToStick(0, 1);
     input().setAxis(direction.x, direction.z);
@@ -52,7 +53,8 @@ test('full Sprint drains by actual court travel, falls back at zero and recovers
     step(24);
     assert.equal(p.sprinting, false);
     const { x, z } = movementRequests[0]!.worldVelocity;
-    close(Math.hypot(x, z), config.player[legend].speed * config.player.exhaustedSpeed);
+    // Out of breath he walks as fast as ever: only the sprint is gone.
+    close(Math.hypot(x, z), config.player[legend].speed);
     assert.equal(p.energy, 0);
 
     input().setAxis(0, 0);
@@ -130,13 +132,17 @@ test('opponent pickup after shooting from post allows upright walk and sprint aw
   input().setAxis(away.x, away.z);
   step(1);
   close(movementRequests[0]!.worldVelocity.x, -config.player.shaq.speed);
-  close(movementRequests[0]!.requestedYaw, -Math.PI / 2);
+  // Between the handler and the rim he walks back to it at full pace, his chest on the man.
+  const handler = duel.players[1];
+  close(movementRequests[0]!.requestedYaw, Math.atan2(handler.x - p.x, handler.z - p.z));
   assert.equal(p.sprinting, false);
   input().setAction('sprint', true);
   step(1);
   assert.equal(p.mode, 'idle');
   assert.equal(p.sprinting, true);
   close(movementRequests[0]!.worldVelocity.x, -config.player.shaq.speed * 2.25);
+  // Sprinting he runs face first.
+  close(movementRequests[0]!.requestedYaw, -Math.PI / 2);
 });
 
 test('an intercepted inbound immediately clears the former receiver’s offensive post', async (t) => {
@@ -162,7 +168,7 @@ test('an intercepted inbound immediately clears the former receiver’s offensiv
   assert.equal(p.mode, 'idle');
 });
 
-test('defensive Sprint waits through stationary L1 and body pressure, then exits low stance on directional retreat', async (t) => {
+test('in his stance sprint never stands a defender up: toward the man or back off him he keeps it at its pace, and only the stance button ends it', async (t) => {
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
   duel.owner = 1;
@@ -177,26 +183,37 @@ test('defensive Sprint waits through stationary L1 and body pressure, then exits
   assert.equal(p.mode, 'post');
   assert.equal(p.sprinting, false);
   const toward = worldToStick(1, 0);
-  input().setAxis(toward.x, toward.z);
-  step(1);
-  assert.equal(p.mode, 'post');
-  assert.equal(p.sprinting, false);
-  input().setAxis(-toward.x, -toward.z);
-  step(1);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
-  assert.equal(input().actionB, true);
-  input().setAction('sprint', false);
-  step(1);
-  assert.equal(p.mode, 'idle');
-  close(movementRequests[0]!.worldVelocity.x, -config.player.shaq.speed);
+  for (const [way, name] of [
+    [1, 'toward him'],
+    [-1, 'back off him'],
+  ] as const) {
+    input().setAxis(toward.x * way, toward.z * way);
+    for (let tick = 0; tick < 20; tick++) {
+      step(1);
+      assert.equal(p.mode, 'post', `${name}: still in his stance`);
+      assert.equal(p.sprinting, false, `${name}: no sprint out of it`);
+      assert.equal(p.sliding, false, `${name}: no slide either`);
+    }
+  }
+  const { x, z } = movementRequests[0]!.worldVelocity;
+  close(Math.hypot(x, z), config.player.shaq.speed * config.player.postSpeed);
+  assert.ok(x < 0, 'backing off');
+  // Letting go of the press that put him in it keeps the stance; a press in it ends it.
   input().setAction('actionB', false);
   step(1);
+  assert.equal(p.mode, 'post');
   input().setAction('actionB', true);
-  input().setAction('sprint', true);
+  step(1);
+  assert.equal(p.mode, 'post');
+  input().setAction('actionB', false);
   step(1);
   assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  step(1);
+  assert.equal(p.sprinting, true, 'up out of it, the held sprint runs him');
+  close(
+    movementRequests[0]!.worldVelocity.x,
+    -config.player.shaq.speed * config.movement.sprintMultiplier,
+  );
 });
 
 test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second drain', async (t) => {
@@ -226,7 +243,9 @@ test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second d
     assert.equal(p.sprinting, false);
     close(movementRequests[0]!.requestedYaw, Math.atan2(7 - p.x, 4 - p.z));
     const { x, z } = movementRequests[0]!.worldVelocity;
-    if (boost) close(x * (7 - p.x) + z * (4 - p.z), 0);
+    // His chest stays on the man, but the slide goes where the stick points, not round him.
+    close(z, 0);
+    assert.equal(Math.sign(x), side);
     return { travel, targetSpeed: Math.hypot(x, z), energyUsed: energy - p.energy };
   };
   for (const [side, magnitude] of [
@@ -298,27 +317,39 @@ test('a moving handler can rotate a held slide through reversal and simultaneous
   assert.equal(p.mode, 'post');
   assert.equal(p.sliding, true);
   assert.equal(p.defenseHands, 'up');
-  assert.ok(player.linvel().z < -0.5, `reverse velocity z = ${player.linvel().z}`);
+  // Reversed, the slide goes back the way the stick points: his chest stays on the handler, and
+  // that no longer curls the slide round him.
+  const asked = movementRequests[0]!.worldVelocity;
+  close(Math.atan2(asked.z, -asked.x), Math.atan2(0.08, 1));
+  const reverse = player.linvel();
+  assert.ok(reverse.x < -1, `reverse velocity x = ${reverse.x}`);
+  assert.ok(reverse.z > -0.05, `reverse velocity z = ${reverse.z}`);
 
   input().setSkillAxis(0, 0, 'up');
+  // Straight back off the man the slide ends, but not the stance: he backs off in it.
   const retreat = worldToStick(-Math.sin(facing()), -Math.cos(facing()));
   input().setAxis(retreat.x, retreat.z);
   step(1);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
   assert.equal(p.sliding, false);
 });
 
-test('opponent pressure blocks the R1 retreat while a nearby stationary opponent allows it', async (t) => {
+test('leaned on or not, R1 does not stand a low defender up: he stays in his stance at the man', async (t) => {
   const [, pad] = connectPads(t);
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
   duel.owner = 1;
   duel.players[1].handling = 'dribble';
-  const gap = 2 * config.physics.radius + config.defense.hands.bodyContactSkin / 2;
+  // Chest to chest, a hair inside the skin the torsos touch at.
+  const { torso } = config.physics;
+  const gap =
+    torso.shaq.halfDepth + torso.chuck.halfDepth + config.defense.hands.bodyContactSkin / 2;
   const placeAtContact = () => {
     player.setTranslation({ x: level.bounds.minX, y: restY, z: 0 }, true);
     opponent!.setTranslation({ x: level.bounds.minX + gap, y: restY, z: 0 }, true);
+    p.angle = Math.PI / 2;
+    duel.players[1].angle = -Math.PI / 2;
   };
   placeAtContact();
   input().setAction('actionB', true);
@@ -327,8 +358,14 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   pad.axes[0] = away.x;
   pad.axes[1] = -away.z;
   step(JAB_WAIT + 5);
+  const apart = () =>
+    torsoGap(
+      { ...player.translation(), angle: p.angle, legend: 'shaq' },
+      { ...opponent!.translation(), angle: duel.players[1].angle, legend: 'chuck' },
+    );
   assert.ok(duel.players[1].moveVX < -config.player.minMove);
-  assert.ok(duel.bumps > 0);
+  // He leans on him: a walk into him is no bump, but it presses.
+  assert.ok(apart() <= config.defense.hands.bodyContactSkin, `${apart().toFixed(3)} m apart`);
   input().setAxis(away.x, away.z);
   input().setAction('sprint', true);
   step(1);
@@ -336,9 +373,10 @@ test('opponent pressure blocks the R1 retreat while a nearby stationary opponent
   assert.equal(p.sprinting, false);
   pad.axes.fill(0);
   step(30);
-  assert.ok(distance(player.translation(), opponent!.translation()) <= gap);
-  assert.equal(p.mode, 'idle');
-  assert.equal(p.sprinting, true);
+  // Still right there, and still low: only the stance button stands him up.
+  assert.ok(apart() < config.physics.contactPadding, `${apart().toFixed(3)} m apart`);
+  assert.equal(p.mode, 'post');
+  assert.equal(p.sprinting, false);
 });
 
 test('physical Sprint routes default and custom holds, releases and disconnects by pad slot', async (t) => {
@@ -417,7 +455,8 @@ test('standard gamepad X contests while a low defender can still move and use RS
   pad.axes.fill(0);
   step(20);
   assert.equal(p.defenseHands, 'none');
-  opponent!.setTranslation({ x: p.x, y: restY, z: p.z + 2 }, true);
+  // Shaq stands in Chuck's way to the rim, two metres in front of him.
+  opponent!.setTranslation({ x: p.x + 2, y: restY, z: p.z }, true);
   shooterPad.buttons[2] = { pressed: true, value: 1 };
   step(LATE_SHOT);
   shooterPad.buttons[2] = { pressed: false, value: 0 };
@@ -528,7 +567,9 @@ test('a defender in low stance steers, sprints and contests the pickup after an 
 
   input().setAction('actionA', true);
   step(1);
-  assert.equal(p.mode, 'contest');
+  // The button contests, but leaves his body to the stick as it was.
+  assert.equal(p.mode, 'idle');
+  assert.equal(p.stanceContest, true);
   for (let tick = 0; tick < 150 && duel.owner < 0; tick++) {
     const here = player.translation();
     const steer = worldToStick(duel.ball.x - here.x, duel.ball.z - here.z);
@@ -703,3 +744,183 @@ test('Sprint runs at the inbound and respects triple threat, shot, jump, defensi
   assert.equal(fighter.sprinting, false);
   close(speed(), 0);
 });
+
+test('out of breath he only loses the sprint: walking with the ball and without it he never stumbles, slows or fumbles', async (t) => {
+  const { player, setup, step } = await court(t);
+  const p = setup('shaq', 'live');
+  input().setAction('handRight', true);
+  step(1);
+  input().setAction('handRight', false);
+  const directions = [worldToStick(0, 1), worldToStick(0, -1)];
+  let turns = 0;
+  for (let tick = 0; tick < Math.ceil(10 / dt); tick++) {
+    p.energy = 0;
+    // Back and forth across the court, dribbling all the way.
+    if (tick % Math.ceil(2 / dt) === 0) {
+      const way = directions[turns++ % 2];
+      input().setAxis(way.x, way.z);
+    }
+    input().setAction('sprint', tick % 2 === 0);
+    step(1);
+    assert.notEqual(p.mode, 'stun', `stunned at ${(tick * dt).toFixed(2)} s`);
+    assert.equal(duel.owner, 0, `lost the ball at ${(tick * dt).toFixed(2)} s`);
+    assert.equal(p.sprinting, false);
+  }
+  assert.equal(duel.fumbles, 0);
+  input().setAction('sprint', false);
+  const at = player.translation();
+  step(30);
+  const { x, z } = movementRequests[0]!.worldVelocity;
+  close(Math.hypot(x, z), config.player.shaq.speed, 1e-6);
+  assert.ok(distance(at, player.translation()) > 0.5, 'and walks on at his pace');
+});
+
+const seconds = (time: number) => Math.round(time / dt);
+const toward = (from: { x: number; z: number }, to: { x: number; z: number }) =>
+  Math.atan2(to.x - from.x, to.z - from.z);
+const turnBetween = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const DEGREE = Math.PI / 180;
+
+/** Shaq without the ball at `from`, Chuck holding it at `man`: the rim is at the low x end. */
+async function guardScene(
+  t: TestContext,
+  from: { x: number; z: number },
+  man: { x: number; z: number },
+) {
+  const { player, opponent, setup, step } = await court(t, true);
+  const p = setup('shaq', 'live');
+  duel.owner = 1;
+  duel.players[1].handling = 'hold';
+  player.setTranslation({ ...from, y: restY }, true);
+  opponent!.setTranslation({ ...man, y: restY }, true);
+  step(2);
+  const drive = (x: number, z: number) => {
+    const stick = worldToStick(x, z);
+    input().setAxis(stick.x, stick.z);
+  };
+  return { p, player, opponent: opponent!, step, drive };
+}
+
+test('upright between the man and the rim, walking back he keeps his chest on the man: no L1, still upright', async (t) => {
+  const { p, player, opponent, step, drive } = await guardScene(
+    t,
+    { x: 5.2, z: 0.3 },
+    { x: 7, z: 0 },
+  );
+  drive(-1, 0);
+  const start = player.translation();
+  step(seconds(0.35));
+  assert.equal(p.mode, 'idle', 'no stance without L1');
+  assert.equal(p.guarding, true);
+  assert.ok(start.x - player.translation().x > 0.4, 'he walked back toward the rim');
+  const chest = () => turnBetween(p.angle, toward(player.translation(), opponent.translation()));
+  assert.ok(Math.abs(chest()) < 12 * DEGREE, `chest ${(chest() / DEGREE).toFixed(1)}° off the man`);
+  // Along the baseline he still faces the man.
+  drive(0, 1);
+  step(seconds(0.3));
+  assert.ok(Math.abs(chest()) < 12 * DEGREE, `walking along: ${(chest() / DEGREE).toFixed(1)}°`);
+  // The stick at rest: he stays where he is, still on the man.
+  drive(0, 0);
+  step(seconds(0.4));
+  const rest = player.translation();
+  step(seconds(0.5));
+  assert.ok(distance(player.translation(), rest) < 0.01, 'a neutral stick moves him nowhere');
+  assert.ok(Math.abs(chest()) < 12 * DEGREE);
+  // Guarding him takes nothing from his sprint: R1 runs him to the rim, face first.
+  input().setAction('sprint', true);
+  drive(-1, 0);
+  step(seconds(0.5));
+  assert.equal(p.sprinting, true);
+  assert.ok(
+    Math.abs(turnBetween(p.angle, -Math.PI / 2)) < 12 * DEGREE,
+    'running, he faces his run',
+  );
+});
+
+test('with the man between him and the rim he goes after him face first, and R1 sprints him', async (t) => {
+  const { p, step, drive } = await guardScene(t, { x: 8.2, z: 0 }, { x: 6, z: 1.2 });
+  drive(-1, 0);
+  step(seconds(0.3));
+  assert.equal(p.guarding, false);
+  assert.ok(Math.abs(turnBetween(p.angle, -Math.PI / 2)) < 8 * DEGREE, 'he faces where he goes');
+  input().setAction('sprint', true);
+  step(seconds(0.2));
+  assert.equal(p.sprinting, true, 'R1 catches him up');
+});
+
+test('beside the man the guard stays as it was: a few centimetres never turn him round, and the turn is gradual', async (t) => {
+  const { p, player, step } = await guardScene(t, { x: 5.2, z: 0 }, { x: 7, z: 0 });
+  const place = (x: number, z: number) => {
+    player.setTranslation({ x, y: restY, z }, true);
+    step(2);
+  };
+  assert.equal(p.guarding, true, 'between him and the rim');
+  place(7.03, 1.5);
+  assert.equal(p.guarding, true, 'just level with him it holds');
+  place(6.97, 1.5);
+  assert.equal(p.guarding, true);
+  place(7.4, 1.5);
+  assert.equal(p.guarding, false, 'clearly behind him it ends');
+  place(6.97, 1.5);
+  assert.equal(p.guarding, false, 'level with him again it stays off');
+  place(7.03, 1.5);
+  assert.equal(p.guarding, false);
+  // Past him again toward the rim, his chest comes round to the man step by step.
+  place(5.6, 1.5);
+  assert.equal(p.guarding, true);
+  let widest = 0;
+  for (let tick = 0; tick < seconds(0.5); tick++) {
+    const before = p.angle;
+    step(1);
+    widest = Math.max(widest, Math.abs(turnBetween(before, p.angle)));
+  }
+  assert.ok(widest < Math.PI / 4, `${(widest / DEGREE).toFixed(1)}° in one step`);
+});
+
+for (const assist of [0, config.defense.stanceAssist.strength])
+  test(`stepping into the stance near the man ${assist ? 'with' : 'without'} the assist: a neutral stick stays put${assist ? ', and a small error in the approach is taken out for a moment' : ', and the approach goes where the stick points'}`, async (t) => {
+    const was = config.defense.stanceAssist.strength;
+    config.defense.stanceAssist.strength = assist;
+    t.after(() => {
+      config.defense.stanceAssist.strength = was;
+    });
+    const { p, player, opponent, step, drive } = await guardScene(
+      t,
+      { x: 8.4, z: 0 },
+      { x: 7, z: 0 },
+    );
+    const stance = () => {
+      input().setAction('actionB', true);
+      step(1);
+      input().setAction('actionB', false);
+    };
+    stance();
+    assert.equal(p.mode, 'post');
+    const still = player.translation();
+    step(seconds(0.3));
+    assert.ok(distance(player.translation(), still) < 0.005, 'no stick, no step');
+    // Up again, then in again coming at him 5° off.
+    stance();
+    step(2);
+    assert.equal(p.mode, 'idle');
+    const bearing = toward(player.translation(), opponent.translation());
+    const off = bearing + 5 * DEGREE;
+    drive(Math.sin(off), Math.cos(off));
+    step(3);
+    stance();
+    const window = Math.floor(config.defense.stanceAssist.duration / dt);
+    for (let tick = 0; tick < window - 1; tick++) {
+      const { x, z } = movementRequests[0]!.worldVelocity;
+      const heading = Math.atan2(x, z);
+      const man = toward(player.translation(), opponent.translation());
+      if (assist) close(turnBetween(heading, man), 0, 0.01);
+      else close(turnBetween(heading, off), 0, 0.001);
+      step(1);
+    }
+    step(seconds(0.1));
+    // After its moment the stick has its own way again.
+    const { x, z } = movementRequests[0]!.worldVelocity;
+    close(turnBetween(Math.atan2(x, z), off), 0, 0.001);
+    assert.equal(p.mode, 'post');
+  });

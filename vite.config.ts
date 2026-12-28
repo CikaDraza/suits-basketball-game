@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pkg from './package.json';
 import { ANIMATION_PATHS } from './src/game/assets/manifest';
+import { serviceWorkerPlugin } from './src/pwa/buildPlugin';
 
 function diagnosticBuild() {
   const git = (...args: string[]) => {
@@ -64,7 +65,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  // Production builds also write sw.js: the installed game opens offline (src/pwa/sw.js).
+  plugins: [react(), serviceWorkerPlugin()],
   define:
     mode === 'development' ? { __SUITS_DIAGNOSTIC_BUILD__: JSON.stringify(diagnosticBuild()) } : {},
   base: mode === 'development' ? '/game/' : './',

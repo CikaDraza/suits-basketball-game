@@ -23,29 +23,36 @@ export interface ForearmContactSample {
 }
 
 /**
- * Torso envelope as fractions of the capsule radius: half width, depth and half height of the
- * lower torso a brace leans on, then how far above its center the chest reaches and how much
- * slimmer it is up there. Pushes land on the chest, measured on both rigs' jackets.
+ * Torso envelope: half height of the lower torso a brace leans on, then how far above its
+ * center the chest reaches and how much slimmer it is up there, as fractions of the capsule
+ * radius; across, a little inside the shoulders of the torso the players collide with. Front
+ * to back it is that torso's depth, the jacket measured on both models: hands and forearms
+ * land on the suit, not on air in front of it.
  */
-const TORSO = { side: 0.95, depth: 0.8, height: 0.36, chest: 0.8, taper: 0.2 };
+const TORSO = { side: 0.95, height: 0.36, chest: 0.8, taper: 0.2 };
 export const torsoHalfHeight = () => config.physics.radius * TORSO.height;
+/** Half width and half depth of the envelope, in metres. */
+function envelope(body: TorsoBody) {
+  const torso = config.physics.torso[body.legend];
+  return { side: torso.halfWidth * TORSO.side, depth: torso.halfDepth };
+}
 
 /** Envelope radius from the torso center along a horizontal unit direction. */
 export function torsoRadius(body: TorsoBody, { x, z }: Point) {
   const c = Math.cos(body.angle ?? 0),
     s = Math.sin(body.angle ?? 0);
-  return (
-    config.physics.radius /
-    (Math.hypot((x * c - z * s) / TORSO.side, (x * s + z * c) / TORSO.depth) || 1)
-  );
+  const { side, depth } = envelope(body);
+  return 1 / (Math.hypot((x * c - z * s) / side, (x * s + z * c) / depth) || 1);
 }
 
-/** 0 where contact range begins, 1 once the bodies touch: arm, lean and hips share it. */
-export function contactCloseness(distance: number) {
-  const { radius, contactPadding } = config.physics;
+/**
+ * 0 where contact range begins, 1 once the bodies touch: arm, lean and hips share it. Takes the
+ * gap between the torsos (bodyShape.ts), not the distance between the players.
+ */
+export function contactCloseness(gap: number) {
+  const { contactPadding } = config.physics;
   return clamp(
-    (2 * radius + contactPadding - distance) /
-      (contactPadding - config.defense.hands.bodyContactSkin),
+    (contactPadding - gap) / (contactPadding - config.defense.hands.bodyContactSkin),
     0,
     1,
   );
@@ -123,6 +130,7 @@ export function forearmTorsoGap(
   const angle = body.angle ?? 0;
   const c = Math.cos(angle),
     s = Math.sin(angle);
+  const { side, depth } = envelope(body);
   let gap = Infinity;
   // Eight subdivisions keep sample spacing below sleeve thickness on both rigs.
   for (let i = 0; i <= 8; i++) {
@@ -132,8 +140,8 @@ export function forearmTorsoGap(
     const z = elbow.z + (wrist.z - elbow.z) * f + dz;
     const rx = x - body.x,
       rz = z - body.z;
-    const localX = (rx * c - rz * s) / (radius * TORSO.side);
-    const localZ = (rx * s + rz * c) / (radius * TORSO.depth);
+    const localX = (rx * c - rz * s) / side;
+    const localZ = (rx * s + rz * c) / depth;
     const above = y - torsoY;
     const scale = withChest ? chestScale(above) : 1;
     const horizontal = Math.hypot(localX, localZ) / scale;

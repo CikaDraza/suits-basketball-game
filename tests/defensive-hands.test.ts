@@ -4,6 +4,7 @@ import {
   readDefensiveHands,
   hasRaisedDefensiveHands,
   createDefensiveHandInput,
+  shownDefensiveHands,
 } from '../src/game/input/defensiveHands';
 import { defensivePushImpulse } from '../src/game/simulation/defensivePush';
 import { createDefensiveArmContact } from '../src/game/entities/defensiveArmContact';
@@ -238,6 +239,32 @@ test('defensive hands release on neutral, reject invalid input, and distinguish 
   assert.equal(hasRaisedDefensiveHands('none'), false);
   assert.equal(hasRaisedDefensiveHands('up'), true);
   assert.equal(hasRaisedDefensiveHands('wave'), true);
+});
+
+test('the hands the model shows are the hands the game counts: only both up over the head are raised', () => {
+  const man = (over: Partial<Parameters<typeof shownDefensiveHands>[0]> = {}) => ({
+    chargeStance: false,
+    stanceContest: false,
+    mode: 'idle',
+    defenseHands: 'none' as const,
+    ...over,
+  });
+  const raised = (...args: Parameters<typeof shownDefensiveHands>) =>
+    hasRaisedDefensiveHands(shownDefensiveHands(...args));
+  // The shot button held low in his stance: both hands up. Upright it raises nothing.
+  assert.equal(shownDefensiveHands(man({ stanceContest: true, mode: 'post' }), false), 'up');
+  assert.equal(raised(man({ stanceContest: true, mode: 'post' }), false), true);
+  assert.equal(raised(man({ stanceContest: true }), false), false);
+  // The right stick: away from the man both up; a forearm or one arm out wide are not.
+  assert.equal(raised(man({ defenseHands: 'up' }), false), true);
+  for (const hands of ['forearm', 'brace', 'left', 'right', 'wide'] as const)
+    assert.equal(raised(man({ defenseHands: hands, mode: 'post' }), false), false, hands);
+  // A two-hand push or taking a charge show their own arms, whatever else is held.
+  assert.equal(shownDefensiveHands(man({ defenseHands: 'up' }), true), 'push');
+  assert.equal(raised(man({ defenseHands: 'up', chargeStance: true }), false), false);
+  // A receiver's call shows only with the stick at rest.
+  assert.equal(shownDefensiveHands(man(), false, 'left'), 'left');
+  assert.equal(shownDefensiveHands(man({ defenseHands: 'up' }), false, 'left'), 'up');
 });
 
 test('lateral FK entry keeps the opposite arm guarding and waving moves both raised arms', () => {

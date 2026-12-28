@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PORTRAIT_PATHS } from '../../game/assets/manifest';
 import { config, type Legend } from '../../game/data/gameConfig';
 import { useGameStore, type GameSession } from '../../game/state/gameStore';
+import { installApp, useInstallOffer } from '../../pwa/install';
 import { HelpScreen } from './HelpScreen';
 import { DmdBranding } from './DmdBranding';
 import { ControlsSettings } from './ControlsSettings';
@@ -44,6 +45,17 @@ function SoundToggle() {
       aria-pressed={sound}
     >
       {sound ? '♪ ON' : '♪ OFF'}
+    </button>
+  );
+}
+
+/** Shown only while the browser offers to install the game on the home screen. */
+function InstallButton() {
+  const offered = useInstallOffer();
+  if (!offered) return null;
+  return (
+    <button type="button" className="install-button" onClick={() => void installApp()}>
+      INSTALL APP
     </button>
   );
 }
@@ -174,6 +186,7 @@ export function PauseMenu() {
           CONTROLS / KONTROLE
         </button>
         <SoundToggle />
+        <InstallButton />
       </div>
       <footer className="brand-footer">
         <DmdBranding />

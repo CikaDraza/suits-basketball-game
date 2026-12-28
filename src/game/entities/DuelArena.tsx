@@ -5,6 +5,8 @@ import {
   RigidBody,
   CapsuleCollider,
   BallCollider,
+  RoundCuboidCollider,
+  type RapierCollider,
   type RapierRigidBody,
   useBeforePhysicsStep,
   useAfterPhysicsStep,
@@ -23,6 +25,7 @@ import { FootContactDebug } from './FootContactDebug';
 import { duel, bodies, tickDuel, sampleDuelSkillInput, resetDuel } from './Duel';
 import { afterDuelPhysicsStep } from './Duel';
 import { PLAYER_COLLISION_GROUPS } from '../physics/ballCollision';
+import { NO_COLLISION_GROUPS, TORSO_COLLISION_GROUPS, torsoShape } from '../physics/bodyShape';
 
 const SPAWNS = level.spawns.map(
   (position) => [position.x, position.y, position.z] as [number, number, number],
@@ -40,9 +43,23 @@ const PLAYER_COLORS = ['#f1a355', '#689ab9'] as const;
 
 function DuelPlayer({ index }: { readonly index: PlayerSlot }) {
   const legend = useGameStore((state) => state.legends[index]);
+  const torso = torsoShape(legend);
   const bindBody = useCallback(
     (body: RapierRigidBody | null) => {
       bodies.players[index] = body;
+    },
+    [index],
+  );
+  const bindTorso = useCallback(
+    (collider: RapierCollider | null) => {
+      bodies.torsos[index] = collider;
+    },
+    [index],
+  );
+  // The held ball in front of his chest is his too: a defender cannot lean into it.
+  const bindGuard = useCallback(
+    (collider: RapierCollider | null) => {
+      bodies.ballGuards[index] = collider;
     },
     [index],
   );
@@ -51,6 +68,8 @@ function DuelPlayer({ index }: { readonly index: PlayerSlot }) {
   useEffect(
     () => () => {
       bodies.players[index] = null;
+      bodies.torsos[index] = null;
+      bodies.ballGuards[index] = null;
     },
     [index],
   );
@@ -71,6 +90,24 @@ function DuelPlayer({ index }: { readonly index: PlayerSlot }) {
         mass={config.player[legend].mass}
         friction={0}
         collisionGroups={PLAYER_COLLISION_GROUPS}
+      />
+      {/* After the capsule: collider 0 stays the capsule the rest of the game measures. */}
+      <RoundCuboidCollider
+        key={`torso-${legend}`}
+        ref={bindTorso}
+        args={[torso.halfX, torso.halfY, torso.halfZ, torso.round]}
+        position={[0, torso.centerY, 0]}
+        density={0}
+        friction={0}
+        collisionGroups={TORSO_COLLISION_GROUPS}
+      />
+      <BallCollider
+        key={`guard-${legend}`}
+        ref={bindGuard}
+        args={BALL_ARGS}
+        density={0}
+        friction={0}
+        collisionGroups={NO_COLLISION_GROUPS}
       />
       <Character index={index} legend={legend} />
     </RigidBody>
@@ -150,7 +187,7 @@ export function DuelArena() {
       burst.current.visible = progress >= 0 && progress < 1;
       if (burst.current.visible) {
         burst.current.position.set(duel.event.x, 0.07, duel.event.z);
-        burst.current.scale.setScalar(0.6 + progress * 2);
+        burst.current.scale.setScalar((0.6 + progress * 2) * duel.event.size);
       }
     }
   });

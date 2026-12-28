@@ -193,7 +193,7 @@ test('a shown hand is met out to that side at shoulder height, or above the head
   }
 });
 
-test('the shown hand decides the throw over any defense: up is a lob, a side is a chest pass', () => {
+test('the shown hand decides the throw: up is a lob, a side a chest pass, but over a defender at the ball always the big lob', () => {
   const height = config.player.shaq.height;
   const up = { x: receiver.x, y: height * settings.callUpHeight, z: receiver.z };
   for (const guard of [openDefender, frontingDefender, ...spotGuards]) {
@@ -220,11 +220,16 @@ test('the shown hand decides the throw over any defense: up is a lob, a side is 
     );
     for (const side of ['left', 'right'] as const) {
       const hand = { x: receiver.x + (side === 'left' ? 0.93 : -0.96), y: 1.79, z: receiver.z };
-      const chest = call(hand, side);
-      assert.equal(chest.type, 'chest', `${side} hand against ${JSON.stringify(guard)}`);
-      assert.equal(chest.call, side);
-      assert.equal(chest.overSpotGuard, false);
-      assert.deepEqual(chest.target, hand);
+      const thrown = call(hand, side);
+      assert.equal(
+        thrown.type,
+        atBall ? 'lob' : 'chest',
+        `${side} hand against ${JSON.stringify(guard)}`,
+      );
+      assert.equal(thrown.call, side);
+      assert.equal(thrown.overSpotGuard, atBall);
+      assert.deepEqual(thrown.target, hand);
+      assert.deepEqual(thrown.aim, hand, 'Over him or not, it goes to the hand shown.');
     }
   }
   // Up into deep paint is still the risky lob off the glass: no free dunks.
@@ -573,5 +578,34 @@ test('a receiver cutting into dunk range after a safe lob launch cannot obtain a
     assert.deepEqual(game.runtime.score, [0, 0]);
   } finally {
     game.world.free();
+  }
+});
+
+test('a hand shown beside a defender parked at the ball is thrown over him: he cannot take it there', async () => {
+  // The receiver a short way in off the line, the guard on the line in front of the ball.
+  const near = { x: 6.4, y: 0.92, z: 5.5 };
+  for (const side of ['left', 'right'] as const) {
+    const game = await fixture(near, spotGuards[0], {}, side);
+    try {
+      const guard = game.runtime.players[1];
+      guard.prevR = true;
+      guard.interceptUntil = 10;
+      assert.equal(game.controller.launch(0), true);
+      const pass = game.runtime.inboundPass!;
+      assert.equal(pass.call, side);
+      assert.equal(pass.type, 'lob', `${side}: over the man at the ball`);
+      assert.equal(pass.overSpotGuard, true);
+      let height = 0;
+      for (let step = 0; step < 180 && game.runtime.ballState === 'pass'; step++) {
+        game.step();
+        height = Math.max(height, game.ball.translation().y);
+      }
+      assert.equal(game.runtime.interceptions, 0, `${side}: not his at the ball`);
+      assert.equal(game.caught, 0, `${side}: into the hand shown`);
+      assert.equal(pass.outcome, 'caught');
+      assert.ok(height > 4, `${side}: the big lob peaked at ${height.toFixed(2)} m`);
+    } finally {
+      game.world.free();
+    }
   }
 });

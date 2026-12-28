@@ -19,7 +19,7 @@ const helpSections = [
   {
     title: '04 / KNOW WHEN TO REST',
     description:
-      'Moving and pushing drain energy. Stop to catch your breath. An empty tank means slow feet, fumbles and humiliating scrambles. Move near a loose ball to recover it.',
+      'Moving and pushing drain energy. Stop to catch your breath. An empty tank means no sprint and no jump until you catch your breath; you still walk, shoot and use your hands as always. Move near a loose ball to recover it.',
   },
   {
     title: `05 / NO FOULS. FIRST TO ${config.score.winTarget}.`,

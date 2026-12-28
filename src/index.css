@@ -403,6 +403,9 @@ h2 span {
   letter-spacing: 1px;
   color: #b1bec4;
 }
+.panel-actions .install-button {
+  color: var(--accent);
+}
 .brand-footer {
   position: absolute;
   bottom: 15px;
@@ -898,6 +901,48 @@ h2 span {
   font-weight: 800;
   font-size: clamp(44px, 9cqh, 72px);
   line-height: 0.9;
+}
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 340px);
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #e7a35a80;
+  border-radius: 12px;
+  background: #080c10b3;
+  text-align: left;
+}
+.install-banner img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.install-banner strong {
+  display: block;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+.install-banner small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #b1bec4;
+}
+.install-banner button {
+  margin-left: auto;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  color: #15202a;
+  font-family: 'Barlow Condensed', Impact, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
 }
 .rotate-phone {
   width: 46px;

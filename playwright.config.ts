@@ -15,6 +15,9 @@ export default defineConfig({
     viewport: { width: 1280, height: 720 },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
+    // A production preview registers the offline service worker; page.route must keep seeing
+    // the game's requests, so the tests run without it.
+    serviceWorkers: 'block',
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],

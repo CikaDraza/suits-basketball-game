@@ -1,16 +1,14 @@
-import { resolveSkillFrame, SKILL_GESTURE_DEFAULTS, type SkillVector } from './skillGesture';
+import { resolveScreenFrame, SKILL_GESTURE_DEFAULTS, type SkillVector } from './skillGesture';
 
-/** Where a held right stick points, against the line from the player to the rim on screen. */
+/** Where a held right stick points, against the line from the player to the hoop on screen. */
 export type StickShotDirection = 'toward' | 'back' | 'left' | 'right';
 
 export interface StickShotSample {
   device: string | null;
   version: number;
   vector: SkillVector;
-  /** Court heading from the player to the rim. */
-  rim: number;
-  cameraAngle: number;
-  verticalScale: number;
+  /** Which way the hoop is from him on screen, in stick axes (x right, z up). */
+  toward: SkillVector;
   /** Simulation clock, in seconds. */
   time: number;
   enabled: boolean;
@@ -21,16 +19,15 @@ export interface StickShotSample {
 }
 
 /**
- * The stick against the rim as the screen shows it: toward it, away from it, or to its left or
- * right as he looks at it. The same 90-degree sectors as the dribble moves.
+ * The stick against the hoop as the screen shows it from him (`toward`): toward it, away from
+ * it, or to its left or right as he looks at it. The same 90-degree sectors as the dribble
+ * moves.
  */
 export function stickShotDirection(
   vector: SkillVector,
-  rim: number,
-  yaw: number,
-  pitch: number,
+  toward: SkillVector,
 ): StickShotDirection | null {
-  const frame = resolveSkillFrame(vector, rim, yaw, pitch);
+  const frame = resolveScreenFrame(vector, toward);
   if (!frame) return null;
   if (frame.kind === 'front') return 'toward';
   if (frame.kind === 'behind') return 'back';
@@ -97,12 +94,7 @@ export function createStickShot(hold: number) {
         armed = false;
         return;
       }
-      const now = stickShotDirection(
-        sample.vector,
-        sample.rim,
-        sample.cameraAngle,
-        sample.verticalScale,
-      );
+      const now = stickShotDirection(sample.vector, sample.toward);
       if (!direction) {
         if (!armed || !now || magnitude < SKILL_GESTURE_DEFAULTS.activate) return;
         armed = false;

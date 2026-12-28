@@ -37,7 +37,7 @@ import { deriveStates, type CallForPassFallback } from './posture';
 import { locomotionDebug, movementRequests } from './locomotionDebug';
 import { createImportedWalk, isolateWalkingCharacter } from './importedWalk';
 import { createImportedDefense, type StanceArms } from './importedDefense';
-import type { DefensiveArmMode } from '../input/defensiveHands';
+import { shownDefensiveHands, type DefensiveArmMode } from '../input/defensiveHands';
 import { defensivePushPose } from './defensivePushPose';
 import {
   chestTarget,
@@ -45,6 +45,7 @@ import {
   forearmContacts,
   pushEvidence,
 } from '../simulation/defensivePush';
+import { torsoGap } from '../physics/bodyShape';
 import { createImportedJump } from './importedJump';
 import { createImportedPush, type PushMove } from './importedPush';
 import { createImportedShot } from './importedShot';
@@ -496,22 +497,18 @@ export function Character({ index, legend }: CharacterProps) {
     const measuredSpeed = Math.hypot(velocity.x, velocity.z);
     if (awaitingPass && measuredSpeed > config.animation.callForPass.cutSpeed) st.lastCut = t;
     const opponentDistance = opponent ? Math.hypot(opponent.x - p.x, opponent.z - p.z) : Infinity;
+    // Between the torsos as they stand and face: what contact is measured on.
+    const opponentGap = opponent ? torsoGap(p, opponent) : Infinity;
     const harness = useHarnessStore.getState();
     const preview = harness.testMode ? harness.defensivePose[index] : null;
     const pushAge = t - (preview === 'push' ? harness.defensivePoseAt[index] : p.defensePushAt);
     const pushingArms = pushAge >= 0 && pushAge < config.defense.hands.pushDuration;
     // The receiver keeps showing the hand he called the inbound with, until it is thrown.
     const shownCall = awaitingPass && duel.ballState === 'inbound' ? freshPassCall(index) : null;
+    // The same hands the game counts against a shot: see shownDefensiveHands.
     const explicitHands = p.chargeStance
       ? 'charge'
-      : (preview ??
-        (pushingArms
-          ? 'push'
-          : p.defenseHands === 'none' && p.stanceContest
-            ? 'up'
-            : p.defenseHands === 'none' && shownCall
-              ? shownCall
-              : p.defenseHands));
+      : (preview ?? shownDefensiveHands(p, pushingArms, shownCall));
     const contactPosture =
       !p.sprinting &&
       (explicitHands === 'brace' || explicitHands === 'forearm' || explicitHands === 'push');
@@ -573,8 +570,15 @@ export function Character({ index, legend }: CharacterProps) {
     const pushing =
       p.moving > config.player.minMove &&
       netSpeed < p.moving * config.player[legend].speed * PO.braceSpeedRatio &&
-      opponentDistance < config.physics.radius * 2 + config.animation.contactReach;
-    st.brace += ((pushing ? 1 : 0) - st.brace) * dampingFactor(6, dt);
+      opponentGap < config.animation.contactReach;
+    // Pressed by him, back to chest in the post or chest to chest, he leans back into it: the
+    // resistance shows as much as the push.
+    const pressed =
+      !!opponent &&
+      opponentGap < config.defense.hands.bodyContactSkin &&
+      opponent.moveVX * (p.x - opponent.x) + opponent.moveVZ * (p.z - opponent.z) >
+        config.player.minMove * opponentDistance;
+    st.brace += ((pushing || pressed ? 1 : 0) - st.brace) * dampingFactor(6, dt);
 
     // ---------- 2. gait from the body's measured travel and (smoothed) velocity ----------
     floor.current.getWorldPosition(groundPoint);
@@ -971,8 +975,7 @@ export function Character({ index, legend }: CharacterProps) {
           const localX = gx * Math.cos(p.angle) - gz * Math.sin(p.angle);
           const localZ = gx * Math.sin(p.angle) + gz * Math.cos(p.angle);
           st.contactSide = contactArm(localX, st.contactSide, config.animation.contactSideDeadzone);
-          const close =
-            Math.hypot(gx, gz) < config.physics.radius * 2 + config.animation.contactReach;
+          const close = opponentGap < config.animation.contactReach;
           const left = st.contactSide > 0;
           // Bent contact arm shields space; the opposite open hand offers a target.
           target.lPitch = left ? (localZ > 0 ? -0.4 : 0.3) : -1.65;
@@ -1076,7 +1079,7 @@ export function Character({ index, legend }: CharacterProps) {
         const handsConfig = config.defense.hands;
         const contactLean =
           defensiveHands === 'brace'
-            ? handsConfig.braceContactLean * contactCloseness(opponentDistance)
+            ? handsConfig.braceContactLean * contactCloseness(opponentGap)
             : defensivePushPose(pushProgress).extension * 0.08;
         target.lean = Math.max(target.lean, handsConfig.braceLean + contactLean);
       }
@@ -1099,8 +1102,9 @@ export function Character({ index, legend }: CharacterProps) {
 
     if (p.chargeStance) {
       target.lean = target.twist = 0;
-    } else if (staggering) {
-      // Tip the upper body forward as the gait catches the backward travel.
+    } else if (staggering && nudge >= 0.5) {
+      // Once the shove has thrown the upper body, tip it forward as the gait catches the
+      // backward travel.
       target.lean = Math.max(target.lean, 0.22);
     }
 
@@ -1195,18 +1199,17 @@ export function Character({ index, legend }: CharacterProps) {
         G.bob * st.moveWeight * 0.5 * (1 - Math.cos(gait.phase * Math.PI * 4));
       const hips = legRig.hips;
       hips.getWorldPosition(sc.hip);
-      const sway = PO.braceSway * st.brace * Math.sin(t * 2.4);
       // A forearm brace leans body weight on the opponent in front: hips move over the toes
       // and sink with a low opponent. A shove from the brace keeps the weight it already has.
       const facing = opponent
         ? ((opponent.x - p.x) * fx + (opponent.z - p.z) * fz) / Math.max(opponentDistance, 1e-3)
         : 0;
-      const braced = contactPosture ? contactCloseness(opponentDistance) * Math.max(0, facing) : 0;
+      const braced = contactPosture ? contactCloseness(opponentGap) * Math.max(0, facing) : 0;
       // A recorded push moves its own hips; the weight of the brace fades out under it. Without
       // a recording the hips follow the forearm across the gap that is left between the bodies.
       const { bracePress } = config.defense.hands;
       const { maxShiftForward } = config.animation.importedPush;
-      const gap = clamp(opponentDistance - 2 * config.physics.radius, 0, maxShiftForward);
+      const gap = clamp(opponentGap, 0, maxShiftForward);
       const press =
         defensiveHands === 'brace'
           ? braced
@@ -1221,13 +1224,14 @@ export function Character({ index, legend }: CharacterProps) {
       st.press += (press - st.press) * blendK;
       st.sink += (Math.min(1, press) * (opponent?.mode === 'post' ? 1 : 0.5) - st.sink) * blendK;
       const shift = bracePress * st.press;
+      // Blocked, he leans in: the hips no longer rock from side to side, which read as a shake.
       legRig.shiftPelvis(
-        lx * sway + fx * shift,
+        fx * shift,
         groundPoint.y +
           rig.hipH * (1 - pelvisDrop) -
           config.defense.hands.braceSink * st.sink -
           sc.hip.y,
-        lz * sway + fz * shift,
+        fz * shift,
       );
       // if a foot target is out of reach, lower the pelvis just enough (bone lengths kept)
       for (let i = 0; i < 2; i++) {

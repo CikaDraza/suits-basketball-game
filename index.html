@@ -8,8 +8,10 @@
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SUITS." />
     <meta name="theme-color" content="#000000" />
-    <link rel="manifest" href="manifest.webmanifest?v=suits-s-dot-1" />
+    <!-- With credentials: behind the staging login a manifest fetched without them is refused. -->
+    <link rel="manifest" href="manifest.webmanifest?v=suits-pwa-1" crossorigin="use-credentials" />
     <link rel="icon" type="image/x-icon" href="suits.logo.ico?v=suits-s-dot-1" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon_32x32.png?v=suits-s-dot-1" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon_16x16.png?v=suits-s-dot-1" />

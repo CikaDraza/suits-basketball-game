@@ -120,8 +120,10 @@ export function planInboundPass(
   // Every pass starts at the ball, so a defender parked there would reach any chest pass.
   const spotGuard =
     Math.hypot(defender.x - source.x, defender.z - source.z) <= settings.spotGuardRadius;
-  // A shown hand decides the throw: up over the top, or straight to the hand on that side.
-  const lob = call ? call === 'up' : fronting || spotGuard;
+  // Over a defender parked at the ball it is always thrown over the top, to the hand shown or
+  // the chest: a chest pass would go into his hands. Elsewhere a shown hand decides the throw:
+  // up over the top, or straight to the hand on that side.
+  const lob = spotGuard || (call ? call === 'up' : fronting);
   const type = lob && gravity.y < 0 ? 'lob' : 'chest';
   // Over the top of a defender at the ball is always the big lob.
   const overSpotGuard = spotGuard && type === 'lob';

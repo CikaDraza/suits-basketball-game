@@ -131,11 +131,11 @@ test('a forearm goes in under a ball held between the players, not through it', 
 });
 
 test('contact closeness starts at contact range and is complete when the bodies touch', () => {
-  const { radius, contactPadding } = config.physics;
+  const { contactPadding } = config.physics;
   assert.equal(contactCloseness(Infinity), 0);
-  assert.equal(contactCloseness(2 * radius + contactPadding), 0);
-  assert.equal(contactCloseness(2 * radius), 1);
-  const middle = contactCloseness(2 * radius + contactPadding / 2);
+  assert.equal(contactCloseness(contactPadding), 0);
+  assert.equal(contactCloseness(0), 1);
+  const middle = contactCloseness(contactPadding / 2);
   assert.ok(middle > 0 && middle < 1);
 });
 
