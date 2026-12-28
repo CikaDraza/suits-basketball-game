@@ -91,7 +91,12 @@ export function createSkillGesture(cameraAngle: number, thresholds: SkillGesture
     sample(
       vector: SkillVector,
       facing: number,
-      camera: { cameraAngle?: number; verticalScale?: number } = {},
+      camera: {
+        cameraAngle?: number;
+        verticalScale?: number;
+        /** A direction on screen (stick axes) to read the stick against instead of his facing. */
+        toward?: SkillVector;
+      } = {},
     ): HandGesture | null {
       const yaw = camera.cameraAngle ?? cameraAngle;
       const pitch = camera.verticalScale ?? verticalScale;
@@ -113,8 +118,11 @@ export function createSkillGesture(cameraAngle: number, thresholds: SkillGesture
       }
       if (!armed || magnitude < activate) return null;
       armed = false;
+      const against = camera.toward ? resolveScreenFrame(vector, camera.toward) : null;
       return {
-        ...resolveSkillDirection(vector, facing, yaw, pitch)!,
+        ...(against
+          ? { kind: against.kind, hand: against.hand }
+          : resolveSkillDirection(vector, facing, yaw, pitch)!),
         facing,
         sequence: ++sequence,
       };

@@ -12,6 +12,7 @@ import {
 } from '../simulation/ballHandling';
 import type { Camera } from 'three';
 import {
+  resolveScreenFrame,
   resolveSkillFrame,
   SKILL_GESTURE_DEFAULTS,
   type HandGesture,
@@ -209,6 +210,8 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
       ? Math.abs(frame.camera.matrixWorld.elements[9])
       : skillVerticalScale;
     const armsRole = armsOnRightStick(slot);
+    // His arms answer the stick toward the other man as the screen shows him, not his facing.
+    const armsToward = armsRole ? opponentOnScreen(slot, frame?.camera) : undefined;
     const armsFree =
       armsRole && player.mode !== 'down' && player.mode !== 'stun' && player.mode !== 'dunk';
     const defenseEnabled = enabled && armsFree;
@@ -306,6 +309,7 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
         enabled: defenseEnabled,
         vector: direction,
         opponentNear: forearmTargetAhead(slot),
+        toward: armsToward,
       });
       // Every sample counts: a whole touch flick can arrive and end within one frame.
       showPassCall(slot, callOf(player.defenseHands));
@@ -339,10 +343,13 @@ export function sampleDuelSkillInput(frame?: { camera: Camera }) {
     // body that can no longer push (down, stunned, dunking, or with the ball) drops it.
     if (!armsFree) player.defensePushAt = -10;
     if (import.meta.env?.DEV || useHarnessStore.getState().testMode) {
-      const resolved = resolveSkillFrame(vector, player.angle, cameraAngle, verticalScale);
+      const frameOf = (stick: SkillVector) =>
+        armsToward
+          ? resolveScreenFrame(stick, armsToward)
+          : resolveSkillFrame(stick, player.angle, cameraAngle, verticalScale);
+      const resolved = frameOf(vector);
       const screenForward = resolved?.screenForward ??
-        resolveSkillFrame({ x: 1, z: 0 }, player.angle, cameraAngle, verticalScale)
-          ?.screenForward ?? { x: 0, z: 0 };
+        frameOf({ x: 1, z: 0 })?.screenForward ?? { x: 0, z: 0 };
       const binding = settings.profile[context].gamepad;
       const defense = defensiveInputs[slot].debug,
         offense = skillInputs[slot];
@@ -452,6 +459,19 @@ export function hoopOnScreen(p: Fighter, camera?: Camera): SkillVector {
   return camera
     ? projectedDirection(camera, chest(p), hoop)
     : viewedDirection(chest(p), hoop, c.camera.inputAngle, skillVerticalScale);
+}
+/**
+ * Which way the other player is from `slot` on screen, chest to chest, the same way: what his
+ * arms on the right stick are read against. None without an opponent on the court.
+ */
+export function opponentOnScreen(slot: number, camera?: Camera): SkillVector | undefined {
+  if (freeMovement() || !bodies.players[1 - slot]) return undefined;
+  const from = chest(duel.players[slot]),
+    to = chest(duel.players[1 - slot]);
+  if (Math.hypot(to.x - from.x, to.z - from.z) < 1e-6) return undefined;
+  return camera
+    ? projectedDirection(camera, from, to)
+    : viewedDirection(from, to, c.camera.inputAngle, skillVerticalScale);
 }
 const HUD_SETTINGS = {
   exhaustedThreshold: c.player.exhaustedThreshold,

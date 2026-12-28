@@ -76,6 +76,11 @@ export function createDefensiveHandInput(observe?: GestureObserver) {
       verticalScale: number;
       /** A held forward stick pushes this opponent with one forearm instead of raising both hands. */
       opponentNear?: boolean;
+      /**
+       * Where the opponent is from him on screen (stick axes): toward him is ahead, away from him
+       * behind, a side his left or right. Without one, the stick is read against his facing.
+       */
+      toward?: SkillVector;
     }): DefensiveHands {
       const nextIdentity = JSON.stringify([sample.device, sample.version]);
       if (nextIdentity !== identity) {
