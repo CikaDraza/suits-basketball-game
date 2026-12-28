@@ -423,6 +423,38 @@ const contactScratch: TorsoContact = { gap: 0, nx: 0, nz: 0 };
 const bodyContact = (slot: number) =>
   torsoContact(duel.players[slot], duel.players[1 - slot], contactScratch);
 /**
+ * The torsos as both players stood and faced when this step began, read once for the two of
+ * them: slot 0's normal points at slot 1, and slot 1 meets it reversed.
+ */
+const stepContact: TorsoContact = { gap: Infinity, nx: 0, nz: 0 };
+const stepAngles = [0, 0];
+function readStepContact() {
+  stepAngles[0] = duel.players[0].angle;
+  stepAngles[1] = duel.players[1].angle;
+  if (bodies.players[0] && bodies.players[1])
+    torsoContact(duel.players[0], duel.players[1], stepContact);
+  else stepContact.gap = Infinity;
+}
+/** This step's contact as `slot` meets it: the gap, and the unit line from him across it. */
+function stepContactFor(slot: number): TorsoContact {
+  const sign = slot === 0 ? 1 : -1;
+  return { gap: stepContact.gap, nx: sign * stepContact.nx, nz: sign * stepContact.nz };
+}
+/**
+ * Square on the other man's back or chest as he stood this step: the line through it from
+ * `slot`, whichever way he faces. Supported, `slot` presses along it and squares his chest to it.
+ */
+function squareOn(slot: number, contact: TorsoContact) {
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  const fx = Math.sin(stepAngles[1 - slot]),
+    fz = Math.cos(stepAngles[1 - slot]);
+  const sign = (o.x - p.x) * fx + (o.z - p.z) * fz >= 0 ? 1 : -1;
+  contact.nx = sign * fx;
+  contact.nz = sign * fz;
+  return contact;
+}
+/**
  * The ball held in both hands in front of `slot` is solid to the other torso, where the hands
  * put it this tick; a dribble, a pass or a shot is not. -1 takes it from both.
  */
@@ -933,6 +965,31 @@ function barOn(slot: number) {
 }
 /** Bodies touch once their torsos meet, give or take a thin skin. */
 const touching = (gap: number) => gap <= c.defense.hands.bodyContactSkin;
+/**
+ * Whether `slot`, low on the man with the ball, has support on him this step: touching him
+ * behind his back or before his chest, not off at a shoulder, with the stick mostly into him.
+ * A step clearly along him or back off him, a gap opening, a jump or the ball changing hands
+ * ends it; resting the stick he keeps it. The ways in and out differ a little, so it holds.
+ */
+function supportHeld(slot: number, gap: number, direction: PointXZ, stick: number) {
+  const p = duel.players[slot],
+    o = duel.players[1 - slot];
+  if (freeMovement() || !bodies.players[1 - slot] || !isLowDefender(slot)) return false;
+  if (!p.jump.grounded || !o.jump.grounded) return false;
+  const { support } = c.defense;
+  const held = p.supported;
+  if (gap > c.defense.hands.bodyContactSkin + (held ? support.releaseGap : 0)) return false;
+  // How far off the middle of his back or chest he is, along the man's shoulders.
+  const angle = stepAngles[1 - slot];
+  const off = Math.abs((p.x - o.x) * Math.cos(angle) - (p.z - o.z) * Math.sin(angle));
+  if (off > (held ? support.exitOffset : support.enterOffset)) return false;
+  if (stick <= c.player.minMove) return held;
+  const square = squareOn(slot, { gap, nx: 0, nz: 0 });
+  const into =
+    (direction.x * square.nx + direction.z * square.nz) /
+    (Math.hypot(direction.x, direction.z) || 1);
+  return into >= Math.cos((held ? support.exitAngle : support.enterAngle) * (Math.PI / 180));
+}
 /**
  * How fast `slot`'s move plays on top of its rate: a layup's two steps straight in, his body
  * free of the defender's (and of his forearm), go `openPace` quicker; leaning into him they
@@ -2146,6 +2203,7 @@ export function tickDuel(delta: number) {
       p.z = v.z;
     }
   });
+  readStepContact();
   // Use the same pre-step pressure for both slots. Movement is resolved in slot order below.
   const attacker = duel.ballState === 'held' && duel.owner >= 0 ? duel.players[duel.owner] : null;
   const attackerMoveX = attacker?.moveVX ?? 0;
@@ -2744,11 +2802,15 @@ export function tickDuel(delta: number) {
     const forearmContact =
       forearmGap !== null && forearmGap <= c.defense.hands.forearmContactTolerance;
     const lowStance = p.mode === 'post' && human && !owner && !inboundReceiver;
+    const contact = stepContactFor(i);
+    p.supported = supportHeld(i, contact.gap, direction, stick);
+    if (p.supported) squareOn(i, contact);
     const opponentYaw =
       p.mode === 'post' && !freeMovement() && bodies.players[1 - i]
         ? defensiveStanceYaw(p, o)
         : null;
-    const stanceYaw = opponentYaw ?? p.angle;
+    // With support on him his chest squares to where they touch; otherwise it finds the man.
+    const stanceYaw = p.supported ? Math.atan2(contact.nx, contact.nz) : (opponentYaw ?? p.angle);
     const sideX = Math.cos(stanceYaw);
     const sideZ = -Math.sin(stanceYaw);
     const sideways = direction.x * sideX + direction.z * sideZ;
@@ -2774,7 +2836,7 @@ export function tickDuel(delta: number) {
     }
     if (slideSide === 0) p.slideCommandYaw = null;
     const distance = dist(p, o);
-    const gap = bodyGap();
+    const gap = contact.gap;
     const onBallStance = lowStance && isLowDefender(i) && !!bodies.players[1 - i];
     const opponentPressing =
       onBallStance &&
@@ -2819,8 +2881,10 @@ export function tickDuel(delta: number) {
       z = 0;
     if (!disabled) {
       if (!anchored && !jabWait && !p.chargeStance && !staggering && !latched) {
-        x = (p.sliding ? sideX * slideSide * stick : direction.x) * speed;
-        z = (p.sliding ? sideZ * slideSide * stick : direction.z) * speed;
+        // A slide goes where the stick points, as a step does: his chest turning on the man
+        // does not bend it round him.
+        x = direction.x * speed;
+        z = direction.z * speed;
       }
       let targetAngle = p.angle;
       if (moving > 0 && (p.mode !== 'post' || (freeMovement() && !p.sliding)))
@@ -2880,31 +2944,33 @@ export function tickDuel(delta: number) {
       )
         targetAngle = facing(p, o.x, o.z);
       if (staggering) targetAngle = p.staggerYaw;
-      if (isLowDefender(i) && p.jump.grounded && bodies.players[1 - i]) {
-        if (distance > 1e-5 && gap < c.physics.contactPadding) {
-          const nx = (o.x - p.x) / distance,
-            nz = (o.z - p.z) / distance;
-          const { pressureApproachSpeed, stanceFriction } = c.defense.hands;
-          const into = x * nx + z * nz;
-          const excess = Math.max(0, into - pressureApproachSpeed);
-          // Leaning on him, the rub of the press holds him there: the harder he presses in, the
-          // less he slides round him; mostly sideways he still steps along him.
-          const tx = x - into * nx,
-            tz = z - into * nz;
-          const slide = Math.hypot(tx, tz);
-          const kept =
-            touching(gap) && into > 0 && slide > 1e-6
-              ? Math.max(0, slide - stanceFriction * into) / slide
-              : 1;
-          x = tx * kept + nx * (into - excess);
-          z = tz * kept + nz * (into - excess);
+      if (
+        isLowDefender(i) &&
+        p.jump.grounded &&
+        bodies.players[1 - i] &&
+        gap < c.physics.contactPadding
+      ) {
+        // Across the torsos, the same line the lean and the bodies use: never the centres.
+        const { pressureApproachSpeed } = c.defense.hands;
+        const into = x * contact.nx + z * contact.nz;
+        if (p.supported) {
+          // Supported on him, all of the stick goes into him at a lean's pace, none round him.
+          const press = clamp(into, 0, pressureApproachSpeed);
+          x = contact.nx * press;
+          z = contact.nz * press;
+        } else if (into > pressureApproachSpeed) {
+          // Round a shoulder, stepping along him or as he gets away, the stick keeps its own
+          // way: only it goes into him no faster than a lean. Nothing turns him after the man.
+          const keep = pressureApproachSpeed / into;
+          x *= keep;
+          z *= keep;
         }
       }
       // A set defender stops a drive into his chest: touching him, the driver only leans on,
       // and keeps whatever of his stick goes past him; bumped back off him, he comes on again
       // no faster. A plain walk into anyone is no bump: the bodies rub, he leans in slowly.
       if (p.jump.grounded && bodies.players[1 - i] && distance > 1e-5) {
-        const { nx, nz } = bodyContact(i);
+        const { nx, nz } = contact;
         const set = setAgainst(i, nx, nz);
         // His forearm on me is contact as much as his chest: it stops me before the chests meet.
         const cap =
@@ -3016,6 +3082,13 @@ export function tickDuel(delta: number) {
       );
       p.moveVX = rampOut.x;
       p.moveVZ = rampOut.z;
+    }
+    if (p.supported) {
+      // Supported on him, what is left of a run in along him goes into the lean, not round him.
+      // Pushes from outside (p.vx, p.vz) stay as they are.
+      const along = p.moveVZ * contact.nx - p.moveVX * contact.nz;
+      p.moveVX += along * contact.nz;
+      p.moveVZ -= along * contact.nx;
     }
     p.vx *= Math.exp(-c.physics.damping * (staggering ? 0.65 : 1) * dt);
     p.vz *= Math.exp(-c.physics.damping * (staggering ? 0.65 : 1) * dt);
@@ -3286,8 +3359,11 @@ export function tickDuel(delta: number) {
     if (freeMovement() || !bodies.players[1 - i] || !isLowDefender(i)) return;
     const o = duel.players[1 - i];
     if (!p.jump.grounded || !o.jump.grounded || o.mode === 'dunk' || o.mode === 'down') return;
-    if (!touching(bodyGap())) return;
-    const { nx, nz } = bodyContact(i);
+    // The step's one contact, as the movement used it.
+    const contact = stepContactFor(i);
+    if (p.supported) squareOn(i, contact);
+    const { gap, nx, nz } = contact;
+    if (!touching(gap)) return;
     const { pressureApproachSpeed, stanceLean } = c.defense.hands;
     const press = clamp((p.moveVX * nx + p.moveVZ * nz) / pressureApproachSpeed, 0, 1);
     const back = clamp(-(o.moveVX * nx + o.moveVZ * nz) / pressureApproachSpeed, 0, 1);

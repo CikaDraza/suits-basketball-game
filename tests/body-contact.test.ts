@@ -235,14 +235,18 @@ test('backing into his guard, the bodies stay leaning while he presses: a new pr
  * Shaq low in his stance behind Chuck, who holds the ball with his back to him, toward the rim:
  * Shaq's stick leans on him.
  */
-async function guardPost(t: TestContext) {
+/**
+ * Shaq low in his stance behind Chuck, who holds the ball with his back to him: `offset` puts
+ * Chuck that far along his shoulders off Shaq's middle.
+ */
+async function guardPost(t: TestContext, offset = 0) {
   const { player, opponent, setup, step } = await court(t, true);
   const p = setup('shaq', 'live');
   const o = duel.players[1];
   duel.owner = 1;
   o.handling = 'hold';
   player.setTranslation({ x: 7, y: restY, z: 0 }, true);
-  opponent!.setTranslation({ x: 7 - 2 * radius - 0.05, y: restY, z: 0 }, true);
+  opponent!.setTranslation({ x: 7 - 2 * radius - 0.05, y: restY, z: offset }, true);
   o.angle = -Math.PI / 2;
   step(2);
   input().setAction('actionB', true);
@@ -281,19 +285,99 @@ test('low in his stance, leaning on the man with the ball moves him back slowly 
   assert.ok(o.nudgedAt > 0, 'Chuck felt the weight land');
 });
 
-test('low in his stance and leaning in at an angle, he stays on the man instead of sliding round him', async (t) => {
-  const { player, step, gap, drive } = await guardPost(t);
+/** Presses straight into Chuck's back until Shaq has support on him. */
+function takeSupport(
+  p: (typeof duel.players)[number],
+  step: (ticks: number) => void,
+  drive: (x: number, z: number) => void,
+) {
   drive(-1, 0);
-  for (let tick = 0; tick < ticks(1.5) && gap() > skin; tick++) step(1);
-  assert.ok(gap() <= skin, 'the bodies met');
+  for (let tick = 0; tick < ticks(1.5) && !p.supported; tick++) step(1);
+  assert.ok(p.supported, 'leaning square on his back he has support');
+}
+
+test('low in his stance and leaning in at an angle, he stays on the man instead of sliding round him', async (t) => {
+  const { p, player, step, drive } = await guardPost(t);
+  takeSupport(p, step, drive);
   const start = player.translation();
   drive(-1, 1);
   step(ticks(1));
   const slid = Math.abs(player.translation().z - start.z);
-  assert.ok(slid < 0.4, `slid ${slid.toFixed(2)} m along him in 1 s`);
-  // Mostly sideways he goes on along him: the rub only holds back a press into him.
+  assert.ok(slid <= 0.05, `slid ${slid.toFixed(3)} m along him in 1 s`);
+  assert.ok(p.supported, 'half into him is still a press');
+  // Mostly sideways he steps along him at once: the support ends, the stick has its way.
   drive(-0.2, 1);
+  step(1);
+  assert.equal(p.supported, false);
   const along = player.translation();
   step(ticks(0.5));
   assert.ok(player.translation().z - along.z > 0.4, 'he can still step round him');
 });
+
+for (const sprint of [false, true])
+  for (const side of [1, -1])
+    test(`a straight press ${sprint ? 'with R1 ' : ''}on a back ${side > 0 ? 'left' : 'right'} of his middle holds: two seconds without sliding round the hip`, async (t) => {
+      const { p, o, player, opponent, step, drive } = await guardPost(t, 0.15 * side);
+      if (sprint) input().setAction('sprint', true);
+      takeSupport(p, step, drive);
+      const start = player.translation(),
+        met = opponent.translation();
+      let widest = 0;
+      for (let tick = 0; tick < ticks(2); tick++) {
+        step(1);
+        assert.ok(p.supported, 'the support holds while he presses');
+        assert.equal(p.sliding, false);
+        widest = Math.max(widest, Math.abs(player.translation().z - start.z));
+      }
+      // Measured on the court's own axis, after the physics: at most 5 cm along him.
+      assert.ok(widest <= 0.05, `${widest.toFixed(3)} m along him`);
+      // His chest is square on the back he leans on, and his weight moves the man back.
+      assert.ok(Math.abs(Math.sin(p.angle - o.angle)) < 0.05, 'square on his back');
+      const pushed = met.x - opponent.translation().x;
+      assert.ok(pushed > 0.3 && pushed < 1.2, `Chuck gave ${pushed.toFixed(2)} m`);
+      const offset = player.translation().z - opponent.translation().z;
+      assert.ok(Math.abs(offset - (start.z - met.z)) < 0.03, `offset ${offset.toFixed(3)} m`);
+    });
+
+test('supported, the stick at rest or the swipe alone moves him nowhere, and nothing pulls him onto the man', async (t) => {
+  const { p, player, step, drive } = await guardPost(t, 0.15);
+  takeSupport(p, step, drive);
+  step(ticks(0.5));
+  drive(0, 0);
+  // Only the brake of the press he was in carries on.
+  step(ticks(0.3));
+  const still = player.translation();
+  step(ticks(1));
+  assert.ok(distance(player.translation(), still) < 0.02, 'resting he stays');
+  input().setAction('actionA', true);
+  step(ticks(0.5));
+  input().setAction('actionA', false);
+  step(ticks(0.3));
+  assert.ok(
+    Math.abs(player.translation().z - still.z) < 0.02,
+    `the swipe moved him ${(player.translation().z - still.z).toFixed(3)} m along him`,
+  );
+});
+
+for (const sprint of [false, true])
+  test(`supported, when the man steps away ${sprint ? 'with R1 held ' : ''}he goes on the way he pressed: he does not turn after him`, async (t) => {
+    const { p, o, player, opponent, step, drive } = await guardPost(t);
+    if (sprint) input().setAction('sprint', true);
+    takeSupport(p, step, drive);
+    step(ticks(0.3));
+    const start = player.translation();
+    // Chuck steps off to his side, out of the lean.
+    o.vz = 4;
+    let lost = false;
+    for (let tick = 0; tick < ticks(0.8); tick++) {
+      step(1);
+      lost ||= !p.supported;
+      assert.ok(
+        Math.abs(player.translation().z - start.z) < 0.05,
+        `followed him ${(player.translation().z - start.z).toFixed(3)} m`,
+      );
+    }
+    assert.ok(lost, 'his support went with the man');
+    assert.ok(opponent.translation().z - start.z > 0.5, 'Chuck got away');
+    assert.ok(player.translation().x < start.x - 0.3, 'he carried on the way he pressed');
+  });

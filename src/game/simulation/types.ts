@@ -133,6 +133,11 @@ export interface Fighter {
   /** Held slide command's world-space direction, oriented to the positive side of the stance. */
   slideCommandYaw: number | null;
   /**
+   * Low in his stance, leaning square on the back or chest of the man with the ball with the
+   * stick mostly into him: he has support there and presses straight in, never round him.
+   */
+  supported: boolean;
+  /**
    * The tank ran empty: no sprint, slide or jump until it has refilled to
    * `player.exhaustedThreshold`. Walking, hands and everything else stay as they are.
    */

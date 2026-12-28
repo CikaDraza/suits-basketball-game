@@ -239,7 +239,9 @@ test('lateral Sprint targets 2.5× low-stance speed and doubles its per-second d
     assert.equal(p.sprinting, false);
     close(movementRequests[0]!.requestedYaw, Math.atan2(7 - p.x, 4 - p.z));
     const { x, z } = movementRequests[0]!.worldVelocity;
-    if (boost) close(x * (7 - p.x) + z * (4 - p.z), 0);
+    // His chest stays on the man, but the slide goes where the stick points, not round him.
+    close(z, 0);
+    assert.equal(Math.sign(x), side);
     return { travel, targetSpeed: Math.hypot(x, z), energyUsed: energy - p.energy };
   };
   for (const [side, magnitude] of [
@@ -311,7 +313,13 @@ test('a moving handler can rotate a held slide through reversal and simultaneous
   assert.equal(p.mode, 'post');
   assert.equal(p.sliding, true);
   assert.equal(p.defenseHands, 'up');
-  assert.ok(player.linvel().z < -0.5, `reverse velocity z = ${player.linvel().z}`);
+  // Reversed, the slide goes back the way the stick points: his chest stays on the handler, and
+  // that no longer curls the slide round him.
+  const asked = movementRequests[0]!.worldVelocity;
+  close(Math.atan2(asked.z, -asked.x), Math.atan2(0.08, 1));
+  const reverse = player.linvel();
+  assert.ok(reverse.x < -1, `reverse velocity x = ${reverse.x}`);
+  assert.ok(reverse.z > -0.05, `reverse velocity z = ${reverse.z}`);
 
   input().setSkillAxis(0, 0, 'up');
   // Straight back off the man the slide ends, but not the stance: he backs off in it.

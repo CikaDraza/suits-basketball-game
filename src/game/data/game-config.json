@@ -580,7 +580,6 @@
       "forearmSpeed": 1.3,
       "forearmLean": 1,
       "stanceLean": 1.5,
-      "stanceFriction": 1.2,
       "nudgeDuration": 0.45,
       "nudgeLean": 0.24,
       "plantedBumpScale": 0.32,
@@ -594,6 +593,13 @@
       "braceContactLean": 0.15,
       "bracePress": 0.09,
       "braceSink": 0.08
+    },
+    "support": {
+      "enterAngle": 45,
+      "exitAngle": 55,
+      "enterOffset": 0.25,
+      "exitOffset": 0.33,
+      "releaseGap": 0.04
     },
     "guardRange": 3.2,
     "denyBallBias": 0.6,

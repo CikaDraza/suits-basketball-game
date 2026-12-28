@@ -94,6 +94,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     sprinting: false,
     sliding: false,
     slideCommandYaw: null,
+    supported: false,
     sprintExhausted: false,
     passRequestAt: -Infinity,
     passCall: null,
