@@ -128,7 +128,8 @@ ulazi u dvokorak. Kad metar dođe do zelenog, a igrač je bliže od 2,3 m od obr
 dalje otvoren, dvokorak prelazi u zakucavanje: skok sa loptom, obe ruke, visi na obruču i
 povuče konstrukciju koša. Ako se put zatvori, dvokorak kreće odmah i ostaje dvokorak, koji se
 šutira puštanjem palice.
-Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta. Ako ih držiš i posle zelenog,
+Ako □/X ili RS pustiš pre zelenog polja, to je finta šuta: lopta za 0,18 s ode do čela i za
+0,26 s se vrati u ruke (`shots.fake`), i kad je metar tek krenuo. Ako ih držiš i posle zelenog,
 dvokorak, hook ili floater ode sam kad animacija dođe do vrha, a dvokorak pravo ka košu blizu
 otvorenog koša (do 2,3 m) tada prelazi u zakucavanje. Bočni dvokorak (RS levo ili desno od koša)
 nikad ne prelazi u zakucavanje: na vrhu koraka šutira, sa preciznošću koju metar tada ima. Pun otklon leve palice pri ovim driblinzima nosi 90% rizika od gubitka

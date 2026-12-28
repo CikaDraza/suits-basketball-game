@@ -55,7 +55,13 @@ import { clamp, distanceXZ as dist, type PointXZ } from '../utils/math';
 import { createMovementTransform } from '../simulation/coordinates';
 import { createDuelState } from '../simulation/runtime';
 import { createHudSnapshot } from '../simulation/hudSnapshot';
-import { GREEN_END, GREEN_START, releaseBonus } from '../simulation/shotMotion';
+import {
+  FAKE_DURATION,
+  GREEN_END,
+  GREEN_START,
+  releaseBonus,
+  shotMeter,
+} from '../simulation/shotMotion';
 import {
   createMoveSample,
   hasFilmedMoves,
@@ -792,6 +798,8 @@ function startShotMove(i: number, kind: Exclude<ShotKind, 'jumper'>) {
  */
 function holdShot(i: number, dt: number) {
   const p = duel.players[i];
+  // A new shot starts from his hands: the fake is over.
+  p.fake = null;
   updateGreen(i);
   // Whether a man has shut his way to the rim, kept up through the shot.
   wayOpen(i);
@@ -838,6 +846,8 @@ function holdShot(i: number, dt: number) {
 function shotFake(i: number) {
   const p = duel.players[i],
     o = duel.players[1 - i];
+  // The ball goes on up to his forehead and straight back down, from where he let go.
+  p.fake = { time: 0, from: p.charge };
   p.charge = 0;
   p.shotHold = 0;
   p.shotPivot = null;
@@ -2451,6 +2461,19 @@ export function tickDuel(delta: number) {
     const b = bodies.players[i];
     if (!b) return;
     const input = controls(i, dt);
+    // A shot fake plays out while he holds the ball; anything else he does with it ends it.
+    if (p.fake) {
+      p.fake.time += dt;
+      if (
+        p.fake.time >= FAKE_DURATION ||
+        duel.owner !== i ||
+        duel.ballState !== 'held' ||
+        p.handling !== 'hold' ||
+        p.charge > 0 ||
+        p.move
+      )
+        p.fake = null;
+    }
     // Only a shot held this tick keeps a drive going at the rim.
     p.drivingIn = false;
     // A shot held on past its top went up by itself: the shot button does nothing more (no
@@ -2967,7 +2990,9 @@ export function tickDuel(delta: number) {
       !latched &&
       p.charge === 0 &&
       !p.shotPivot &&
-      !p.move
+      !p.move &&
+      // A shot fake goes all the way up first; on its way back down he can go.
+      !(p.fake && p.fake.time < c.shots.fake.up)
     ) {
       const action =
         input.heldFor === undefined
@@ -3893,7 +3918,7 @@ export function tickDuel(delta: number) {
         p.handling,
         p.hand,
         p.mode === 'post',
-        p.charge,
+        shotMeter(p),
         ball.translation(),
         dt,
         bodies.players[1 - duel.owner] ? duel.players[1 - duel.owner] : undefined,

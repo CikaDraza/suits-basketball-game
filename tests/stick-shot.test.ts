@@ -8,10 +8,10 @@ import {
   stickShotDirection,
   type StickShotDirection,
 } from '../src/game/input/stickShot';
-import { GREEN_START } from '../src/game/simulation/shotMotion';
+import { FAKE_DURATION, GREEN_START } from '../src/game/simulation/shotMotion';
 import type { Fighter } from '../src/game/simulation/types';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { court, dt, input, restY } from './helpers/court';
+import { court, dt, input, restY, worldToStick } from './helpers/court';
 
 const yaw = config.camera.inputAngle;
 const rise = config.camera.height - config.camera.target[1];
@@ -292,7 +292,20 @@ test('let go before the green is a shot fake: up with the ball and back down, no
   assert.equal(p.charge, 0);
   assert.equal(p.shotKind, 'jumper');
   assert.equal(p.handling, 'hold');
-  step(20);
+  // The fake goes on up to his forehead, plain to see, and straight back down.
+  const fakeTicks = Math.ceil(FAKE_DURATION / dt);
+  let top = 0;
+  for (let tick = 0; tick < fakeTicks + 20; tick++) {
+    step(1);
+    top = Math.max(top, ball.translation().y);
+  }
+  const forehead = config.player.shaq.height - config.ball.foreheadOffset;
+  assert.ok(top > resting + 0.35, `up ${(top - resting).toFixed(2)} m with the ball`);
+  assert.ok(
+    top > forehead - 0.25,
+    `to his forehead: ${top.toFixed(2)} m of ${forehead.toFixed(2)}`,
+  );
+  assert.equal(p.fake, null, 'the fake is over');
   assert.ok(Math.abs(ball.translation().y - resting) < 0.01, 'back down in his hands');
 
   // The shot button: a tap is nothing (three make a smash), a held release before the green a
@@ -331,6 +344,46 @@ test('let go before the green is a shot fake: up with the ball and back down, no
   step(1);
   assert.equal(duel.shots, 1);
 });
+
+for (const via of ['button', 'stick'] as const)
+  test(`let go early in the meter on the ${via === 'button' ? 'shot button' : 'stick toward the rim'}, the fake still shows: the ball goes up to his forehead and back down, and a step can only follow on its way down`, async (t) => {
+    const { p, ball, step, hold, letGo, player } = await live(t);
+    const resting = ball.translation().y;
+    if (via === 'button') input().setAction('actionA', true);
+    else hold('toward');
+    // Early in the meter the filmed gather has hardly lifted the ball yet.
+    step(via === 'button' ? 15 : HOLD + 10);
+    assert.ok(p.charge >= config.shots.minHold && p.charge < 0.35, `${p.charge} on the meter`);
+    assert.ok(ball.translation().y < resting + 0.1, 'hardly up yet');
+    // He lets go with the left stick already on: the fake goes all the way up first.
+    const away = worldToStick(1, 0);
+    input().setAxis(away.x, away.z);
+    if (via === 'button') input().setAction('actionA', false);
+    else letGo();
+    const start = { x: player.translation().x, z: player.translation().z };
+    let top = 0;
+    for (let tick = 0; tick < Math.ceil(config.shots.fake.up / dt) - 1; tick++) {
+      step(1);
+      top = Math.max(top, ball.translation().y);
+      assert.equal(p.handling, 'hold', 'no dribble while the fake goes up');
+    }
+    assert.equal(duel.fakes, 1);
+    assert.equal(duel.shots, 0);
+    for (let tick = 0; tick < 4; tick++) {
+      step(1);
+      top = Math.max(top, ball.translation().y);
+    }
+    assert.ok(top > resting + 0.35, `up ${(top - resting).toFixed(2)} m with the ball`);
+    // On its way down the stick takes him on: the dribble ends the fake.
+    step(Math.ceil(config.shots.fake.down / dt) + 20);
+    assert.equal(p.fake, null);
+    assert.equal(p.handling, 'dribble');
+    assert.ok(
+      Math.hypot(player.translation().x - start.x, player.translation().z - start.z) > 0.2,
+      'he goes',
+    );
+    assert.equal(duel.shots, 0);
+  });
 
 test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {
   const { p, step, hold, letGo } = await live(t);

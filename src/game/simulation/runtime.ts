@@ -99,6 +99,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     assistUntil: -Infinity,
     assistBearing: 0,
     stanceEntry: 0,
+    fake: null,
     raisedSince: null,
     dunkSet: false,
     dunkMet: false,

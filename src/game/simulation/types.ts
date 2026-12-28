@@ -152,6 +152,11 @@ export interface Fighter {
    * filmed entry plays once for each, never again for the same one.
    */
   stanceEntry: number;
+  /**
+   * A shot fake under way: seconds into it, and the meter he let go at. The ball and his arms
+   * go on up to his forehead and straight back down to his hands; nothing is thrown.
+   */
+  fake: { time: number; from: number } | null;
   /** Since when both his hands have stood overhead, as the model shows them; null while not. */
   raisedSince: number | null;
   /** A set defender closed his way to the rim as he went up for the dunk: kept for the contact. */
