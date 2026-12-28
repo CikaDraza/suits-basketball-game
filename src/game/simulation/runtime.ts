@@ -52,6 +52,7 @@ function createFighter(slot: number, legend: Legend): Fighter {
     prevR: false,
     prevInbound: false,
     prevSprint: false,
+    sprintWait: false,
     lastSprintPress: -Infinity,
     stanceExitPending: false,
     interceptUntil: -1,

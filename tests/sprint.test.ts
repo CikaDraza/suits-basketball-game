@@ -713,7 +713,7 @@ test('held Sprint changes real settled displacement by 2.25× and follows the ex
   }
 });
 
-test('held Sprint and manual steering recover an actual missed-shot rebound', async (t) => {
+test('the shot lets a held Sprint go; pressed again, it and manual steering recover an actual missed-shot rebound', async (t) => {
   const { player, setup, step } = await court(t);
   const fighter = setup('shaq', 'live');
   const start = player.translation();
@@ -730,6 +730,9 @@ test('held Sprint and manual steering recover an actual missed-shot rebound', as
   assert.equal(duel.pickups, 0);
   assert.equal(duel.owner, -1);
   close(distance(player.translation(), start), 0);
+  // The shot let Sprint go (the phone's lock with it): pressed again, it runs him to the ball.
+  assert.equal(input().sprint, false, 'the shot let Sprint go');
+  input().setAction('sprint', true);
 
   let ran = false;
   for (let tick = 0; tick < 90 && duel.owner < 0; tick++) {

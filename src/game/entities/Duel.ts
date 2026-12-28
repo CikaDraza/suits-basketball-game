@@ -1862,6 +1862,12 @@ function heldThrough(i: number) {
 function shoot(i: number, drive = false) {
   const p = duel.players[i];
   if (duel.owner !== i || duel.ballState !== 'held') return;
+  // A run on R1, held or locked, ends with the shot: after it he walks to the ball until he
+  // presses it again. The phone's lock is let go too.
+  if (isHumanPlayer(i) && p.prevSprint) {
+    p.sprintWait = true;
+    if (i === 0) useInputStore.getState().releaseSprint();
+  }
   const distance = dist(p, rim),
     green = { start: p.greenStart, end: p.greenEnd },
     perfect = p.charge >= green.start && p.charge <= green.end;
@@ -2183,6 +2189,15 @@ type Input = {
   rPressed?: boolean;
   rReleased?: boolean;
 };
+/** R1 held through his shot runs him no more: only once it has been let go, or pressed anew. */
+function afterShotSprint(p: Fighter, input: Input): Input {
+  if (!p.sprintWait) return input;
+  if (!input.sprint || (input.sprintPresses ?? 0) > 0) {
+    p.sprintWait = false;
+    return input;
+  }
+  return { ...input, sprint: false };
+}
 function controls(i: number, dt: number): Input {
   const input = useInputStore.getState();
   const releases = i === 0 ? takeReleasedMovements() : undefined;
@@ -2461,7 +2476,7 @@ export function tickDuel(delta: number) {
   duel.players.forEach((p, i) => {
     const b = bodies.players[i];
     if (!b) return;
-    const input = controls(i, dt);
+    const input = afterShotSprint(p, controls(i, dt));
     // A shot fake plays out while he holds the ball; anything else he does with it ends it.
     if (p.fake) {
       p.fake.time += dt;

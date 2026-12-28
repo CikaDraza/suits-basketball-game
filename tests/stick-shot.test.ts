@@ -11,7 +11,9 @@ import {
 import { FAKE_DURATION, GREEN_START } from '../src/game/simulation/shotMotion';
 import type { Fighter } from '../src/game/simulation/types';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { court, dt, input, restY, worldToStick } from './helpers/court';
+import { createDefaultProfile } from '../src/game/input/controlBindings';
+import { getSprintReleaseVersion, useInputStore } from '../src/game/state/inputStore';
+import { connectPads, court, dt, input, restY, worldToStick } from './helpers/court';
 
 const yaw = config.camera.inputAngle;
 const rise = config.camera.height - config.camera.target[1];
@@ -409,6 +411,77 @@ test('once the shot is away he holds only the follow-through: half a second late
   input().setAction('jump', false);
   step(6);
   assert.notEqual(p.jump.phase, 'grounded', 'the jump button jumps him');
+});
+
+test('R1 locked on the phone as the shot goes is let go with it: the lock is off, he walks after the follow-through, and a new press runs him', async (t) => {
+  const { p, step } = await live(t);
+  p.energy = 100;
+  // The phone's lock: the bridge holds sprint on for the R1 slot.
+  input().setAction('sprint', true);
+  useInputStore.setState({ sprintLatchedControl: 'r1' });
+  step(2);
+  const released = getSprintReleaseVersion();
+  input().setAction('actionA', true);
+  step(GREEN + 3);
+  input().setAction('actionA', false);
+  step(1);
+  assert.equal(duel.shots, 1);
+  assert.equal(getSprintReleaseVersion(), released + 1, 'the touch bridge lets its lock go');
+  assert.equal(input().sprint, false);
+  assert.equal(input().sprintLatchedControl, null, 'the lock shows off');
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(p.mode, 'idle', 'the follow-through is over');
+  assert.equal(p.sprinting, false, 'he walks');
+  input().setAction('sprint', true);
+  step(3);
+  assert.equal(p.sprinting, true, 'a new press runs him');
+});
+
+test('R1 held on a gamepad through the shot runs him only once it is let go and pressed again; without R1 nothing is let go', async (t) => {
+  const pads = connectPads(t);
+  const { p, step } = await live(t);
+  p.energy = 100;
+  const r1 = createDefaultProfile().offense.gamepad.SPRINT;
+  assert.ok(r1?.kind === 'button');
+  const press = (down: boolean) => {
+    pads[0].buttons[r1.index] = { pressed: down, value: down ? 1 : 0 };
+  };
+  const shoot = () => {
+    input().setAction('actionA', true);
+    step(GREEN + 3);
+    input().setAction('actionA', false);
+    step(1);
+  };
+  press(true);
+  step(2);
+  shoot();
+  assert.equal(duel.shots, 1);
+  const away = worldToStick(1, 0);
+  input().setAxis(away.x, away.z);
+  step(Math.ceil(config.shots.followThrough / dt) + 2);
+  assert.equal(p.mode, 'idle');
+  assert.equal(p.sprinting, false, 'R1 held through the shot does not run him');
+  press(false);
+  step(2);
+  press(true);
+  step(3);
+  assert.equal(p.sprinting, true, 'pressed again, it runs him');
+  // A shot with R1 up lets nothing go.
+  press(false);
+  input().setAxis(0, 0);
+  step(Math.ceil(config.shots.flightDuration / dt) + 30);
+  duel.owner = 0;
+  duel.ballState = 'held';
+  p.handling = 'hold';
+  p.mode = 'idle';
+  step(2);
+  const released = getSprintReleaseVersion();
+  shoot();
+  assert.equal(duel.shots, 2);
+  assert.equal(getSprintReleaseVersion(), released, 'no run, nothing to let go');
+  assert.equal(p.sprintWait, false);
 });
 
 test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {

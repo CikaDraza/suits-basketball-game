@@ -3,7 +3,12 @@ import { motionRecorder } from '../../game/diagnostics/recorder';
 import { useEffect } from 'react';
 import { enableAudio } from '../../game/audio/audio';
 import { useGameStore } from '../../game/state/gameStore';
-import { getInputResetVersion, useInputStore, type InputAction } from '../../game/state/inputStore';
+import {
+  getInputResetVersion,
+  getSprintReleaseVersion,
+  useInputStore,
+  type InputAction,
+} from '../../game/state/inputStore';
 import { clamp } from '../../game/utils/math';
 import { useControlSettingsStore } from '../../game/state/controlSettingsStore';
 import { TOUCH_SLOTS } from '../../game/input/controlBindings';
@@ -37,6 +42,14 @@ export function useInputBridge() {
     const held = new Map<InputAction, Set<string>>();
     const sprintLatch = createSprintLatch();
     let resetVersion = getInputResetVersion();
+    let sprintRelease = getSprintReleaseVersion();
+    // A shot let the run go: the lock is off, and a press held through it runs no more.
+    const applySprintRelease = () => {
+      if (sprintRelease === getSprintReleaseVersion()) return;
+      sprintRelease = getSprintReleaseVersion();
+      sprintLatch.clear();
+      held.delete('sprint');
+    };
     const updateAxis = () =>
       useInputStore
         .getState()
@@ -57,6 +70,7 @@ export function useInputBridge() {
       clearHeldInputs();
     };
     const syncSprint = () => {
+      applySprintRelease();
       const { latched } = sprintLatch;
       const input = useInputStore.getState();
       input.setAction('sprint', Boolean(latched || held.get('sprint')?.size));
@@ -78,6 +92,7 @@ export function useInputBridge() {
         });
       if (!detail || useGameStore.getState().screen !== 'playing') return;
       if (resetVersion !== getInputResetVersion()) clearHeldInputs();
+      applySprintRelease();
       const { action, phase, axis, source, control, timeStamp } = detail;
       if (phase === 'down') enableAudio();
       const game = useGameStore.getState();

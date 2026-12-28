@@ -65,6 +65,8 @@ export interface Fighter {
   prevR: boolean;
   prevInbound: boolean;
   prevSprint: boolean;
+  /** R1 was held or locked as he let a shot go: it runs him again only after it is let go. */
+  sprintWait: boolean;
   /** First sprint press of a two-hand push combo, made while the stance button was held. */
   lastSprintPress: number;
   /** The stance button was pressed in the stance: the stance ends when it is let go. */

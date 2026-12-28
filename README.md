@@ -190,7 +190,9 @@ ili nazad uz R1 ga ne diže iz stava: ide u stavu, brzinom stava. Iz stava izlaz
 na L1: pritisni ga u stavu i pusti, pa uz R1 odmah trči. RS radi i pri klizanju. Kad ga pustiš, Shaq vraća raširene ruke,
 a Chuck spušta šake pored kukova, sa dlanovima ka protivniku. Dvaput brzo dodirni R1 da ostane
 uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
-Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. LS vodi poteru
+Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. Šut gasi zaključan ili
+držan R1: posle šuta igrač hoda dok ponovo ne pritisneš R1 (na gamepad-u ga prvo pusti).
+LS vodi poteru
 za slobodnom loptom. RS upravlja rukama, a lopta se preuzima po postojećim
 pravilima dometa, visine i vremena. Ciljna brzina trčanja je 2,25× osnovna brzina
 hoda pri istom unosu. Puna energija traje približno 13,5 m trčanja. Ubrzano klizanje

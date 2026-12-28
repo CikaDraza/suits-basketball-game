@@ -39,6 +39,8 @@ interface InputStore extends InputState {
   setAxis: (x: number, z: number) => void;
   setSkillAxis: (x: number, z: number, phase: 'down' | 'up' | 'change' | 'cancel') => void;
   setAction: (action: InputAction, active: boolean) => void;
+  /** A shot let the run go: the sprint lock is off, and a press held through it runs no more. */
+  releaseSprint: () => void;
   flush: () => void;
 }
 
@@ -72,6 +74,9 @@ export function takeTouchSkillSamples() {
   return skillSamples.splice(0);
 }
 export const getInputResetVersion = () => inputResetVersion;
+// Bumped by releaseSprint: the touch bridge drops its sprint lock and held sprint presses.
+let sprintReleaseVersion = 0;
+export const getSprintReleaseVersion = () => sprintReleaseVersion;
 const movement = createMovementTracker(config.player.minMove);
 export const getHeldMovementDuration = () => movement.duration(performance.now() / 1000);
 export const takeReleasedMovements = () => movement.takeReleases();
@@ -107,6 +112,14 @@ export const useInputStore = create<InputStore>((set) => ({
       if (buttonEdges.length < 128) buttonEdges.push({ action, active });
       return { [action]: active };
     });
+  },
+  releaseSprint: () => {
+    sprintReleaseVersion++;
+    set((state) =>
+      state.sprint || state.sprintLatchedControl !== null
+        ? { sprint: false, sprintLatchedControl: null }
+        : state,
+    );
   },
   flush: () => {
     if (import.meta.env?.DEV)
