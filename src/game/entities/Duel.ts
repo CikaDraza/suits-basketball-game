@@ -37,7 +37,7 @@ import { movementRequests } from './locomotionDebug';
 import { measureJump, requestSmallJump, stepSmallJump } from '../simulation/smallJump';
 import { createInboundPassController } from '../simulation/inboundPassController';
 import { isOnCourt, type PassCall, type PassPoint } from '../simulation/tacticalPass';
-import { approachVelocity } from '../simulation/movement';
+import { approachVelocity, rampTravel } from '../simulation/movement';
 import type { RapierCollider, RapierRigidBody } from '@react-three/rapier';
 import {
   NO_COLLISION_GROUPS,
@@ -967,6 +967,35 @@ function receiverCatchTarget(slot: PlayerSlot, call: PassCall | null = null): Pa
     z: 0,
   });
 }
+/**
+ * How far `slot` gets in `seconds` doing what he does now: his speed ramped toward what the
+ * stick asks (on at a run, or braking to a stop with it let go), a push fading, the court's edge.
+ */
+function receiverTravel(slot: PlayerSlot, seconds: number) {
+  const p = duel.players[slot];
+  const stat = c.player[p.legend];
+  const held = p.chargeStance || duel.time < p.staggerUntil;
+  const intent = (!held && movementRequests[slot]?.worldVelocity) || { x: 0, z: 0 };
+  const top =
+    p.sprinting || Math.hypot(p.moveVX, p.moveVZ) > stat.speed + 1e-6
+      ? stat.speed * c.movement.sprintMultiplier
+      : stat.speed;
+  const travel = rampTravel(
+    { x: p.moveVX, z: p.moveVZ },
+    intent,
+    top,
+    c.movement.accelTime,
+    c.movement.brakeTime,
+    seconds,
+  );
+  const fade = (1 - Math.exp(-c.physics.damping * seconds)) / c.physics.damping;
+  const body = bodies.players[slot]?.translation() ?? { x: p.x, z: p.z };
+  const { minX, maxX, minZ, maxZ } = level.bounds;
+  return {
+    x: clamp(body.x + travel.x + p.vx * fade, minX, maxX) - body.x,
+    z: clamp(body.z + travel.z + p.vz * fade, minZ, maxZ) - body.z,
+  };
+}
 /** RS left or right shows that hand; forward shows both up, or pushes with the forearm. */
 const callOf = (hands: DefensiveHands): PassCall | null =>
   hands === 'left' || hands === 'right'
@@ -1243,6 +1272,7 @@ const inboundPassController = createInboundPassController({
   court: PASS_COURT,
   getCatchTarget: receiverCatchTarget,
   getPassCall: freshPassCall,
+  getReceiverTravel: receiverTravel,
   onPossession: (slot, intercepted) => {
     if (intercepted) duel.interceptions++;
     gain(slot, intercepted ? 'interception' : 'inbound-catch');

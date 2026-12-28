@@ -25,8 +25,17 @@ branilac i dalje sam zatvara liniju u spuštenom stavu.
 
 Dodavanje uzima stvarni položaj tela iz Rapiera i poslednji animirani položaj
 šaka, preveden na trenutni položaj tela. Primalac i šake moraju biti unutar
-terena. Cilj se određuje pri izbačaju: lopta potom leti fizički, pa pomeranje
-primaoca može dovesti do promašenog hvatanja.
+terena. Cilj se određuje pri izbačaju: lopta potom leti fizički, pa primalac koji
+posle izbačaja promeni pravac može da promaši loptu.
+
+Primalac u trku dobija loptu ispred sebe, tamo gde će mu biti šake kad lopta
+stigne (`receiverTravel` u `Duel.ts`, `rampTravel` u `simulation/movement.ts`).
+Igra računa koliko će primalac preći do dolaska lopte ako nastavi da radi isto
+što radi u trenutku izbačaja. Ako drži LS, trči dalje. Ako je pustio LS, koči do
+zaustavljanja. Ubrzanje i kočenje su isti kao u kretanju. Trajanje leta zavisi od
+cilja, pa se cilj i let usklađuju u tri kruga (`leadRounds`). Ako primalac trči
+do linije, cilj ostaje na terenu: telo staje na liniji, a šake ga dočekuju sa ove
+strane. Lopta se hvata do 0.4 m od šaka (`catchRadius`).
 Dok su ruke spuštene ili jedna traži loptu, cilj je tačka prijema ispred grudi,
 izračunata iz stvarne pozicije tela. Poza hvatanja uključuje se tek kada lopta
 priđe primaocu. To sprečava dodavanje prema spuštenim šakama ili zamišljeno
