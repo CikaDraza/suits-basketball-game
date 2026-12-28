@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { InstallCard } from '../src/components/game-ui/InstallBanner.tsx';
 import { PauseMenu } from '../src/components/game-ui/PauseMenu.tsx';
 import {
   installApp,
   installOffered,
+  installRoute,
+  isIOS,
+  runningInstalled,
   subscribeInstallOffer,
   watchInstallOffer,
+  type InstallRoute,
 } from '../src/pwa/install.ts';
 
 /** A browser tab: the events Chrome fires at the page. */
@@ -78,4 +83,39 @@ test('a dialog that cannot open leaves the menu working', async () => {
   assert.equal(await installApp(), 'dismissed');
   assert.equal(chrome.prompted, 1);
   assert.equal(installOffered(), false);
+});
+
+test('the rotate screen shows how to install: a button where Chrome offers it, the way elsewhere', () => {
+  assert.equal(installRoute({ offered: true, installed: false, ios: false }), 'prompt');
+  assert.equal(installRoute({ offered: false, installed: false, ios: true }), 'ios');
+  assert.equal(installRoute({ offered: false, installed: false, ios: false }), 'menu');
+  assert.equal(installRoute({ offered: true, installed: true, ios: false }), null, 'installed');
+  const card = (route: InstallRoute) =>
+    renderToStaticMarkup(createElement(InstallCard, { route, onInstall: () => undefined }));
+  assert.match(card('prompt'), /INSTALL SUITS\..*<button type="button">INSTALL<\/button>/);
+  assert.match(card('ios'), /Tap Share, then Add to Home Screen\./);
+  assert.doesNotMatch(card('ios'), /<button/, 'Safari has no install dialog to open');
+  assert.match(card('menu'), /Browser menu ⋮, then Install app\./);
+  assert.equal(card(null), '');
+});
+
+test("opened from the home screen it counts as installed; the game's own fullscreen in a tab does not", () => {
+  const host = (modes: string[], fullscreenElement: object | null = null, standalone?: boolean) =>
+    ({
+      matchMedia: (query: string) => ({
+        matches: modes.some((mode) => query === `(display-mode: ${mode})`),
+      }),
+      document: { fullscreenElement },
+      navigator: { standalone },
+    }) as unknown as Window;
+  assert.equal(runningInstalled(host(['fullscreen'])), true, 'launched from its icon');
+  assert.equal(runningInstalled(host(['standalone'])), true);
+  assert.equal(runningInstalled(host(['fullscreen'], {})), false, 'a tab gone fullscreen on a tap');
+  assert.equal(runningInstalled(host([], null, true)), true, 'from the iPhone home screen');
+  assert.equal(runningInstalled(host(['browser'])), false);
+  const phone = (userAgent: string, platform = '', maxTouchPoints = 0) =>
+    ({ navigator: { userAgent, platform, maxTouchPoints } }) as unknown as Window;
+  assert.equal(isIOS(phone('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')), true);
+  assert.equal(isIOS(phone('Mozilla/5.0 (Macintosh)', 'MacIntel', 5)), true, 'an iPad as a Mac');
+  assert.equal(isIOS(phone('Mozilla/5.0 (Linux; Android 15)', 'Linux armv8l', 5)), false);
 });

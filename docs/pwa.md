@@ -29,6 +29,14 @@ pokrila kontrole na dodir. Dugme otvara Chrome-ov dijalog i odmah nestaje. Vrać
 ponovo ponudi instalaciju. Nema ga posle instalacije (`appinstalled`), u već instaliranoj
 aplikaciji ni u Safariju, koji takvu ponudu ne šalje.
 
+## Baner na ekranu za okretanje telefona
+
+Kad je telefon uspravan, ekran „TURN IT SIDEWAYS.“ ispod teksta pokazuje baner „INSTALL SUITS.“
+(`src/components/game-ui/InstallBanner.tsx`). Kad Chrome ponudi instalaciju, baner ima dugme
+INSTALL. Na iPhone-u piše Share → Add to Home Screen, a u ostalim browserima meni ⋮ → Install app.
+U igri otvorenoj sa početnog ekrana baner se ne prikazuje. Fullscreen koji igra uključi na dodir u
+kartici browsera se ne računa kao instalirana igra.
+
 ## Šta se čuva na telefonu
 
 | Šta                                         | Kako                                                                                                                                                                     |

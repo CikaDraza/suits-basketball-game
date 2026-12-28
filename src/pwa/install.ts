@@ -54,3 +54,37 @@ export function subscribeInstallOffer(listener: () => void): () => void {
 export function useInstallOffer(): boolean {
   return useSyncExternalStore(subscribeInstallOffer, installOffered, installOffered);
 }
+
+/** How the game can be put on this phone's home screen; null once it runs from there. */
+export type InstallRoute = 'prompt' | 'ios' | 'menu' | null;
+
+export function installRoute(state: {
+  readonly offered: boolean;
+  readonly installed: boolean;
+  readonly ios: boolean;
+}): InstallRoute {
+  if (state.installed) return null;
+  if (state.offered) return 'prompt';
+  // Safari never offers: its Share sheet does it. Elsewhere the browser's menu always can.
+  return state.ios ? 'ios' : 'menu';
+}
+
+/**
+ * Opened from the home screen. The game's own fullscreen in a browser tab also matches
+ * `display-mode: fullscreen`, so that one counts only with no element in fullscreen.
+ */
+export function runningInstalled(host: Window = window): boolean {
+  const mode = (name: string) => host.matchMedia?.(`(display-mode: ${name})`).matches === true;
+  return (
+    mode('standalone') ||
+    mode('minimal-ui') ||
+    (mode('fullscreen') && !host.document.fullscreenElement) ||
+    (host.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+/** iPhone and iPad, the latter also when it reports itself as a Mac with a touch screen. */
+export function isIOS(host: Window = window): boolean {
+  const { userAgent, platform, maxTouchPoints } = host.navigator;
+  return /iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
+}
