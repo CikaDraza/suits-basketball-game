@@ -117,7 +117,7 @@ test('the CPU that decides to stay down lets the dunk go', async (t) => {
   assert.equal(duel.blocks, 0);
 });
 
-test('the CPU without half his energy has no block in his legs: he stays down', async (t) => {
+test('the CPU without fresh legs has no block in them: he stays down', async (t) => {
   const ai = config.ai;
   const saved = { ...ai };
   t.after(() => Object.assign(ai, saved));

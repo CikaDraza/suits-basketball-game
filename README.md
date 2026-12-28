@@ -118,7 +118,8 @@ linije za punu blokadu. Lopta je izbijena 0,08 s posle izbačaja nazad u teren, 
 podignute ruke). Skok u trenutku izbačaja kasni i ne menja ništa. CPU branilac kada vidi zakucavanje u 60% slučajeva priđe
 zakucavaču i skoči kad metar dođe između 0,2 i 0,6 s, pa ga finta šuta podigne u vazduh.
 Skok u blokadu (na igrača sa loptom ili na njegov šut dok lopta ide nagore) u odrazu odnese
-svu energiju, a sledeći je moguć tek kad se energija vrati bar do pola. Isto važi i za CPU.
+pola energije (`blockJumpCost`), pa igrač posle njega može i dalje da se kreće. Skok u blokadu
+je moguć samo sa više od 90 energije (`blockJumpEnergy`). Isto važi i za CPU.
 Skok za odbijenu loptu ili dodavanje ne troši energiju.
 Posle gubitka poseda u otvorenoj igri igrač može odmah
 da hoda ili trči uspravno. L1 menja post stav u napadu i uključuje niski stav u

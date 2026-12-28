@@ -1349,8 +1349,8 @@ function jumpForBall(i: number) {
   return duel.ballState === 'loose' && duel.ball.y >= c.ball.pickupHeight;
 }
 /**
- * A jump at the man with the ball, or at his shot on its way up: a block. It is all he has: it
- * takes his whole energy, and he only goes up for one again with half of it back.
+ * A jump at the man with the ball, or at his shot on its way up: a block. It takes half his
+ * energy, so he still gets about after it, and he only goes up for one with his legs fresh.
  */
 function isBlockJump(i: number) {
   if (freeMovement()) return false;
@@ -1743,10 +1743,10 @@ function cpuBlockJump(p: Fighter, o: Fighter) {
     p.aiBlockAt = NaN;
     return false;
   }
-  // Without half his energy he has no block in his legs: he stays down.
+  // Without fresh legs he has no block in them: he stays down.
   if (Number.isNaN(p.aiBlockAt))
     p.aiBlockAt =
-      random() < c.ai.blockChance && p.energy >= c.player.blockJumpEnergy
+      random() < c.ai.blockChance && p.energy > c.player.blockJumpEnergy
         ? c.ai.blockEarliest + random() * (c.ai.blockLatest - c.ai.blockEarliest)
         : Infinity;
   return o.charge >= p.aiBlockAt && dist(p, o) < c.ai.blockRange;
@@ -2277,13 +2277,13 @@ export function tickDuel(delta: number) {
     if ((input.jump && !p.prevJump) || input.jumpPressed) {
       const id = import.meta.env?.DEV ? motionAudit.request(i, 'jump') : 0;
       const block = isBlockJump(i);
-      const rested = !block || p.energy >= c.player.blockJumpEnergy;
+      const rested = !block || p.energy > c.player.blockJumpEnergy;
       const accepted = requestSmallJump(p.jump, jumpAllowed && jumpForBall(i) && rested);
       if (accepted) {
         p.jump.commandId = id;
         p.blockJump = block;
       } else if (!rested && jumpAllowed) {
-        p.jump.reason = 'needs-half-energy';
+        p.jump.reason = 'needs-fresh-legs';
         if (isHumanPlayer(i) && duel.time > duel.messageUntil - 1)
           say('No legs left for a block. Catch your breath.', i);
       }
@@ -2300,7 +2300,7 @@ export function tickDuel(delta: number) {
     const withBall = duel.ballState === 'held' && duel.owner === i && !freeMovement();
     if (stepSmallJump(p.jump, dt, jumpAllowed && !withBall)) {
       b.setLinvel({ x: b.linvel().x, y: c.smallJump.launchSpeed, z: b.linvel().z }, true);
-      // Off the floor for a block he leaves everything he has there.
+      // Off the floor for a block he leaves half of what he has there.
       if (p.blockJump) p.energy = Math.max(0, p.energy - c.player.blockJumpCost);
       p.blockJump = false;
       if (import.meta.env?.DEV)
