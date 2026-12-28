@@ -22,7 +22,7 @@ APP / OFFLINE → Startup & device help prikazuje da li worker upravlja stranico
 
 ## Dostupnost bez mreže
 
-Ikonica, aktivan worker i dostupnost svih fajlova su tri različita stanja. Proveri **APP / OFFLINE** dok postoji mreža. Ako fajlovi nedostaju, izaberi **SAVE FOR OFFLINE PLAY**. Može biti potrebno približno 32 MB prenosa pri prvom čuvanju. Kada se pojavi **Ready offline**, proverene su stranica, paket koda aktivne verzije, modeli oba igrača, sedam produkcijskih animacija, portreti i tekstura lopte. Fontovi imaju sistemsku zamenu. Browser može naknadno osloboditi prostor, pa se stanje proverava pri svakom otvaranju panela.
+Ikonica, aktivan worker i dostupnost svih fajlova su tri različita stanja. Proveri **APP / OFFLINE** dok postoji mreža. Ako fajlovi nedostaju, izaberi **SAVE FOR OFFLINE PLAY**. Može biti potrebno približno 8 MB prenosa pri prvom čuvanju. Kada se pojavi **Ready offline**, proverene su stranica, paket koda aktivne verzije, modeli oba igrača, sedam produkcijskih animacija, portreti i tekstura lopte. Fontovi imaju sistemsku zamenu. Browser može naknadno osloboditi prostor, pa se stanje proverava pri svakom otvaranju panela.
 
 Build generiše `sw.js` na osnovu Vite izlaza i manifesta resursa igre. Prvi zahtevi mogu biti poslati pre preuzimanja kontrole nad stranicom. Zato eksplicitno čuvanje dopunjava samo ono što nedostaje. Worker ne preuzima arhive, proizvoljne URL-ove ili razvojne klipove na zahtev panela. Pri učitavanju medija proverava ETag i koristi lokalnu kopiju kada mreža izostane. HTML prijave ne sme zameniti model. Za prolazne serverske greške na početnoj putanji postoji lokalna rezerva. Greške autentifikacije ostaju vidljive.
 

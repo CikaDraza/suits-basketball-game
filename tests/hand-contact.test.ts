@@ -19,9 +19,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     assert.ok(Object.values(asset.bones).every((b) => !secondBones.has(b)));
     assert.deepEqual(
       asset.clips.map((c) => c.name),
-      legend === 'shaq'
-        ? ['Armature.001|mixamo.com|Layer0 Retarget', 'FaceDemo', 'Armature.001|mixamo.com|Layer0']
-        : ['FaceDemo'],
+      legend === 'shaq' ? ['Armature.001|mixamo.com|Layer0 Retarget', 'FaceDemo'] : ['FaceDemo'],
     );
     const arms = (['Left', 'Right'] as const).map((side) =>
       createArmContact(

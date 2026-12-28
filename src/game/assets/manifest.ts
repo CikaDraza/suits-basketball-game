@@ -31,10 +31,11 @@ export const ANIMATION_PATHS = {
   chuck: {},
 } as const;
 
-/** Historical inputs; gameplay loads only MODEL_PATHS. */
+/** Originals; scripts/optimize_characters.py builds the light MODEL_PATHS files from them. */
 export const MODEL_ARCHIVES = {
   shaqOriginal: 'models/archives/shaquille_oneal.org.glb',
   shaqWalkingSource: 'models/archives/shaquille_oneal_walking_test.glb',
+  chuckOriginal: 'models/archives/charles_barkley.org.glb',
 } as const;
 
 export const PORTRAIT_PATHS: Readonly<Record<Legend, string>> = {
