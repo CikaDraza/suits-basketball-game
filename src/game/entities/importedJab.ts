@@ -8,14 +8,15 @@ import {
   type AnimationClip,
   type Object3D,
 } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 import { config } from '../data/gameConfig';
 import { jabClipTime } from '../simulation/jabStep';
 
 /** The step's bones: hips, back and legs. Shoulders to fingers stay on the ball, the head too. */
 const JAB_BONES = /(?:Hips|Spine\d?|(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
 /** The right foot steps in the recording, the left one in its mirror image. */
-const CLIPS = { right: 'shaq_layup_right', left: 'shaq_layup_left' } as const;
+const CLIPS = { right: RECORDINGS.layupRight.clip, left: RECORDINGS.layupLeft.clip } as const;
 type Side = keyof typeof CLIPS;
 
 interface JabTrack {
@@ -50,9 +51,9 @@ export function createImportedJab(
   for (const side of ['right', 'left'] as const) {
     const name = CLIPS[side];
     const asset = assets.find(({ animations }) => animations.some((clip) => clip.name === name));
-    if (!asset) throw new Error(`Missing animation clip: ${name}`);
+    if (!asset) continue;
     const original = asset.animations.find((clip) => clip.name === name)!;
-    const { clip } = bindAnimationClip(asset.scene, model, original);
+    const clip = playbackClip(asset.scene, model, original);
     const tracks: JabTrack[] = [];
     let position: LinearInterpolant | null = null;
     for (const track of clip.tracks) {
@@ -104,7 +105,7 @@ export function createImportedJab(
         debug.weight = 0;
         return;
       }
-      if (reach > 0) {
+      if (reach > 0 && recordings[foot > 0 ? 'left' : 'right']) {
         debug.side = foot > 0 ? 'left' : 'right';
         debug.time = jabClipTime(reach);
         debug.weight = 1;

@@ -50,7 +50,7 @@ test('real defense clip blends from the visible pose, ends spread after the rais
   };
   const [active, source] = await Promise.all([
     load(MODEL_PATHS.shaq),
-    load(ANIMATION_PATHS.shaq.defense),
+    load(ANIMATION_PATHS.defense),
   ]);
   const endPoses: number[][] = [];
   for (const rate of [20, 30, 60, 120]) {
@@ -238,7 +238,7 @@ test('once RS has the arms they hold filmed stance frames: spread at rest, overh
   };
   const [active, source] = await Promise.all([
     load(MODEL_PATHS.shaq),
-    load(ANIMATION_PATHS.shaq.defense),
+    load(ANIMATION_PATHS.defense),
   ]);
   const model = clone(active.scene);
   isolateWalkingCharacter(model);
@@ -343,7 +343,7 @@ test('one press of the stance button plays its squat once: a long frame, a frame
   };
   const [active, source] = await Promise.all([
     load(MODEL_PATHS.shaq),
-    load(ANIMATION_PATHS.shaq.defense),
+    load(ANIMATION_PATHS.defense),
   ]);
   const model = clone(active.scene);
   isolateWalkingCharacter(model);

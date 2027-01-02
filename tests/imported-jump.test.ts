@@ -13,7 +13,7 @@ test('clean jump is Shaq-compatible, under one second and changes only bone quat
   context.after(active.dispose);
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'CPUJump', loadTexture: async () => new Texture() }));
-  const bytes = await readFile(`public/${ANIMATION_PATHS.shaq.smallJump}`);
+  const bytes = await readFile(`public/${ANIMATION_PATHS.smallJump}`);
   const source = await loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',

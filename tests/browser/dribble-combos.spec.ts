@@ -113,7 +113,10 @@ async function perform(
           window.__comboAxes[0] = elapsed < 0.5 ? moving : elapsed < 1.4 ? -moving : 0;
           window.__comboAxes[2] = window.__comboAxes[3] = 0;
         }
-        if (double && !released && s.time - start.time >= 0.08) {
+        if (
+          (!released && s.time - start.time >= 0.08) ||
+          (second && s.time - start.time >= secondDelay + 0.08)
+        ) {
           window.__comboAxes[2] = window.__comboAxes[3] = 0;
           released = true;
         } else if (double && released && !second && s.time - start.time >= secondDelay) {

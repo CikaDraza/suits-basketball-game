@@ -7,7 +7,7 @@ import { loadCharacter } from './helpers/loadCharacter';
 import { ANIMATION_PATHS } from '../src/game/assets/manifest';
 import { config } from '../src/game/data/gameConfig';
 import moveData from '../src/game/data/shaq-moves.json' with { type: 'json' };
-import { createImportedMove, SHAQ_MOVE_CLIPS } from '../src/game/entities/importedMove';
+import { createImportedMove, MOVE_CLIPS } from '../src/game/entities/importedMove';
 import { createImportedShot } from '../src/game/entities/importedShot';
 import { createPalmSocket } from '../src/game/entities/palmSockets';
 import {
@@ -131,11 +131,11 @@ test('the left hand’s moves are the right hand’s in a mirror, and every shot
 test('a filmed move plays on Shaq’s whole body: hips turned and kept by the capsule, the ball in his hands', async (t) => {
   const active = await loadCharacter('shaq');
   t.after(active.dispose);
-  const hook = await recording(ANIMATION_PATHS.shaq.hook);
-  const layup = await recording(ANIMATION_PATHS.shaq.layup);
+  const hook = await recording(ANIMATION_PATHS.hook);
+  const layup = await recording(ANIMATION_PATHS.layup);
   assert.deepEqual(
     [...hook.animations, ...layup.animations].map((clip) => clip.name).sort(),
-    [...SHAQ_MOVE_CLIPS].sort(),
+    [...MOVE_CLIPS].sort(),
   );
   const hips = active.bones.Hips;
   const restInverse = hips.quaternion.clone().invert();
@@ -200,7 +200,7 @@ test('a filmed move plays on Shaq’s whole body: hips turned and kept by the ca
 
   // The two steps into the classic shot: its arms, laid over them by the classic shot's layer,
   // hold the ball where the simulation has it once the meter is at the green.
-  const shot = await recording(ANIMATION_PATHS.shaq.shot);
+  const shot = await recording(ANIMATION_PATHS.shot);
   active.reset();
   const arms = createImportedShot(active.model, shot.scene, shot.animations);
   for (const clip of ['layupJumperRight', 'layupJumperLeft'] as const) {

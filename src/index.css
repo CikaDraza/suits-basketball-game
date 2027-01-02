@@ -782,6 +782,14 @@ h2 span {
 }
 
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  /* Leave room for the second row of actions after the offline menu is added. */
+  .pause-panel {
+    gap: 3px;
+    padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+  }
+  .pause-panel h2 {
+    font-size: 30px;
+  }
   .pause-panel > .eyebrow,
   .pause-panel > .panel-intro,
   .end-panel > .eyebrow,

@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadCharacter } from './helpers/loadCharacter';
 import { ANIMATION_PATHS } from '../src/game/assets/manifest';
 import { config } from '../src/game/data/gameConfig';
-import { createImportedShot, SHAQ_SHOT_CLIP } from '../src/game/entities/importedShot';
+import { createImportedShot, SHOT_CLIP } from '../src/game/entities/importedShot';
 import { createLegRig } from '../src/game/entities/legRig';
 import { createPalmSocket } from '../src/game/entities/palmSockets';
 import {
@@ -37,7 +37,7 @@ const LOWER = [
 async function shotRecording() {
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'CPUShot', loadTexture: async () => new Texture() }));
-  const bytes = await readFile(`public/${ANIMATION_PATHS.shaq.shot}`);
+  const bytes = await readFile(`public/${ANIMATION_PATHS.shot}`);
   return loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
@@ -49,7 +49,7 @@ test('the compact shot is Shaq’s filmed clip: his upper body only, rotations o
   t.after(active.dispose);
   const source = await shotRecording();
   assert.equal(source.animations.length, 1);
-  assert.equal(source.animations[0].name, SHAQ_SHOT_CLIP);
+  assert.equal(source.animations[0].name, SHOT_CLIP);
   const layer = createImportedShot(active.model, source.scene, source.animations);
   const lower = LOWER.map((name) => active.bones[name].quaternion.clone());
   const transforms = () =>
@@ -160,7 +160,8 @@ test('the raised ball sits between the filmed palms and reaches the forehead as 
   assert.ok(path.y < dipped - 0.02, 'below the forehead before the green');
   assert.ok(filmedShotBall('shaq', shots.perfectTime, path));
   assert.ok(path.y > dipped + 0.02, 'held on up toward the set point across the green');
-  assert.equal(filmedShotBall('chuck', GREEN_START, path), null);
+  assert.ok(filmedShotBall('chuck', GREEN_START, path));
+  assert.ok(path.y < dipped && path.y > 1.65);
 });
 
 test('his knees bend into the shot as the recording’s: his hips go down, his shoes stay', async (t) => {
@@ -173,7 +174,7 @@ test('his knees bend into the shot as the recording’s: his hips go down, his s
   }
   assert.equal(shotDip('shaq', filmed.releaseTime), 0);
   for (let time = 0; time <= 3; time += 0.05) assert.ok(shotDip('shaq', time) <= 0);
-  assert.equal(shotDip('chuck', filmed.setTime), 0);
+  assert.ok(shotDip('chuck', filmed.setTime) < -0.035);
 
   const active = await loadCharacter('shaq');
   t.after(active.dispose);

@@ -1,5 +1,7 @@
 # Gameplay Foundation v2 — autoritativni status
 
+**2027-01-02 · [ANIMATION-LIBRARY-1](../animation-library.md)** — Oba igrača koriste zajedničke snimke, sa prenosom na Chuckov skelet i kalibracijom lopte po modelu. Ranije napomene da Chuck nema snimke tela opisuju prethodnu verziju. Krađa i podizanje lopte proveravaju kontakt u simulaciji.
+
 Istorijski korektivni slice (2026-11-08): **DRIBBLE-1A/B/C — Automated Verified**, na osnovi PR #1 /
 `main` `e0e9cc5`, grana `feat/dribble-1`. Vodi se kroz
 [specifikaciju](DRIBBLE_1_SPEC.md) i [izveštaj](DRIBBLE_1_IMPLEMENTATION.md).

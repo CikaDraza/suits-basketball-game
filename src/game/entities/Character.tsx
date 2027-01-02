@@ -15,7 +15,10 @@ import {
   type Skeleton,
 } from 'three';
 import { config, type Legend } from '../data/gameConfig';
-import { ANIMATION_PATHS, MODEL_PATHS } from '../assets/manifest';
+import { CHARACTERS } from '../assets/manifest';
+import { mapRig } from '../assets/animationLibrary';
+import { useAnimationAssets } from '../assets/useAnimationAssets';
+import { createAnimationController } from './animationController';
 import { clamp, dampingFactor } from '../utils/math';
 import { isSimulationRunning } from '../simulation/isSimulationRunning';
 import { useHarnessStore } from '../state/harnessStore';
@@ -35,8 +38,7 @@ import { createLegRig } from './legRig';
 import { createGaitState, stepGait, takeOverFeet, type GaitTuning } from './gait';
 import { deriveStates, type CallForPassFallback } from './posture';
 import { locomotionDebug, movementRequests } from './locomotionDebug';
-import { createImportedWalk, isolateWalkingCharacter } from './importedWalk';
-import { createImportedDefense, type StanceArms } from './importedDefense';
+import { type StanceArms } from './importedDefense';
 import { shownDefensiveHands, type DefensiveArmMode } from '../input/defensiveHands';
 import { defensivePushPose } from './defensivePushPose';
 import {
@@ -46,34 +48,14 @@ import {
   pushEvidence,
 } from '../simulation/defensivePush';
 import { torsoGap } from '../physics/bodyShape';
-import { createImportedJump } from './importedJump';
-import { createImportedPush, type PushMove } from './importedPush';
-import { createImportedShot } from './importedShot';
-import { createImportedMove } from './importedMove';
-import { createImportedJab } from './importedJab';
+import { type PushMove } from './importedPush';
 import { createDunkGrip } from './dunkGrip';
-import { createSwipeArm } from './swipeArm';
 import { GREEN_START, shotMeter } from '../simulation/shotMotion';
 import { classicArms } from '../simulation/shotMoves';
 import { jabReach } from '../simulation/jabStep';
 
-const SHAQ_ASSETS = [
-  MODEL_PATHS.shaq,
-  ANIMATION_PATHS.shaq.defense,
-  ANIMATION_PATHS.shaq.smallJump,
-  ANIMATION_PATHS.shaq.shot,
-  ANIMATION_PATHS.shaq.hook,
-  ANIMATION_PATHS.shaq.layup,
-  ANIMATION_PATHS.shaq.pushForearm,
-  ANIMATION_PATHS.shaq.pushBoth,
-  // The second take of the two-hand shove is only there to be compared in the debugger.
-  ...(import.meta.env.DEV ? [ANIMATION_PATHS.shaq.pushBoth45] : []),
-];
-useGLTF.preload(SHAQ_ASSETS);
-useGLTF.preload(MODEL_PATHS.chuck);
-
 /**
- * Shaq's stance arms once RS has taken them from the clip: frames filmed in the stance itself.
+ * The stance arms once RS has taken them from the clip: frames filmed in the stance itself.
  * The arm stretched out on RS is the solver's (null); the other one stays spread. Contact and
  * everything else stays with the solvers.
  */
@@ -296,10 +278,9 @@ interface CharacterProps {
 /** Rigged GLB characters. Each clone owns its skeleton; geometry/materials belong to the loader cache. */
 export function Character({ index, legend }: CharacterProps) {
   const inspection = useHarnessStore((state) => state.inspectionView);
-  const hasImportedWalk = legend === 'shaq';
-  const modelPath = MODEL_PATHS[legend];
-  const assets = useGLTF(hasImportedWalk ? SHAQ_ASSETS : [modelPath]);
-  const [gltf, defenseAsset, jumpAsset, shotAsset] = assets;
+  const profile = CHARACTERS[legend];
+  const gltf = useGLTF(profile.model);
+  const assets = useAnimationAssets();
   const {
     model,
     rig,
@@ -309,7 +290,7 @@ export function Character({ index, legend }: CharacterProps) {
     legRig,
     hands,
     dunkGrip,
-    swipeArm,
+    contactLayer,
     defenseArms,
     walk,
     defense,
@@ -320,8 +301,8 @@ export function Character({ index, legend }: CharacterProps) {
     pushLayer,
   } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
-    if (hasImportedWalk) isolateWalkingCharacter(model);
-    model.userData.modelPath = modelPath;
+    mapRig(model, profile);
+    model.userData.modelPath = profile.model;
     const skeletons = new Set<Skeleton>();
     model.traverse((object) => {
       if (object instanceof Mesh) object.frustumCulled = false;
@@ -334,25 +315,12 @@ export function Character({ index, legend }: CharacterProps) {
       rig,
       face: createFaceController(model),
       skeletons,
-      walk: hasImportedWalk ? createImportedWalk(model, gltf.animations) : null,
-      defense: defenseAsset
-        ? createImportedDefense(model, defenseAsset.scene, defenseAsset.animations)
-        : null,
-      jumpLayer: jumpAsset
-        ? createImportedJump(model, jumpAsset.scene, jumpAsset.animations)
-        : null,
-      shotLayer: shotAsset
-        ? createImportedShot(model, shotAsset.scene, shotAsset.animations)
-        : null,
-      // Both find their clips by name among the loaded recordings.
-      moveLayer: hasImportedWalk ? createImportedMove(model, assets.slice(1)) : null,
-      jabLayer: hasImportedWalk ? createImportedJab(model, assets.slice(1)) : null,
-      pushLayer: hasImportedWalk ? createImportedPush(model, assets.slice(1)) : null,
+      ...createAnimationController(legend, gltf.scene, model, assets, import.meta.env.DEV),
       // measured in the detached bind pose, before any posing
       legRig: createLegRig(model, rig.bones),
       hands,
       dunkGrip: createDunkGrip(hands.arms),
-      swipeArm: createSwipeArm(hands.arms),
+
       defenseArms: createDefensiveArmContact(hands.arms, legend, [
         rig.bones.LeftUpLeg,
         rig.bones.RightUpLeg,
@@ -362,20 +330,10 @@ export function Character({ index, legend }: CharacterProps) {
         rig.bones.Hips,
         rig.bones.LeftFoot,
         rig.bones.RightFoot,
-        { skinnedContacts: hasImportedWalk },
+        { skinnedContacts: true },
       ),
     };
-  }, [
-    gltf.scene,
-    gltf.animations,
-    legend,
-    hasImportedWalk,
-    modelPath,
-    defenseAsset,
-    jumpAsset,
-    shotAsset,
-    assets,
-  ]);
+  }, [gltf.scene, legend, profile, assets]);
   const shadowTexture = useMemo(createShadowTexture, []);
   useEffect(() => () => shadowTexture.dispose(), [shadowTexture]);
   useEffect(
@@ -1385,6 +1343,8 @@ export function Character({ index, legend }: CharacterProps) {
     if (moveLayer && moveLayer.debug.phase !== 'inactive') {
       moveLayer.apply();
       model.updateWorldMatrix(true, true);
+      // Keep the lift in the layup. Only correct the sole that sinks into the court.
+      if (grounded) groundFeet?.(groundPoint.y, true);
     }
     if (shotLayer && shotLayer.debug.phase !== 'inactive') {
       shotLayer.apply();
@@ -1397,7 +1357,13 @@ export function Character({ index, legend }: CharacterProps) {
         model.updateWorldMatrix(true, true);
       }
     }
+    contactLayer.apply(p, grounded ? legRig : null, duel.ball.y);
+    if (contactLayer.debug.applied) {
+      model.updateWorldMatrix(true, true);
+      if (grounded) groundFeet?.(groundPoint.y);
+    }
     locomotionDebug[index] = {
+      importedContact: { ...contactLayer.debug },
       locomotion: gait.locomotion,
       posture: states.posture,
       upper: states.upper,
@@ -1485,6 +1451,7 @@ export function Character({ index, legend }: CharacterProps) {
       (defensiveArmsEnabled && (defensiveHands !== 'none' || defenseArms.active)) ||
       importedDefenseActive ||
       filmedShot ||
+      (p.pickup && !p.pickup.caught) ||
       p.mode === 'dunk'
     )
       hands.release();
@@ -1506,6 +1473,8 @@ export function Character({ index, legend }: CharacterProps) {
       opponent && opponentPoint ? { ...opponent, ...opponentPoint } : null,
       Math.min(rawDt, 0.25),
       defensiveArmsEnabled &&
+        !p.swipe &&
+        !p.pickup &&
         (p.chargeStance ||
           movingHands ||
           (defense?.debug.phase !== 'exit' &&
@@ -1549,22 +1518,8 @@ export function Character({ index, legend }: CharacterProps) {
       st.dunkArms = 0;
       st.dunkHang = null;
     }
-    // The shot button in defense: a swipe at the ball, one arm at a time. That arm takes the
-    // stance's filmed hands-up frame, up at his head above the ball, and slaps down onto it and
-    // on toward his waist; the other one the spread-out frame.
-    if (p.swipe) {
-      const weight = swipeArm.weight(p.swipe.time);
-      defense?.poseFrame('spread', weight, p.swipe.hand === 0 ? 1 : 0);
-      defense?.poseFrame('overhead', weight * swipeArm.raised(p.swipe.time), p.swipe.hand);
-      model.updateWorldMatrix(true, true);
-      swipeArm.solve(
-        p.swipe.hand,
-        p.swipe.time,
-        ballPoint,
-        scratch.forward.set(Math.sin(p.angle), 0, Math.cos(p.angle)),
-        rig.bones.Head?.getWorldPosition(scratch.hip).y,
-        rig.bones.Hips?.getWorldPosition(scratch.hip).y,
-      );
+    if (p.swipe || p.pickup) {
+      contactLayer.aim(p, hands.arms, ballPoint);
       model.updateWorldMatrix(true, true);
     }
     const blockTarget =
@@ -1706,8 +1661,9 @@ export function Character({ index, legend }: CharacterProps) {
                           ? 'procedural-sprint'
                           : 'procedural-gait',
             feet: grounded ? 'foot-grounding' : 'airborne-pose',
-            torso:
-              moveLayer && moveLayer.debug.phase !== 'inactive'
+            torso: contactLayer.debug.applied
+              ? `imported-contact:${contactLayer.debug.id}`
+              : moveLayer && moveLayer.debug.phase !== 'inactive'
                 ? `imported-move:${moveLayer.debug.clip}`
                 : shotLayer && shotLayer.debug.phase !== 'inactive'
                   ? `imported-shot:${shotLayer.debug.clip}`
@@ -1718,32 +1674,34 @@ export function Character({ index, legend }: CharacterProps) {
                       : importedDefenseActive
                         ? `imported-defense:${defense.debug.clip}`
                         : 'procedural-posture',
-            arms: filmedMove
-              ? `imported-move:${moveLayer?.debug.clip}`
-              : filmedShot
-                ? `imported-shot:${shotLayer?.debug.clip}`
-                : pushLayer && pushLayer.debug.phase === 'push'
-                  ? `imported-push:${pushLayer.debug.clip}`
-                  : defensiveArmsEnabled &&
-                      defense &&
-                      !defenseArms.engaged &&
-                      (defense.debug.arms[0].weight > 0 || defense.debug.arms[1].weight > 0)
-                    ? `imported-defense-frames:${defense.debug.clip}`
-                    : defensiveArmsEnabled && defenseArms.active
-                      ? 'defensive-arm-ik'
-                      : controlled || incoming
-                        ? 'ball-hand-ik'
-                        : blockTarget && p.jump.phase === 'airborne'
-                          ? 'jump-block-ik'
-                          : jumpLayer && jumpLayer.debug.weight > 0
-                            ? `imported-jump:${jumpLayer.debug.clip}`
-                            : jumpActive
-                              ? 'procedural-small-jump'
-                              : importedDefenseActive
-                                ? `imported-defense:${defense.debug.clip}`
-                                : walk && walk.debug.appliedArms > 0
-                                  ? `imported-walk:${walk.debug.clip}`
-                                  : 'procedural-fk',
+            arms: contactLayer.debug.applied
+              ? `imported-contact:${contactLayer.debug.id}`
+              : filmedMove
+                ? `imported-move:${moveLayer?.debug.clip}`
+                : filmedShot
+                  ? `imported-shot:${shotLayer?.debug.clip}`
+                  : pushLayer && pushLayer.debug.phase === 'push'
+                    ? `imported-push:${pushLayer.debug.clip}`
+                    : defensiveArmsEnabled &&
+                        defense &&
+                        !defenseArms.engaged &&
+                        (defense.debug.arms[0].weight > 0 || defense.debug.arms[1].weight > 0)
+                      ? `imported-defense-frames:${defense.debug.clip}`
+                      : defensiveArmsEnabled && defenseArms.active
+                        ? 'defensive-arm-ik'
+                        : controlled || incoming
+                          ? 'ball-hand-ik'
+                          : blockTarget && p.jump.phase === 'airborne'
+                            ? 'jump-block-ik'
+                            : jumpLayer && jumpLayer.debug.weight > 0
+                              ? `imported-jump:${jumpLayer.debug.clip}`
+                              : jumpActive
+                                ? 'procedural-small-jump'
+                                : importedDefenseActive
+                                  ? `imported-defense:${defense.debug.clip}`
+                                  : walk && walk.debug.appliedArms > 0
+                                    ? `imported-walk:${walk.debug.clip}`
+                                    : 'procedural-fk',
             head:
               moveLayer && moveLayer.debug.phase !== 'inactive'
                 ? 'imported-move'

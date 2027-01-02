@@ -198,7 +198,14 @@ export function matchesGameplayPose(
       state.ballControl.skill?.started === true &&
       command.action === `crossover_${state.ballControl.skill.kind}`
     );
-  if (command.action === 'shoot_charge') return ownsBall && ballArms && player.charge > 0;
+  if (command.action === 'shoot_charge')
+    return (
+      ownsBall &&
+      player.charge > 0 &&
+      (ballArms ||
+        pose.layers.arms.startsWith('imported-shot:') ||
+        pose.layers.arms.startsWith('imported-move:'))
+    );
   if (command.action === 'shoot_release') return pose.mode === 'shoot' || pose.mode === 'dunk';
   if (command.action === 'contest')
     return (

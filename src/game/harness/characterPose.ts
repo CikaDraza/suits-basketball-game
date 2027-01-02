@@ -1,3 +1,4 @@
+import { ShapeType } from '@dimforge/rapier3d-compat';
 import { Bone, Object3D, Vector3 } from 'three';
 import type { RapierRigidBody } from '@react-three/rapier';
 import type { PlayerSlot } from '../simulation/types';
@@ -136,7 +137,11 @@ export function readCharacterPose(
   });
 
   if (!hips || !Number.isFinite(leftSoleY) || !Number.isFinite(rightSoleY)) return null;
-  const collider = body.collider(0);
+  // Rapier can reorder colliders after changing the character in a live slot.
+  let collider = body.collider(0);
+  for (let i = 1; i < body.numColliders() && collider.shapeType() !== ShapeType.Capsule; i++)
+    collider = body.collider(i);
+  if (collider.shapeType() !== ShapeType.Capsule) return null;
   const bodyY = body.translation().y;
   const capsuleHalfHeight = collider.halfHeight();
   const capsuleRadius = collider.radius();

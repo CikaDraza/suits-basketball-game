@@ -321,7 +321,20 @@ test('while he swipes he is all but rooted to the spot: the stick carries him at
   assert.ok(free > 2 * swiping + 0.5, `${free.toFixed(2)} m/s after it`);
 });
 
-test('the button does nothing while he holds the ball with his back to the defender', async (t) => {
+test('jumping out of a swipe cancels the pending hand contact', async (t) => {
+  const { p, step, until } = await guard(t, 'hold');
+  input().setAction('actionA', true);
+  assert.ok(until(() => p.swipe !== null));
+  input().setAction('actionA', false);
+  input().setAction('jump', true);
+  step(2);
+  assert.notEqual(p.jump.phase, 'grounded');
+  assert.equal(p.swipe, null);
+  step(Math.ceil(swipe.hit / dt));
+  assert.equal(duel.owner, 1);
+});
+
+test('the button does nothing while he holds the ball with his back to the defender outside a post-up', async (t) => {
   const { p, swipes } = await guard(t, 'hold', { behind: true });
   input().setAction('actionA', true);
   assert.deepEqual(swipes(1.5), []);
@@ -367,7 +380,7 @@ test('Shaq’s swiping arm goes up in the stance’s filmed hands-up frame to hi
   t.after(active.dispose);
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'CPUSwipe', loadTexture: async () => new Texture() }));
-  const bytes = await readFile(`public/${ANIMATION_PATHS.shaq.defense}`);
+  const bytes = await readFile(`public/${ANIMATION_PATHS.defense}`);
   const source = await loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',

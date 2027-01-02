@@ -79,9 +79,9 @@ export function createLegRig(model: Object3D, bones: Record<string, Bone | undef
      * Lower the pelvis by `drop` (m) while both shoes stay where they stand, turned as they are:
      * the knees bend to take it. The pose's world matrices must be current.
      */
-    sink(drop: number) {
+    sink(drop: number, dx = 0, dz = 0) {
       for (const [i, leg] of legs.entries()) leg.foot.getWorldPosition(planted[i]);
-      shiftPelvis(0, -drop, 0);
+      shiftPelvis(dx, -drop, dz);
       for (const [i, leg] of legs.entries()) {
         leg.thigh.getWorldPosition(hip);
         leg.shin.getWorldPosition(pole).sub(hip.add(planted[i]).multiplyScalar(0.5));

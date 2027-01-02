@@ -9,7 +9,8 @@ import {
   type Interpolant,
   type Object3D,
 } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 import { config } from '../data/gameConfig';
 import { isStepBack, moveArms, moveFloor, recordedClipName } from '../simulation/shotMoves';
 import type { MoveClip, ShotMove } from '../simulation/types';
@@ -18,11 +19,11 @@ import type { MoveClip, ShotMove } from '../simulation/types';
  * The filmed moves' clips: the right hook and its mirror image for the left hand, the right-hand
  * layup's two steps (also the floater) and their mirror image, the left-hand layup.
  */
-export const SHAQ_MOVE_CLIPS = [
-  'shaq_hook',
-  'shaq_hook_left',
-  'shaq_layup_right',
-  'shaq_layup_left',
+export const MOVE_CLIPS = [
+  RECORDINGS.hookRight.clip,
+  RECORDINGS.hookLeft.clip,
+  RECORDINGS.layupRight.clip,
+  RECORDINGS.layupLeft.clip,
 ] as const;
 const LEGS = /(?:Left|Right)(?:UpLeg|Leg|Foot|ToeBase|Toe_End)$/;
 /** Shoulders to fingertips: the running floater takes them from a hook. */
@@ -65,11 +66,11 @@ export function createImportedMove(
     { tracks: MoveTrack[]; height: Interpolant; arms: Map<Bone, QuaternionLinearInterpolant> }
   >();
   const posed = new Map<Bone, Quaternion>();
-  for (const name of SHAQ_MOVE_CLIPS) {
+  for (const name of MOVE_CLIPS) {
     const asset = assets.find(({ animations }) => animations.some((clip) => clip.name === name));
-    if (!asset) throw new Error(`Missing animation clip: ${name}`);
+    if (!asset) continue;
     const original = asset.animations.find((clip) => clip.name === name)!;
-    const { clip } = bindAnimationClip(asset.scene, model, original);
+    const clip = playbackClip(asset.scene, model, original);
     const tracks: MoveTrack[] = [];
     const arms = new Map<Bone, QuaternionLinearInterpolant>();
     let height: Interpolant | null = null;
@@ -132,6 +133,11 @@ export function createImportedMove(
         current = null;
         blend = transition = tuning.blendIn;
         return;
+      }
+      if (move) {
+        const overlay = moveArms(move.clip);
+        if (!clips.has(recordedClipName(move.clip)) || (overlay && !clips.has(overlay.clip)))
+          move = null;
       }
       if (move && (debug.phase !== 'move' || move.clip !== current)) {
         hold();

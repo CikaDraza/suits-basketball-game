@@ -1,3 +1,4 @@
+import type { createImportedContact } from './importedContact';
 import type { Locomotion } from './gait';
 import type { Posture, UpperBody } from './posture';
 import type { createImportedDefense } from './importedDefense';
@@ -53,6 +54,7 @@ export interface LocomotionSnapshot {
     applied: number;
     appliedArms: number;
   };
+  importedContact?: ReturnType<typeof createImportedContact>['debug'];
   importedDefense?: ReturnType<typeof createImportedDefense>['debug'];
   importedJump?: ReturnType<typeof createImportedJump>['debug'];
   importedPush?: ReturnType<typeof createImportedPush>['debug'];

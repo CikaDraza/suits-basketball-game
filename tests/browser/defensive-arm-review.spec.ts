@@ -171,11 +171,9 @@ if (phase === 'after')
         for (const f of frames) {
           checkAnatomy(f.character, 'up');
           expect(Math.min(f.character.leftSoleY, f.character.rightSoleY)).toBeGreaterThan(-0.012);
-          if (legend === 'shaq') {
-            expect(f.locomotion.importedWalk!.weight).toBeGreaterThan(0.7);
-            expect(f.locomotion.importedWalk!.appliedArms).toBe(0);
-            expect(f.locomotion.importedWalk!.applied).toBeGreaterThan(0);
-          }
+          expect(f.locomotion.importedWalk!.weight).toBeGreaterThan(0.7);
+          expect(f.locomotion.importedWalk!.appliedArms).toBe(0);
+          expect(f.locomotion.importedWalk!.applied).toBeGreaterThan(0);
         }
         records.push({ view, segment: 'walking-up', frames });
         await page.screenshot({ path: `${directory}/${legend}-walking-up-${view}.png` });
@@ -201,7 +199,7 @@ if (phase === 'after')
                   (mode === 'none' ||
                     (a.mode === mode &&
                       // Shaq's shove is a recording: it owns the arms, then hands them back.
-                      (mode === 'push' && legend === 'shaq'
+                      (mode === 'push'
                         ? push!.phase === 'push' && a.weight === 0
                         : a.weight + (push?.weight ?? 0) > 0.99))),
               ),

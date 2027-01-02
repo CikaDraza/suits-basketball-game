@@ -121,8 +121,10 @@ test('production flow: keyboard/touch movement, pause/resume, restart, preferenc
   await page.keyboard.press('q');
   await expect.poll(async () => (await player(page)).mode).toBe('post');
   await page.keyboard.down('Space');
-  await expect.poll(async () => (await player(page)).mode).toBe('contest');
+  await expect.poll(() => player(page)).toMatchObject({ mode: 'post', stanceContest: true });
   await page.keyboard.up('Space');
+  await expect.poll(() => player(page)).toMatchObject({ mode: 'post', stanceContest: false });
+  await page.keyboard.press('q');
   await expect.poll(async () => (await player(page)).mode).toBe('idle');
   // Real touch joystick, with the same bridge used by Duel.
   const joy = (await page.getByLabel('Movement joystick').boundingBox())!;
@@ -350,7 +352,7 @@ test('Solo mounts only the player and ball, then returns possession for the next
   try {
     await expect
       .poll(async () => (await player(page)).charge)
-      .toBeGreaterThan(config.shots.minHold);
+      .toBeGreaterThanOrEqual(config.shots.perfectTime);
   } finally {
     await page.keyboard.up('r');
   }

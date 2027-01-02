@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { config } from '../../src/game/data/gameConfig';
 import { bootGame } from './helpers';
 import { createDefaultProfile, type ControlProfile } from '../../src/game/input/controlBindings';
 
@@ -63,7 +64,7 @@ async function advance(page: Page, seconds = 0.3) {
 
 async function selectVisibleHand(page: Page, hand: 1 | -1, horizontal = 2, vertical = 3) {
   await page.evaluate(
-    ({ hand, horizontal, vertical }) => {
+    async ({ hand, horizontal, vertical }) => {
       const p = window.__TEST__!.getState().player as { x: number; z: number; angle: number };
       const center = window.__TEST__!.project!([p.x, 1.3, p.z]);
       const side = window.__TEST__!.project!([
@@ -76,6 +77,11 @@ async function selectVisibleHand(page: Page, hand: 1 | -1, horizontal = 2, verti
         length = Math.hypot(dx, dy);
       window.__mockPad.axes[horizontal] = (hand * dy) / length;
       window.__mockPad.axes[vertical] = (-hand * dx) / length;
+      // Neutral before the stick becomes a shot. Read each rendered frame to avoid poll jitter.
+      const end = (window.__TEST__!.getState().time as number) + 0.08;
+      while ((window.__TEST__!.getState().time as number) < end)
+        await new Promise(requestAnimationFrame);
+      window.__mockPad.axes[horizontal] = window.__mockPad.axes[vertical] = 0;
     },
     { hand, horizontal, vertical },
   );
@@ -165,12 +171,13 @@ for (const legend of ['shaq', 'chuck'] as const) {
         phase: number;
         hand: number;
         crossing: boolean;
+        shape: { dribbleTop: number; hipSide: number };
       }[] = [];
       const until = (window.__TEST__!.getState().time as number) + 1.5;
       while ((window.__TEST__!.getState().time as number) < until) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         const s = window.__TEST__!.getState();
-        const c = s.ballControl as { phase: number; hand: number; crossing: boolean };
+        const c = s.ballControl as Omit<(typeof frames)[number], 'ball' | 'time'>;
         frames.push({ time: s.time as number, ball: s.ball as Point, ...c });
       }
       return frames;
@@ -182,7 +189,15 @@ for (const legend of ['shaq', 'chuck'] as const) {
     expect(frames.at(-1)!.hand).toBe(1);
     for (let i = 1; i < frames.length; i++) {
       const dt = frames[i].time - frames[i - 1].time;
-      expect(distance(frames[i].ball, frames[i - 1].ball)).toBeLessThan(10 * dt + 0.08);
+      const { hipSide, dribbleTop } = frames[i].shape;
+      const { skills, crossoverForward } = config.ballControl;
+      const vmax =
+        Math.hypot(
+          3 * hipSide + 2 * Math.PI * skills.sideReach,
+          4 * (dribbleTop - config.ball.radius),
+          Math.PI * crossoverForward,
+        ) / skills.period;
+      expect(distance(frames[i].ball, frames[i - 1].ball)).toBeLessThan(vmax * dt + 0.08);
       expect(frames[i].ball.y).toBeGreaterThanOrEqual(0.128);
     }
     const after = (await state(page)).player as Point;
@@ -336,6 +351,9 @@ test('offense/defense controls learn keyboard, gamepad and mobile bindings, pers
     .poll(async () => ((await state(page)).player as { handling: string }).handling)
     .toBe('dribble');
   expect(((await state(page)).player as { hand: number }).hand).toBe(1);
+  await expect
+    .poll(async () => ((await state(page)).ballControl as { skill: unknown }).skill)
+    .toBeNull();
   await selectVisibleHand(page, -1, 4, 3);
   await expect
     .poll(async () => ((await state(page)).ballControl as { hand: number }).hand)

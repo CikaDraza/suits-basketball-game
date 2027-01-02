@@ -5,9 +5,10 @@ import {
   type AnimationClip,
   type Object3D,
 } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 
-export const SHAQ_SHOT_CLIP = 'shaq_shoot';
+export const SHOT_CLIP = RECORDINGS.shot.clip;
 /** The hips keep facing the rim and the feet stay on the court: the game owns those. */
 const LOWER = /^mixamorig:?(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
 
@@ -17,9 +18,9 @@ export function shotUpperTracks(
   source: Object3D,
   clips: readonly AnimationClip[],
 ) {
-  const original = clips.find((clip) => clip.name === SHAQ_SHOT_CLIP);
-  if (!original) throw new Error(`Missing animation clip: ${SHAQ_SHOT_CLIP}`);
-  const { clip } = bindAnimationClip(source, model, original);
+  const original = clips.find((clip) => clip.name === SHOT_CLIP);
+  if (!original) throw new Error(`Missing animation clip: ${SHOT_CLIP}`);
+  const clip = playbackClip(source, model, original);
   const tracks = clip.tracks.flatMap((track) => {
     const parsed = PropertyBinding.parseTrackName(track.name);
     if (parsed.propertyName !== 'quaternion') return [];

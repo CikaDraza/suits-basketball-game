@@ -184,7 +184,7 @@ test('Duel tracks jab, dribble, shot charge/release, rejected inbound, P2 isolat
       .poll(() =>
         page.evaluate(() => (window.__TEST__!.getState().player as { charge: number }).charge),
       )
-      .toBeGreaterThan(config.shots.minHold + 0.1);
+      .toBeGreaterThanOrEqual(config.shots.perfectTime);
   } finally {
     await page.keyboard.up('Space');
   }
@@ -384,10 +384,15 @@ test('the L1 + R1 ×2 switch plays the other recording of the two-hand shove', a
       await frame();
       await frame();
       // The stance button (L1) held while sprint (R1) is pressed twice.
-      for (const buttons of [[4], [4, 5], [4], [4, 5], [4], []]) {
-        window.__gameplayPad.buttons = buttons;
-        await frame();
+      // Submit both edges in the same simulation tick even when a GPU frame is late.
+      seam.setInput({ actionB: true });
+      for (let count = 0; count < 2; count++) {
+        seam.setInput({ sprint: true });
+        seam.setInput({ sprint: false });
       }
+      await frame();
+      await frame();
+      seam.setInput({ actionB: false });
       const played = new Set<string>(),
         shown = new Set<string>();
       // Long enough for the whole shove and its cooldown.

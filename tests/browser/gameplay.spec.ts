@@ -1,3 +1,4 @@
+import { animationPaths, MODEL_PATHS } from '../../src/game/assets/manifest';
 import { expect, test } from '@playwright/test';
 import { bootGame } from './helpers';
 import config from '../../src/game/data/game-config.json' with { type: 'json' };
@@ -41,7 +42,7 @@ test('loads the scene, moves directly into a dribble, and charges/releases a sho
       .poll(() =>
         page.evaluate(() => (window.__TEST__!.getState().player as { charge: number }).charge),
       )
-      .toBeGreaterThan(config.shots.minHold);
+      .toBeGreaterThanOrEqual(config.shots.perfectTime);
   } finally {
     await page.keyboard.up('r');
   }
@@ -76,10 +77,13 @@ test('reuses model requests across matchup changes and resets inbound state', as
       .poll(() => page.evaluate(() => window.__TEST__!.getPerformance().drawCalls))
       .toBeGreaterThan(0);
   }
-  // Two cached character models plus Shaq's clips: defense, jump, forearm push and both
-  // two-hand takes. The production build leaves the 45 degree take out.
-  expect(modelRequests).toHaveLength(7);
-  expect(new Set(modelRequests).size).toBe(7);
+  const expected = [
+    ...Object.values(MODEL_PATHS),
+    ...animationPaths((await page.evaluate(() => window.__TEST__!.mode)) !== 'prod'),
+  ];
+  expect(modelRequests).toHaveLength(expected.length);
+  for (const path of expected)
+    expect(modelRequests.filter((url) => url.endsWith('/' + path))).toHaveLength(1);
 
   await page.evaluate(() => window.__TEST__!.reset(42, 'inbound'));
   await expect

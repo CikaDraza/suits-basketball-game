@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import config from '../../src/game/data/game-config.json' with { type: 'json' };
+import { config } from '../../src/game/data/gameConfig';
 import { createMovementTransform } from '../../src/game/simulation/coordinates';
 import type { CharacterPoseSnapshot } from '../../src/game/harness/characterPose';
 import { bootGame } from './helpers';

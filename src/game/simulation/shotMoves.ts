@@ -1,3 +1,4 @@
+import { calibratedBall } from './contactPaths';
 import moveData from '../data/shaq-moves.json' with { type: 'json' };
 import { config, type Legend } from '../data/gameConfig';
 import { GREEN_END, GREEN_START } from './shotMotion';
@@ -71,8 +72,6 @@ export function moveArms(clip: MoveClip) {
     ? { clip: arms, from: tuning.runningFloater.armsFrom, blend: tuning.runningFloater.armsBlend }
     : null;
 }
-/** Only Shaq's moves are filmed; anyone else takes the classic shot. */
-export const hasFilmedMoves = (legend: Legend) => legend === 'shaq';
 /** The two steps into the classic shot: the shot's own arms rise with the meter over them. */
 export const classicArms = (kind: ShotKind) => kind === 'jumper' || kind === 'layupJumper';
 
@@ -334,5 +333,9 @@ export const raiseTime = (move: ShotMove, charge: number) =>
   Math.min(moveTiming(move.clip, move.rate).set, move.start + charge * move.rate);
 
 /** The ball in his hands at the move's current frame, in the frame of his hips. */
-export const moveBall = (move: ShotMove, out: MoveSample) =>
-  sampleMove(move.clip, move.time, out).ball;
+export function moveBall(move: ShotMove, out: MoveSample, legend: Legend) {
+  const id = recordingOf(move.clip);
+  const ball = sampleMove(move.clip, move.time, out).ball;
+  calibratedBall(legend, id, (move.time - RECORDINGS[id].from) * moveData.fps, ball);
+  return ball;
+}

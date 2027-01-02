@@ -10,6 +10,7 @@ type Frame = {
   hand: number;
   crossing: boolean;
   time: number;
+  renderTime: number;
   local: Point;
 };
 const state = (page: Page) => page.evaluate(() => window.__TEST__!.getState());
@@ -43,6 +44,7 @@ async function frames(page: Page, seconds: number) {
         hand: c.hand,
         crossing: c.crossing,
         time: s.time as number,
+        renderTime: performance.now() / 1000,
         local: c.local,
       });
     }
@@ -213,7 +215,8 @@ for (const cap of [0, 20])
       expect(cross.some((f) => f.crossing)).toBe(true);
       expect(cross.at(-1)!.hand).toBe(-1);
       for (let i = 1; i < cross.length; i++) {
-        const dt = cross[i].time - cross[i - 1].time;
+        // The displayed ball interpolates between fixed physics samples.
+        const dt = cross[i].renderTime - cross[i - 1].renderTime;
         expect(distance(cross[i].ball, cross[i - 1].ball)).toBeLessThan(10 * dt + 0.08);
         expect(cross[i].ball.y).toBeGreaterThanOrEqual(0.128);
       }

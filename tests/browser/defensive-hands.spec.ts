@@ -26,7 +26,7 @@ async function readPlayer(page: Page, slot: number) {
     slot,
   );
 }
-/** RS toward a side, ahead, or away from where he faces: away raises both hands, like ahead. */
+/** RS toward a side, ahead, or away from the opponent: away raises both hands, like ahead. */
 type Stick = DefensiveHands | 'away';
 async function direction(page: Page, slot: number, hands: Stick) {
   await page.evaluate(
@@ -40,7 +40,8 @@ async function direction(page: Page, slot: number, hands: Stick) {
       const side = hands === 'left' || hands === 'right';
       const sign = hands === 'right' || hands === 'away' ? -1 : 1;
       const center = seam.project!([p.x, 1.3, p.z]);
-      const target = seam.project!([p.x + Math.sin(p.angle), 1.3, p.z + Math.cos(p.angle)]);
+      const other = seam.getState()[slot === 0 ? 'opponent' : 'player'] as Player;
+      const target = seam.project!([other.x, 1.3, other.z]);
       const dx = target.x - center.x,
         dy = target.y - center.y,
         length = Math.hypot(dx, dy);
@@ -160,10 +161,14 @@ for (const legend of ['shaq', 'chuck'] as const) {
           const active = hands === 'left' ? 0 : 1;
           expect(pose.defensiveArms[active].elbowFlex).toBeLessThan(18);
           expect(pose.defensiveArms[active].elbowPlaneError).toBeLessThan(1);
-          const guard = pose.defensiveArms[1 - active];
-          expect(guard.elbowFlex).toBeGreaterThan(10);
-          expect(guard.elbowFlex).toBeLessThan(24);
-          expect(guard.wrist.y).toBeLessThan(guard.elbow.y - guard.foreLength * 0.8);
+          // The resting arm is filmed. The idle IK solver has no elbow sample for it.
+          const low = await page.evaluate(
+            (slot) => window.__TEST__!.getLocomotion!(slot)?.importedDefense?.arms,
+            slot,
+          );
+          expect(low?.[1 - active]).toMatchObject({ pose: 'low', weight: 1 });
+          const resting = hands === 'left' ? right : left;
+          expect(resting.y).toBeLessThan((hands === 'left' ? rightShoulder : leftShoulder).y - 0.1);
           const contacts = await page.evaluate(
             (slot) => window.__TEST__!.getHandContacts!(slot),
             slot,

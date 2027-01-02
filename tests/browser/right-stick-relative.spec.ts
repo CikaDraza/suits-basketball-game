@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { config } from '../../src/game/data/gameConfig';
 import { bootGame, giveOpponentBall } from './helpers';
 import type { RightStickSnapshot } from '../../src/game/input/rightStickDebug';
 
@@ -50,7 +51,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
       .poll(() => page.evaluate(() => window.__TEST__!.getRightStickDebug!(0)?.legend))
       .toBe(legend);
     await giveOpponentBall(page, legend);
-    const rows = await page.evaluate(async () => {
+    const rows = await page.evaluate(async (torso) => {
       const seam = window.__TEST__!;
       const out: {
         context: string;
@@ -95,7 +96,12 @@ for (const legend of ['shaq', 'chuck'] as const) {
             // Defense keeps the opponent's possession: a loose ball would turn the player to it.
             if (context === 'offense') await seam.reset(42, 'live');
             seam.teleport('player', [origin[0], 0.95, origin[2]]);
-            seam.teleport('opponent', [1, 0.95, 6]);
+            seam.teleport(
+              'opponent',
+              context === 'defense'
+                ? [origin[0] + Math.sin(facing) * 3, 0.95, origin[2] + Math.cos(facing) * 3]
+                : [1, 0.95, 6],
+            );
             if (context === 'offense') seam.setHandling!(0, 'dribble', 1);
             seam.setFacing!(0, facing);
             await frames();
@@ -109,6 +115,16 @@ for (const legend of ['shaq', 'chuck'] as const) {
               origin[2] + Math.cos(facing),
             ]);
             const forwardProjection = { x: endpoint.x - center.x, z: center.y - endpoint.y };
+            if (context === 'defense') {
+              // Defensive directions use the two projected chests, independent of body yaw.
+              const chest = (p: { legend: 'shaq' | 'chuck'; x: number; z: number }) =>
+                seam.project!([p.x, (torso[p.legend].top + torso[p.legend].bottom) / 2, p.z]);
+              const state = seam.getState();
+              const a = chest(state.player as Parameters<typeof chest>[0]),
+                b = chest(state.opponent as Parameters<typeof chest>[0]);
+              forwardProjection.x = b.x - a.x;
+              forwardProjection.z = a.y - b.y;
+            }
             const screenAngle = Math.atan2(forwardProjection.z, forwardProjection.x);
             const relative = Math.atan2(
               Math.sin(physicalAngle - screenAngle),
@@ -155,7 +171,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
         }
       window.__relativeAxes = [0, 0, 0, 0];
       return { reference, rows: out };
-    });
+    }, config.physics.torso);
     await writeFile(`${directory}/${legend}-direction-matrix.json`, JSON.stringify(rows, null, 2));
     expect(rows.reference.cameraYaw).toBeCloseTo(1.081877637475538, 8);
     expect(rows.reference.cameraPitchScale).toBeCloseTo(0.23783024978086562, 8);
@@ -219,6 +235,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
       seam.inspectCharacter!(null);
       await frames();
       seam.setFacing!(0, initial + Math.PI);
+      seam.teleport('opponent', [2, 0.95, 5]);
       window.__relativeAxes = [0, 0, 0, 0];
       await frames();
       const neutral = seam.getRightStickDebug!(0)!;
@@ -244,7 +261,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     }
     expect(proof.neutral.selected).toBe('none');
     expect(proof.neutral.phase).toBe('armed');
-    // The same stick, now behind the turned body: away from him raises the hands too.
+    // The same stick now points away from the other player.
     expect(proof.next.selected).toBe('up');
     expect(proof.next.accepted?.kind).toBe('behind');
     expect(proof.reconnect.selected).toBe('none');

@@ -249,7 +249,10 @@ for (const legend of ['shaq', 'chuck'] as const) {
     // Weaker than the two-hand shove, which moves the same opponent about 0.4 m.
     const moved = near.at(-1)!.opponent - near[0].opponent;
     expect(moved).toBeGreaterThan(0.08);
-    expect(moved).toBeLessThan(0.3);
+    // Allow for the mass difference between the two opponents.
+    const { pushSpeed, forearmSpeed } = config.defense.hands;
+    expect(moved).toBeLessThan(0.32);
+    expect(forearmSpeed).toBeLessThan(0.7 * pushSpeed);
     expect(Math.max(...near.map((f) => f.slide))).toBeLessThan(0.2);
 
     await rs(page, 'none');
@@ -258,15 +261,13 @@ for (const legend of ['shaq', 'chuck'] as const) {
         page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedPush?.weight ?? 0),
       )
       .toBe(0);
-    // Shaq plays the recording; Chuck has none yet and keeps the solved arms.
+    // Both players use the recording.
     const actions = await page.evaluate(() => window.__TEST__!.diagnostics!.export().actions);
     expect(actions.find((row) => row.action === 'defense_forearm')).toMatchObject({
       result: 'accepted',
       animation: {
         defense: 'forearm',
-        arms: [
-          legend === 'shaq' ? 'imported-push:SHAQ_PUSH_FOREARM_RIGHT_V01' : 'defensive-arm-ik',
-        ],
+        arms: ['imported-push:SHAQ_PUSH_FOREARM_RIGHT_V01'],
       },
     });
     expect((await page.evaluate(() => window.__TEST__!.getState())).defensePushes).toBe(0);
@@ -435,41 +436,32 @@ for (const legend of ['shaq', 'chuck'] as const) {
       pose: window.__TEST__!.getCharacterPose!(0)!,
       gait: window.__TEST__!.getLocomotion!(0)!,
     }));
-    if (legend === 'shaq') {
-      // Shaq's arms hold the spread frame of his filmed stance; the solvers let them go.
-      expect(ready.gait.importedDefense!.armOwner).toBe('defensive-arm-ik');
-      expect(ready.gait.importedDefense!.arms.map((arm) => [arm.pose, arm.weight])).toEqual([
-        ['spread', 1],
-        ['spread', 1],
-      ]);
-      for (const arm of ready.pose.defensiveArms) expect(arm.weight).toBeLessThan(0.05);
-    } else
-      for (const arm of ready.pose.defensiveArms) {
-        expect(arm.weight).toBeGreaterThan(0.95);
-        expect(arm.wrist.y).toBeLessThan(arm.shoulder.y - 0.1);
-      }
+    expect(ready.gait.importedDefense!.armOwner).toBe('defensive-arm-ik');
+    expect(ready.gait.importedDefense!.arms.map((arm) => [arm.pose, arm.weight])).toEqual([
+      ['spread', 1],
+      ['spread', 1],
+    ]);
+    for (const arm of ready.pose.defensiveArms) expect(arm.weight).toBeLessThan(0.05);
     await page.screenshot({ path: info.outputPath('ready-after-neutral.png') });
-    if (legend === 'shaq') {
-      await page.waitForFunction(
-        () => (window.__TEST__!.getState().player as { jump: { grounded: boolean } }).jump.grounded,
-      );
-      await page.keyboard.press('f');
-      await page.waitForFunction(
-        () =>
-          (window.__TEST__!.getState().player as { jump: { takeoffs: number } }).jump.takeoffs ===
-          1,
-      );
-      await page.waitForFunction(
-        () =>
-          (window.__TEST__!.getState().player as { jump: { phase: string } }).jump.phase ===
-          'grounded',
-      );
-      const afterJump = await page.evaluate(
-        () => window.__TEST__!.getLocomotion!(0)!.importedDefense!,
-      );
-      expect(afterJump.armsOwned).toBe(true);
-      expect(afterJump.armOwner).toBe('defensive-arm-ik');
-    }
+
+    await page.waitForFunction(
+      () => (window.__TEST__!.getState().player as { jump: { grounded: boolean } }).jump.grounded,
+    );
+    await page.keyboard.press('f');
+    await page.waitForFunction(
+      () =>
+        (window.__TEST__!.getState().player as { jump: { takeoffs: number } }).jump.takeoffs === 1,
+    );
+    await page.waitForFunction(
+      () =>
+        (window.__TEST__!.getState().player as { jump: { phase: string } }).jump.phase ===
+        'grounded',
+    );
+    const afterJump = await page.evaluate(
+      () => window.__TEST__!.getLocomotion!(0)!.importedDefense!,
+    );
+    expect(afterJump.armsOwned).toBe(true);
+    expect(afterJump.armOwner).toBe('defensive-arm-ik');
     await page.keyboard.press('q');
     await expect
       .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.upper))
@@ -479,13 +471,12 @@ for (const legend of ['shaq', 'chuck'] as const) {
       await expect
         .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.moving))
         .toBe(true);
-      if (legend === 'shaq') {
-        await expect
-          .poll(() =>
-            page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedWalk!.appliedArms),
-          )
-          .toBe(8);
-      }
+
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedWalk!.appliedArms),
+        )
+        .toBe(8);
       await expect
         .poll(() =>
           page.evaluate(() => window.__TEST__!.getCharacterPose!(0)!.defensiveArms[0].weight),
@@ -495,14 +486,13 @@ for (const legend of ['shaq', 'chuck'] as const) {
     } finally {
       await page.keyboard.up('d');
     }
-    if (legend === 'shaq') {
-      await page.keyboard.press('q');
-      await expect
-        .poll(() =>
-          page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedDefense!.armsOwned),
-        )
-        .toBe(false);
-    }
+
+    await page.keyboard.press('q');
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedDefense!.armsOwned),
+      )
+      .toBe(false);
     await writeFile(
       info.outputPath('stance-evidence.json'),
       JSON.stringify(

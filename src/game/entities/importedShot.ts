@@ -1,9 +1,9 @@
 import { Quaternion, type AnimationClip, type Object3D } from 'three';
-import { config } from '../data/gameConfig';
+import { config, type Legend } from '../data/gameConfig';
 import { shotClipTime, shotDip } from '../simulation/shotMotion';
 import { shotUpperTracks } from './shotTracks';
 
-export { SHAQ_SHOT_CLIP } from './shotTracks';
+export { SHOT_CLIP } from './shotTracks';
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 export type ShotPhase = 'inactive' | 'raise' | 'release' | 'exit';
@@ -17,6 +17,7 @@ export function createImportedShot(
   model: Object3D,
   source: Object3D,
   clips: readonly AnimationClip[],
+  legend: Legend = 'shaq',
 ) {
   const { clip, tracks: bound } = shotUpperTracks(model, source, clips);
   const tracks = bound.map((track) => ({ ...track, from: track.bone.quaternion.clone() }));
@@ -99,7 +100,7 @@ export function createImportedShot(
      * stand, so his knees bend that much.
      */
     dip() {
-      return debug.phase === 'inactive' ? 0 : shotDip('shaq', debug.time) * debug.weight;
+      return debug.phase === 'inactive' ? 0 : shotDip(legend, debug.time) * debug.weight;
     },
     /** The arms are the recording's: the ball goes where its hands are, not the other way. */
     ownsArms() {

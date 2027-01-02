@@ -110,7 +110,7 @@ test('production Free Movement: keyboard walk → Q defense sequence → pause/r
   expect(errors).toEqual([]);
 });
 
-test('defense yields to explicit hands, possession/post-up and reset; then Shaq holds his filmed spread arms, Chuck low ready hands', async ({
+test('defense yields to explicit hands, possession/post-up and reset; both players use the filmed stance', async ({
   page,
 }, info) => {
   await bootGame(page);
@@ -190,18 +190,17 @@ test('defense yields to explicit hands, possession/post-up and reset; then Shaq 
   await expect
     .poll(() => page.evaluate(() => (window.__TEST__!.getState().player as { mode: string }).mode))
     .toBe('post');
-  expect(await defense()).toBeUndefined();
+  await expect.poll(async () => (await defense())?.weight).toBe(1);
+  expect((await defense())?.applied).toBeGreaterThan(30);
+  await page.evaluate(() => window.__TEST__!.setDefensivePose!(0, 'left'));
+  await expect.poll(async () => (await defense())?.armsOwned).toBe(true);
+  await page.evaluate(() => window.__TEST__!.setDefensivePose!(0, null));
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const arms = window.__TEST__!.getCharacterPose!(0)?.defensiveArms;
-        return (
-          arms?.length === 2 &&
-          arms.every(
-            (arm) => arm.mode === 'ready' && arm.weight > 0.95 && arm.wrist.y < arm.elbow.y - 0.15,
-          )
-        );
-      }),
-    )
-    .toBe(true);
+    .poll(async () => (await defense())?.arms.map((a) => [a.pose, a.weight]))
+    .toEqual([
+      ['spread', 1],
+      ['spread', 1],
+    ]);
+  const chuck = await page.evaluate(() => window.__TEST__!.getCharacterPose!(0)!);
+  expect(handSpan(chuck)).toBeGreaterThan(1.3);
 });

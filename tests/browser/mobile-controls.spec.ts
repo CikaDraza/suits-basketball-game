@@ -183,6 +183,10 @@ test('phone controls fit in landscape and portrait pauses and hides the controls
 test('landscape brand fits over L1 and mobile pause portraits retain their card and name geometry', async ({
   page,
 }, info) => {
+  // Resizing is part of this layout test. Chromium cannot resize a fullscreen window.
+  await page.addInitScript(() =>
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false }),
+  );
   await bootGame(page);
   await page.evaluate(() => {
     window.__PAUSED__ = true;
@@ -294,6 +298,10 @@ test.describe('desktop HUD and roster', () => {
 test('pause and control settings remain readable in short landscape and on desktop', async ({
   page,
 }) => {
+  // Resizing is part of this layout test. Chromium cannot resize a fullscreen window.
+  await page.addInitScript(() =>
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false }),
+  );
   await bootGame(page);
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   const resume = page.getByRole('button', { name: /^BACK TO BUSINESS/ });
@@ -349,13 +357,13 @@ test('mobile stance and sprint remaps survive reload and use the new buttons in 
     page.getByRole('button', { name: `Dodeli ${slot}`, exact: true });
   await page.getByRole('button', { name: 'Pause', exact: true }).tap();
   await page.getByRole('button', { name: 'CONTROLS / KONTROLE' }).tap();
-  await expect(action('SPRINT')).toHaveCount(0);
+  await expect(action('SPRINT')).toHaveCount(1);
   await page.getByRole('tab', { name: 'Mobile', exact: true }).tap();
   await expect(binding('ACTION_B')).toHaveText('L1 / △');
   await expect(binding('SPRINT')).toHaveText('R1');
   await expect(page.locator('[data-control-action^="SKILL_"]')).toHaveCount(0);
   await expect(assign('L1')).toHaveAccessibleDescription('Stav / zagrađivanje');
-  await expect(assign('R1')).toHaveAccessibleDescription('Trčanje');
+  await expect(assign('R1')).toHaveAccessibleDescription(/^Trčanje/);
 
   await action('ACTION_B').tap();
   await assign('square').tap();
@@ -478,16 +486,16 @@ test('single holds on default R1 and a saved Sprint remap change live movement',
       await send('touchStart', sprint, left);
       await send('touchMove', sprint, leftMove);
       await expect.poll(() => readInput(page)).toMatchObject({ moveX: 1, sprint: true });
-      const run = await measureMovement(page, 0.45, 0.15);
+      const run = await measureMovement(page, 0.75, 0.2);
       expect(run).toMatchObject({ sprinting: true, posture: 'upright', importedWalkWeight: 0 });
       await send('touchEnd', sprint);
       await expect.poll(() => readInput(page)).toMatchObject({ moveX: 1, sprint: false });
-      const walk = await measureMovement(page, 0.35, 0.15);
+      const walk = await measureMovement(page, 0.75, 0.2);
       expect(walk.sprinting).toBe(false);
-      expect(run.target / walk.target).toBeCloseTo(2.25, 6);
-      expect(run.speed / walk.speed).toBeCloseTo(2.25, 1);
+      expect(run.target / walk.target).toBeCloseTo(config.movement.sprintMultiplier, 6);
+      expect(run.speed / walk.speed).toBeCloseTo(config.movement.sprintMultiplier, 1);
       await send('touchCancel');
-      expect((await measureMovement(page, 0.35, 0.15)).speed).toBeLessThan(0.01);
+      expect((await measureMovement(page, 0.75, 0.2)).speed).toBeLessThan(0.01);
     } finally {
       await client.detach();
     }
@@ -771,7 +779,7 @@ test('remapped Sprint latch leaves LS and RS independent and clears on cancel, b
   }
 });
 
-test('latched default R1 survives RS, a mapped jump, loose-ball recovery and dunk input', async ({
+test('latched default R1 survives RS, a mapped jump and recovery, then clears on the dunk', async ({
   page,
 }) => {
   const profile = createDefaultProfile();
@@ -781,11 +789,11 @@ test('latched default R1 survives RS, a mapped jump, loose-ball recovery and dun
     JSON.stringify(profile),
   );
   await bootGame(page);
+  await giveOpponentBall(page);
   await page.evaluate((y) => {
     const seam = window.__TEST__!;
     seam.teleport('player', [2.8, y, 0]);
     seam.teleport('opponent', [9, y, -3]);
-    seam.teleport('ball', [7, 0.3, 0]);
   }, config.physics.halfHeight + config.physics.radius);
   await expect(button(page, 'Cross')).toHaveAccessibleName(/Mali skok/);
   const sprint = await center(r1(page), 1);
@@ -821,38 +829,42 @@ test('latched default R1 survives RS, a mapped jump, loose-ball recovery and dun
     await expect.poll(async () => (await fighter(page)).jump.phase).toBe('grounded');
     await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
 
-    await page.evaluate(() => window.__TEST__!.teleport('ball', [2.05, 0.4, 0]));
-    await send('touchStart', raisedArm, shoot);
-    await page.waitForFunction(() => {
-      const ball = window.__TEST__!.getState().ball as { owner: number };
-      if (ball.owner !== 0) return false;
-      window.__PAUSED__ = true;
-      return true;
+    await send('touchEnd');
+    await page.evaluate(() => window.__TEST__!.teleport('ball', [2.05, 0.13, 0]));
+    const readyAt = Number((await snapshot(page)).time) + config.ball.pickupDelay;
+    await page.waitForFunction((at) => Number(window.__TEST__!.getState().time) >= at, readyAt);
+    const lsPoint = await center(ls(page), 5);
+    const toward = createMovementTransform(config.camera.inputAngle).worldToStick(-1, 0);
+    await send('touchStart', lsPoint);
+    await send('touchMove', {
+      ...lsPoint,
+      x: lsPoint.x + toward.x * 50,
+      y: lsPoint.y - toward.z * 50,
     });
-    await send('touchEnd', shoot, raisedArm);
-    await page.evaluate(() => {
-      window.__PAUSED__ = false;
-    });
+    await page.waitForFunction(
+      () => (window.__TEST__!.getState().player as Fighter).pickup !== null,
+    );
+    await send('touchEnd');
     await expect
       .poll(() => snapshot(page))
-      .toMatchObject({ pickups: 1, player: { handling: 'hold' } });
+      .toMatchObject({ owner: 0, player: { handling: 'hold', pickup: null } });
     await expect(r1(page)).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await fighter(page)).charge).toBe(0);
     await send('touchStart', shoot);
     await expect
       .poll(async () => (await fighter(page)).charge)
-      .toBeGreaterThan(config.shots.minHold);
+      .toBeGreaterThan(config.shots.perfectTime);
     await send('touchEnd', shoot);
     await expect.poll(() => snapshot(page)).toMatchObject({ dunks: 1 });
     await expect
       .poll(() => readInput(page))
-      .toMatchObject({ sprint: true, sprintLatchedControl: 'r1' });
+      .toMatchObject({ sprint: false, sprintLatchedControl: null });
   } finally {
     await client.detach();
   }
 });
 
-test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits low stance', async ({
+test('mobile low-stance entry yields to LS, RS or Square and only L1 exits low stance', async ({
   page,
 }) => {
   await bootGame(page);
@@ -889,8 +901,12 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
     await send('touchEnd');
     await expect.poll(async () => (await readInput(page)).actionB).toBe(false);
 
+    // Finish the post pivot before sending the offensive flick.
+    await expect.poll(async () => (await fighter(page)).shotPivot).toBeNull();
     await send('touchStart', right);
-    await send('touchMove', { ...right, x: right.x + 40 });
+    await page.waitForFunction(() => window.__TEST__!.getRightStickDebug!(0)?.phase === 'armed');
+    await send('touchMove', { ...right, x: right.x + 45 });
+    await send('touchEnd');
     await expect
       .poll(() => snapshot(page))
       .toMatchObject({
@@ -898,7 +914,6 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
         dribbles: 1,
         player: { mode: 'idle', handling: 'dribble' },
       });
-    await send('touchEnd');
 
     // Give the opponent a live catch before exercising the human defense controls.
     await giveOpponentBall(page);
@@ -1040,6 +1055,13 @@ test('mobile low-stance entry yields to LS, RS or Square and latched R1 exits lo
       .poll(() => fighter(page))
       .toMatchObject({ mode: 'post', sprinting: false, moving: expect.closeTo(1, 2) });
     await send('touchMove', away);
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sprinting: false });
+    await send('touchStart', away, stance);
+    await expect.poll(async () => (await readInput(page)).actionB).toBe(true);
+    await page.waitForFunction(
+      () => !!(window.__TEST__!.getState().player as Fighter).stanceExitPending,
+    );
+    await send('touchEnd', stance);
     await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', sprinting: true });
     await expect
       .poll(gait)
@@ -1221,6 +1243,8 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
     await page.evaluate(({ x, z }) => {
       const pad = navigator.getGamepads()[1]!;
       (pad.axes as number[]).splice(0, 2, x, -z);
+      // Walking rubs shoulders. A bump needs an actual sprint.
+      Object.assign(pad.buttons[5], { pressed: true, value: 1 });
     }, away);
     await expect.poll(async () => (await snapshot(page)).bumps).toBeGreaterThan(bumps);
     await send('touchStart', left, sprint);
@@ -1235,7 +1259,16 @@ test('mobile R1 slides in low stance with live RS, waits out an active push, and
       });
     await page.evaluate(() => {
       (navigator.getGamepads()[1]!.axes as number[]).fill(0);
+      Object.assign(navigator.getGamepads()[1]!.buttons[5], { pressed: false, value: 0 });
     });
+    await expect.poll(() => fighter(page)).toMatchObject({ mode: 'post', sprinting: false });
+    const stanceButton = await center(l1(page), 4);
+    await send('touchStart', retreatTouch, sprint, stanceButton);
+    await expect.poll(async () => (await readInput(page)).actionB).toBe(true);
+    await page.waitForFunction(
+      () => !!(window.__TEST__!.getState().player as Fighter).stanceExitPending,
+    );
+    await send('touchEnd', stanceButton);
     await expect.poll(() => fighter(page)).toMatchObject({ mode: 'idle', sprinting: true });
     await send('touchEnd');
 

@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const legend of ['shaq', 'chuck'] as const) {
-  test(`${legend}: a physical hop preserves ball ownership and the final two-hand grip`, async ({
+  test(`${legend}: jump is rejected in possession and preserves the final two-hand grip`, async ({
     page,
   }, info) => {
     await bootGame(page);
@@ -68,9 +68,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
       return rows;
     });
     await writeFile(info.outputPath('held-jump.json'), JSON.stringify(samples, null, 2));
-    expect(samples.some((s) => s.jump.height > 0.1)).toBe(true);
+    expect(samples.every((s) => s.jump.height < 0.01 && s.jump.takeoffs === 0)).toBe(true);
     expect(samples.every((s) => s.owner === 0 && s.jump.takeoffs <= 1)).toBe(true);
-    for (const sample of samples.filter((s) => s.jump.phase === 'airborne')) {
+    for (const sample of samples) {
       expect(sample.pose.hands.every((h) => h.weight > 0.95)).toBe(true);
       expect(Math.max(...sample.pose.hands.map((h) => h.error))).toBeLessThan(0.04);
     }
@@ -106,7 +106,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     }));
     expect(airborne.pose.bodyY).toBeGreaterThan(1.02);
     expect(airborne.gait.grounded).toBe(false);
-    if (legend === 'shaq') expect(airborne.gait.importedJump!.applied).toBeGreaterThan(15);
+    expect(airborne.gait.importedJump!.applied).toBeGreaterThan(15);
     await page.screenshot({ path: info.outputPath('physical-airborne.png') });
     await page.evaluate(() => {
       window.__PAUSED__ = false;
@@ -141,10 +141,9 @@ for (const legend of ['shaq', 'chuck'] as const) {
       await expect
         .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.moving))
         .toBe(true);
-      if (legend === 'shaq')
-        await expect
-          .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedWalk!.weight))
-          .toBeGreaterThan(0.95);
+      await expect
+        .poll(() => page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.importedWalk!.weight))
+        .toBeGreaterThan(0.95);
     } finally {
       await page.keyboard.up('d');
     }
@@ -186,7 +185,7 @@ for (const legend of ['shaq', 'chuck'] as const) {
     await page.keyboard.down('r');
     await expect
       .poll(() => page.evaluate(() => (window.__TEST__!.getState().player as Fighter).charge))
-      .toBeGreaterThan(config.shots.minHold + 0.05);
+      .toBeGreaterThanOrEqual(config.shots.perfectTime);
     await page.keyboard.up('r');
     await page.waitForFunction(() => window.__TEST__!.getState().shots === 1);
     const samples = await page.evaluate(async () => {

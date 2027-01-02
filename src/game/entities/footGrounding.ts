@@ -43,7 +43,7 @@ export function createFootGrounding(
   left: Bone | undefined,
   right: Bone | undefined,
   options: { readonly skinnedContacts?: boolean } = {},
-): ((floorY: number) => void) | undefined {
+): ((floorY: number, onlyLift?: boolean) => void) | undefined {
   if (!hips || !left || !right) return undefined;
   model.updateMatrixWorld(true);
   const feet = { left, right };
@@ -74,7 +74,7 @@ export function createFootGrounding(
   if (contacts.some((contact) => contact.points.length === 0)) return undefined;
   const parentInverse = new Matrix3();
 
-  return (floorY) => {
+  return (floorY, onlyLift = false) => {
     let soleY = Infinity;
     for (const contact of contacts) {
       contact.bone.updateWorldMatrix(true, false);
@@ -87,6 +87,7 @@ export function createFootGrounding(
         soleY = Math.min(soleY, point.y);
       }
     }
+    if (onlyLift && soleY >= floorY) return;
     // A world-space vertical correction also works beneath scaled/rotated GLB roots.
     parentInverse.setFromMatrix4(hips.parent!.matrixWorld).invert();
     point.set(0, floorY - soleY, 0).applyMatrix3(parentInverse);

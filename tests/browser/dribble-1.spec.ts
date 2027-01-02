@@ -94,6 +94,16 @@ async function stick(page: Page, vector: Stick) {
     window.__d1Pad.axes[3] = -z;
   }, vector);
 }
+async function flick(page: Page, vector: Stick) {
+  await page.evaluate(async ({ x, z }) => {
+    window.__d1Pad.axes[2] = x;
+    window.__d1Pad.axes[3] = -z;
+    const end = (window.__TEST__!.getState().time as number) + 0.08;
+    while ((window.__TEST__!.getState().time as number) < end)
+      await new Promise(requestAnimationFrame);
+    window.__d1Pad.axes[2] = window.__d1Pad.axes[3] = 0;
+  }, vector);
+}
 async function neutral(page: Page) {
   await stick(page, { x: 0, z: 0 });
   await advance(page, 0.18);
@@ -235,10 +245,10 @@ function checkContacts(frames: Frame[], label: string) {
 async function requestHand(page: Page, hand: Hand) {
   // An ordinary request starts after the previous committed transfer finishes.
   // Rejection during a live crossover is covered by the pure input-policy tests.
-  await expect.poll(async () => (await state(page)).ballControl.crossing).toBe(false);
+  await expect.poll(async () => (await state(page)).ballControl.skill).toBeNull();
   await neutral(page);
   const activations = (await state(page)).skillInput[0].activations;
-  await stick(page, await visibleSide(page, hand));
+  await flick(page, await visibleSide(page, hand));
   await expect
     .poll(async () => (await state(page)).skillInput[0].activations)
     .toBeGreaterThan(activations);
@@ -291,14 +301,14 @@ for (const legend of ['shaq', 'chuck'] as const) {
         const hand: Hand = before.player.hand === 1 ? -1 : 1;
         const vector = await visibleSide(page, hand);
         const start = await state(page);
-        await stick(page, vector);
+        await flick(page, vector);
         const samples = await record(page, 1.4);
         const after = await state(page);
         expect(after.player.hand, label).toBe(hand);
         expect(after.ballControl.hand, label).toBe(hand);
         expect(
           after.skillInput[0].activations - start.skillInput[0].activations,
-          `${label}: held gesture repeats`,
+          `${label}: flick repeats`,
         ).toBe(1);
         expect(after.skillInput[0].last?.hand).toBe(hand);
         expect(angleDifference(after.skillInput[0].last!.facing, angle)).toBeLessThan(1e-5);

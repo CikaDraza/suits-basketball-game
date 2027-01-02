@@ -48,23 +48,24 @@ Dok držiš dugme za stav, dva dodira R1 na telefonu ne zaključavaju trčanje. 
 dugme za stav uključuje stav. U stavu ga isključuje tek kad dugme pustiš, osim ako si
 dok ga držiš gurnuo. Neutralni položaj spušta ruke;
 obe podignute ruke ometaju šut samo na vreme, ispred šutera i licem ka njemu (pravila su
-niže, uz blokadu). □/X (Space/R) u odbrani je pokušaj izbijanja lopte: po jedna ruka ide gore do visine
-glave, iznad lopte, pa dlanom odozgo dole na nju i dalje ka struku (1,1 s po zamahu; sam
-udarac od glave do lopte traje 0,2 s, pa dlan stiže na loptu posle 0,65 s, pre nego što CPU
-pusti šut posle 0,68 s; sledeći zamah može tek 0,35 s posle prethodnog). Dok zamahuje, branilac se kreće četvrtinom brzine i
+niže, uz blokadu). □/X (Space/R) pokreće pokušaj izbijanja. Kada napadač igra leđima, a
+branilac je iza njega, ruka ide nisko. Pri šutu, visokoj lopti ili napadu licem ka košu ide
+visoko. Zamah traje 1,1 s. Kontakt je na 0,65 s, uz usklađivanje sa odskokom pri driblingu.
+Sledeći zamah može 0,35 s posle prethodnog. Dok zamahuje, branilac se kreće četvrtinom brzine i
 ne može u sprint, pa ga napadač lakše prođe. Dalje od 1,8 m od napadača dugme ne menja
 ni telo ni ruke: igrač hoda ili trči kao i pre, gleda kuda ide i ne usporava. Uspravan
 branilac ni držanim dugmetom ne ometa šut. U niskom stavu, dok ne zamahuje, držano dugme diže
 obe ruke iznad glave, i to ometa šut. Dugme nema zvuk. Na driblovanu loptu ide bliža ruka: prvi zamah
 samo nađe ruku i mesto lopte, drugi je izbija ako napadač nije pomerio loptu ni promenio
 ruku. Na loptu u rukama naizmenično desna pa leva, a izbija retko; ako je napadač okrenut
-leđima, dugme ne radi ništa. Lopta podignuta za šut se udara na svojoj visini i izbija u
+leđima, lopta koju drži ostaje zaštićena izvan igre u postu. Lopta podignuta za šut se udara na svojoj visini i izbija u
 pola slučajeva. Kad zamah izbije loptu iz ruku, u pola slučajeva ona se samo vrati
 napadaču: driblovana lopta udari o pod i vrati mu se u ruku, šut mu je izbijen pre nego što
 je krenuo, a on je 0,3 s iz ravnoteže. U drugoj polovini lopta je izbijena u teren: ide
 nadole, 4 m/s ka braniocu i pored njega, na stranu ruke kojom je izbio (±20°). Napadač je
-0,9 s ne može da podigne, a branilac je 1,5 s uzima čim mu dođe na domet, bez dugmeta. Ovo
-važi za igrača; CPU branilac krade po starom pravilu.
+0,9 s ne može da podigne, a branilac je 1,5 s automatski prati. CPU zadržava svoju verovatnoću
+krađe. Za slobodnu loptu koja stoji ili se kotrlja po parketu usmeri LS ka njoj. Igrač se
+saginje i preuzima posed tek kada dohvati loptu. Ako ona ode izvan dometa, ostaje slobodna.
 Sudar tela: igrači se sudaraju trupom, a ne kapsulom. Trup je zaobljena kutija široka kao
 ramena sa spuštenim rukama, a duboka kao sako (Shaq 25 cm, Chuck 26 cm na svaku stranu), i
 okreće se sa igračem. Grudi uz grudi tela se dodiruju na 0,51 m, rame uz rame na 0,84 m.
@@ -107,7 +108,7 @@ poteza. Palica zadržana 0,35 s u jednom smeru je šut, a smer se čita u odnosu
 onako kako se vidi na ekranu: od grudi igrača do obruča gore u vazduhu, kroz kameru igre (ne
 prema tački na podu ispod obruča). Sa vrha reketa RS gore je ka košu, a RS desno desno od
 koša. Ka košu klasičan šut, levo ili desno hook tom rukom, od koša floater u reketu ili
-dribling i dva koraka unazad van njega (Shaq; Chuck uvek klasičan šut). Uz dribling i
+dribling i dva koraka unazad van njega kod oba igrača. Uz dribling i
 držan sprint (R1), □/X ili palica zadržana ka košu je dvokorak: u reketu polaganje, van
 njega dva koraka pa klasičan šut sa obe ruke. Palica od koša je floater: ako je držanje
 počelo van reketa, floater iz trka jednom rukom u kojoj je lopta, a u reketu floater iz
@@ -180,15 +181,13 @@ odbrani. Sa loptom L1 okrene igrača na jednoj nozi, isto kao okret pred šut: n
 okreta stoji, a druga ide u krug. Prvi pritisak ga okrene leđima košu, a sledeći licem ka
 košu. Šut u toku tog okreta ga prekida i odmah kreće. Ulazna animacija podigne obe ruke iznad glave, pa ih istim snimljenim pokretom
 spusti u raširene ruke i tu ostaje. LS u stavu pomera samo noge, a ramena i ruke ostaju
-u pozi stava. RS ili □/X preuzimaju ruke i prekidaju ulaz u niski stav. Kod Shaqa ruke
+u pozi stava. RS ili □/X preuzimaju ruke i prekidaju ulaz u niski stav. Kod oba igrača ruke
 tada uzimaju poze iz snimljenog stava: neutralno su raširene levo i desno, RS u stranu
-ispruži tu ruku dok druga ostaje raširena, a RS od protivnika podiže obe ruke. Chuck
-nema snimljen stav, pa mu se u neutralnom položaju šake spuštaju pored kukova. R1 bez smera
+ispruži tu ruku dok je druga nisko ili na protivniku, a RS od protivnika podiže obe ruke. R1 bez smera
 ostavlja animaciju i završnu pozu aktivnim. U niskom stavu drži R1 i
 usmeri LS bočno za brzo klizanje, dok grudi ostaju okrenute ka protivniku. LS napred
 ili nazad uz R1 ga ne diže iz stava: ide u stavu, brzinom stava. Iz stava izlazi samo
-na L1: pritisni ga u stavu i pusti, pa uz R1 odmah trči. RS radi i pri klizanju. Kad ga pustiš, Shaq vraća raširene ruke,
-a Chuck spušta šake pored kukova, sa dlanovima ka protivniku. Dvaput brzo dodirni R1 da ostane
+na L1: pritisni ga u stavu i pusti, pa uz R1 odmah trči. RS radi i pri klizanju. Kad ga pustiš, oba igrača vraćaju raširene ruke. Dvaput brzo dodirni R1 da ostane
 uključeno posle puštanja. Crveno dugme sa kvačicom označava zaključano trčanje.
 Sledeći dodir ga otključava, a dugme i dalje radi dok ga držiš. Šut gasi zaključan ili
 držan R1: posle šuta igrač hoda dok ponovo ne pritisneš R1 (na gamepad-u ga prvo pusti).
@@ -229,6 +228,8 @@ branioca kod lopte.
 [Motion Analysis na Vercelu: Functions, kompaktan paket i zaštićen API](docs/motion-ai-vercel-foundation.md).
 
 [Q stav: uzrok propadanja i ispravka oslonca stopala](docs/q-stance-fix.md).
+
+[Zajednička biblioteka animacija, standard skeleta i dodavanje igrača](docs/animation-library.md).
 
 [Shaq: popravka težina prstiju u GLB-u](docs/shaq-finger-skinning-fix.md).
 

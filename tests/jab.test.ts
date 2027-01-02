@@ -233,7 +233,7 @@ async function recording(path: string) {
 test('Shaq’s filmed jab steps one foot out ahead and back while the other one stays down', async (t) => {
   const shaq = await loadCharacter('shaq');
   t.after(() => shaq.dispose());
-  const layup = await recording(ANIMATION_PATHS.shaq.layup);
+  const layup = await recording(ANIMATION_PATHS.layup);
   const at = (bone: string) => shaq.bones[bone].getWorldPosition(new Vector3());
   shaq.reset();
   const rest = { LeftFoot: at('LeftFoot'), RightFoot: at('RightFoot'), Hips: at('Hips') };

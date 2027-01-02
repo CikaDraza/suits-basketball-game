@@ -36,7 +36,7 @@ test('defense clip drives only the existing Shaq rig while preserving cached ass
   };
   const [active, source] = await Promise.all([
     load(MODEL_PATHS.shaq),
-    load(ANIMATION_PATHS.shaq.defense),
+    load(ANIMATION_PATHS.defense),
   ]);
   const target = clone(active.scene);
   isolateWalkingCharacter(target);

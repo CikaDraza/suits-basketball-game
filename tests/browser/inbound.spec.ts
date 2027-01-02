@@ -245,7 +245,7 @@ test('the scorer keeps the left-sideline inbound, but last-touch out awards the 
   try {
     await expect
       .poll(async () => ((await snapshot(page)).player as { charge: number }).charge)
-      .toBeGreaterThan(0.2);
+      .toBeGreaterThanOrEqual(config.shots.perfectTime);
   } finally {
     await page.keyboard.up('r');
   }

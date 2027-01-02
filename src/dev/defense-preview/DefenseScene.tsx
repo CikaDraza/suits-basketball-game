@@ -5,10 +5,9 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ANIMATION_PATHS, MODEL_PATHS } from '../../game/assets/manifest';
 import { bindAnimationClip } from '../../game/assets/animationClip';
 import { isolateWalkingCharacter } from '../../game/entities/importedWalk';
-import { SHAQ_DEFENSE_CLIP } from '../../game/entities/importedDefense';
+import { DEFENSE_CLIP } from '../../game/entities/importedDefense';
 
 const base = import.meta.env.BASE_URL;
-const DEFENSE_CLIP = SHAQ_DEFENSE_CLIP;
 export type DefenseReport = ReturnType<typeof bindAnimationClip>['report'];
 export interface DefensePreviewApi {
   report: DefenseReport;
@@ -34,7 +33,7 @@ export function DefenseScene({
   speed,
   restart,
   onReport,
-  assetPath = ANIMATION_PATHS.shaq.defense,
+  assetPath = ANIMATION_PATHS.defense,
   clipName = DEFENSE_CLIP,
   apiKey = '__DEFENSE_PREVIEW__',
 }: {

@@ -20,7 +20,9 @@ export default defineConfig({
     serviceWorkers: 'block',
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      args: process.env.PLAYWRIGHT_NATIVE_GPU
+        ? ['--enable-gpu', '--use-gl=angle', '--use-angle=gl']
+        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },
   },
   webServer: externalBaseURL

@@ -8,7 +8,7 @@ import { COURT } from '../src/game/court/constants';
 import { config } from '../src/game/data/gameConfig';
 import { createDunkGrip } from '../src/game/entities/dunkGrip';
 import { createHandContactPose } from '../src/game/entities/handContactPose';
-import { createImportedDefense, SHAQ_DEFENSE_CLIP } from '../src/game/entities/importedDefense';
+import { createImportedDefense, DEFENSE_CLIP } from '../src/game/entities/importedDefense';
 import { loadCharacter } from './helpers/loadCharacter';
 
 const rim = new Vector3(COURT.BASKET_X, COURT.RIM_Y, 0);
@@ -18,7 +18,7 @@ async function setup() {
   const active = await loadCharacter('shaq');
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'CPUDunk', loadTexture: async () => new Texture() }));
-  const bytes = await readFile(`public/${ANIMATION_PATHS.shaq.defense}`);
+  const bytes = await readFile(`public/${ANIMATION_PATHS.defense}`);
   const source = await loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
@@ -43,7 +43,7 @@ test('hanging from the rim after a dunk, his arms are the stance’s filmed hand
   defense.poseFrame('overhead', 1);
   active.model.updateWorldMatrix(true, true);
   // Both collarbones keep the filmed frame: only the arm, forearm and hand go to the rim.
-  const clip = source.animations.find((c) => c.name === SHAQ_DEFENSE_CLIP)!;
+  const clip = source.animations.find((c) => c.name === DEFENSE_CLIP)!;
   assert.ok(clip);
   const collars = ['LeftShoulder', 'RightShoulder'].map((name) =>
     active.bones[name].quaternion.clone(),

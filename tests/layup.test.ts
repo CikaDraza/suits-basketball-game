@@ -248,7 +248,7 @@ test('let go during the two steps, he finishes them and stops with the ball', as
   assert.equal(p.charge, 0);
 });
 
-test('near the rim the sprint still dunks; at a walk, for Chuck or with the rim behind it is the classic shot', async (t) => {
+test('near the rim the sprint still dunks; at a walk or with the rim behind it is the classic shot', async (t) => {
   // Inside the dunk range the shot button stays the classic shot, and that is the dunk.
   const dunk = await drive(t, { x: 2.9, z: 0.3 });
   assert.ok(distanceToRim(dunk.p) < config.shots.dunkRange);
@@ -271,12 +271,12 @@ test('near the rim the sprint still dunks; at a walk, for Chuck or with the rim 
   assert.ok(walk.p.charge > 0);
   input().flush();
 
-  // Chuck has no filmed moves.
+  // Chuck uses the same two steps.
   const chuck = await drive(t, { x: 4.9, z: 0.6 }, { legend: 'chuck' });
   input().setAction('actionA', true);
   chuck.step(1 + PRESS);
-  assert.equal(chuck.p.shotKind, 'jumper');
-  assert.equal(chuck.p.move, null);
+  assert.equal(chuck.p.shotKind, 'layup');
+  assert.ok(chuck.p.move?.clip.startsWith('layup'));
   input().flush();
 
   // Sprinting away from the rim: no layup behind his back.

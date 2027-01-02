@@ -484,7 +484,7 @@ test('R1 held on a gamepad through the shot runs him only once it is let go and 
   assert.equal(p.sprintWait, false);
 });
 
-test('a short RS flick stays a dribble move, and only Shaq’s RS sides are filmed moves', async (t) => {
+test('a short RS flick stays a dribble move, and a sustained side input uses the filmed hook on Chuck too', async (t) => {
   const { p, step, hold, letGo } = await live(t);
   const dribbles = duel.dribbles;
   hold('left');
@@ -499,7 +499,7 @@ test('a short RS flick stays a dribble move, and only Shaq’s RS sides are film
   const chuck = await live(t, 'chuck');
   chuck.hold('left');
   chuck.step(HOLD + 3);
-  assert.equal(chuck.p.shotKind, 'jumper');
-  assert.equal(chuck.p.move, null);
+  assert.equal(chuck.p.shotKind, 'hookLeft');
+  assert.equal(chuck.p.move?.clip, 'hookLeft');
   assert.ok(chuck.p.charge > 0);
 });

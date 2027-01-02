@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { ASSET_MANIFEST, ANIMATION_PATHS } from '../game/assets/manifest.ts';
+import { ASSET_MANIFEST, animationPaths } from '../game/assets/manifest.ts';
 import type { Plugin } from 'vite';
 
 export interface ServiceWorkerBuild {
@@ -38,12 +38,7 @@ export function serviceWorkerBuild(
     .update(shell.join('\n'))
     .digest('hex')
     .slice(0, 12);
-  const offline = [
-    ...ASSET_MANIFEST.map((asset) => asset.path),
-    ...Object.entries(ANIMATION_PATHS.shaq)
-      .filter(([name]) => name !== 'pushBoth45')
-      .map(([, path]) => path),
-  ];
+  const offline = [...ASSET_MANIFEST.map((asset) => asset.path), ...animationPaths(false)];
   return { version, shell, files, offline };
 }
 

@@ -1,3 +1,4 @@
+import type { StealId } from './animationEvents';
 import type { Legend } from '../data/gameConfig';
 import type { DefensiveHands } from '../input/defensiveHands';
 import type { SmallJump } from './smallJump';
@@ -80,11 +81,17 @@ export interface Fighter {
   /** His next drive into the other may bump him: it is spent on a bump until he eases off. */
   bumpReady: boolean;
   steal: number;
-  /**
-   * A swipe at the ball on the shot button in defense, one hand at a time from above down onto
-   * it: which hand (0 left, 1 right), seconds into it, and whether it has reached the ball.
-   */
-  swipe: { hand: 0 | 1; time: number; hit: boolean } | null;
+  /** The ball stays live until the bend reaches it. Keep the contact point during the lift. */
+  pickup: { time: number; caught: boolean; origin: PassPoint } | null;
+  /** Seconds of simulation and the corresponding clip clock. Hand 0 is left. */
+  swipe: {
+    id: StealId;
+    hand: 0 | 1;
+    time: number;
+    elapsed: number;
+    contactAt: number;
+    hit: boolean;
+  } | null;
   /** When his next swipe may start: a moment after the last one. */
   swipeReadyAt: number;
   /** The dribble his last swipe missed: the attacker's hand and the ball's spot then. */

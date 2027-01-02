@@ -310,6 +310,12 @@ for (const cap of [0, 20])
           )
           .toBe(1);
         await settle(page, 0.8);
+        // Human defenders enter the low stance manually. Proximity alone is CPU-only.
+        expect(await page.evaluate(() => window.__TEST__!.getLocomotion!(0)!.posture)).toBe(
+          'upright',
+        );
+        await tapQ(page);
+        await settle(page, 0.8);
         const guard = await recordSegment('guard', 0.4);
         // nobody is launched by the ball becoming solid next to them
         const heights = await page.evaluate(() => {
@@ -329,7 +335,7 @@ for (const cap of [0, 20])
             state: ball.state,
           };
         });
-        expect(guard.at(-1)!.gait.posture, JSON.stringify(guardInfo)).toBe('defensive');
+        expect(guard.at(-1)!.gait.posture, JSON.stringify(guardInfo)).toBe('post');
         expect(guard.at(-1)!.gait.upper).toBe('guard');
         await page.evaluate(() => window.__TEST__!.setDebugFlag('footContacts', true));
         // At low render rates the six-frame minimum extends these intervals. Use
@@ -349,7 +355,7 @@ for (const cap of [0, 20])
             Math.hypot(f.x - f.opponentPosition.x, f.z - f.opponentPosition.z),
             'defense fixture left guard range',
           ).toBeLessThan(config.defense.guardRange);
-          expect(f.gait.posture, 'defense fixture lost its defensive posture').toBe('defensive');
+          expect(f.gait.posture, 'defense fixture lost its defensive posture').toBe('post');
         }
         // a defender facing his man steps sideways/backward, never walks forward away from him
         // (as he slides past, the angle to his man turns part of a slide into a backpedal)

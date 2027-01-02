@@ -6,11 +6,12 @@ import {
   type AnimationClip,
   type Object3D,
 } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 import { config } from '../data/gameConfig';
 import type { SmallJump } from '../simulation/smallJump';
 
-export const SMALL_JUMP_CLIP = 'SHAQ_SMALL_BLOCK_JUMP_V01';
+export const SMALL_JUMP_CLIP = RECORDINGS.block.clip;
 /** Quaternion-only posing in the existing Character pass. Root motion never reaches Rapier. */
 export function createImportedJump(
   model: Object3D,
@@ -19,7 +20,7 @@ export function createImportedJump(
 ) {
   const original = clips.find((clip) => clip.name === SMALL_JUMP_CLIP);
   if (!original) throw new Error(`Missing verified jump: ${SMALL_JUMP_CLIP}`);
-  const { clip } = bindAnimationClip(source, model, original);
+  const clip = playbackClip(source, model, original);
   const tracks = clip.tracks.flatMap((track) => {
     const parsed = PropertyBinding.parseTrackName(track.name);
     if (parsed.propertyName !== 'quaternion') return [];

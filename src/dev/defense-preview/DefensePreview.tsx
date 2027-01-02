@@ -52,7 +52,7 @@ export default function DefensePreview({ jump = false }: { jump?: boolean }) {
                 onReport={setReport}
                 {...(jump
                   ? {
-                      assetPath: ANIMATION_PATHS.shaq.smallJump,
+                      assetPath: ANIMATION_PATHS.smallJump,
                       clipName: 'SHAQ_SMALL_BLOCK_JUMP_V01',
                       apiKey: '__JUMP_PREVIEW__' as const,
                     }

@@ -425,7 +425,7 @@ test('a login page cannot replace a model', async () => {
 });
 
 test('active worker verifies the complete game and saves only missing assets on request', async () => {
-  assert.equal(BUILD.offline.length, 12);
+  assert.equal(BUILD.offline.length, 15);
   assert.ok(BUILD.offline.includes('models/animations/shaq_shoot_clean.glb'));
   assert.ok(!BUILD.offline.some((p) => p.includes('archives/') || p.includes('45_clean')));
   const world = boot({ ...BUILD, offline: [publicFiles[0]] });

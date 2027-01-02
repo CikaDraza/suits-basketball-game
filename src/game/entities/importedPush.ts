@@ -7,7 +7,8 @@ import {
   type AnimationClip,
   type Object3D,
 } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 import { config } from '../data/gameConfig';
 import { clamp, dampingFactor } from '../utils/math';
 import type { LegRig } from './legRig';
@@ -15,10 +16,10 @@ import type { LegRig } from './legRig';
 export type PushMove = 'forearm-right' | 'forearm-left' | 'both-90' | 'both-45';
 /** `contact`: when the recorded arms meet the opponent, in seconds of the clip. */
 const MOVES: Record<PushMove, { clip: string; contact: number; loop?: boolean }> = {
-  'forearm-right': { clip: 'SHAQ_PUSH_FOREARM_RIGHT_V01', contact: 0.36, loop: true },
-  'forearm-left': { clip: 'SHAQ_PUSH_FOREARM_LEFT_V01', contact: 0.36, loop: true },
-  'both-90': { clip: 'SHAQ_PUSH_BOTH_HANDS_90_V01', contact: 0.34 },
-  'both-45': { clip: 'SHAQ_PUSH_BOTH_HANDS_45_V01', contact: 0.34 },
+  'forearm-right': { clip: RECORDINGS.forearmRight.clip, contact: 0.36, loop: true },
+  'forearm-left': { clip: RECORDINGS.forearmLeft.clip, contact: 0.36, loop: true },
+  'both-90': { clip: RECORDINGS.push.clip, contact: 0.34 },
+  'both-45': { clip: RECORDINGS.push45.clip, contact: 0.34 },
 };
 const LEGS = /(?:Left|Right)(?:UpLeg|Leg|Foot|Toe)/;
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -114,7 +115,7 @@ export function createImportedPush(
   ][]) {
     const asset = assets.find(({ animations }) => animations.some((clip) => clip.name === name));
     if (!asset) continue;
-    const { clip } = bindAnimationClip(
+    const clip = playbackClip(
       asset.scene,
       model,
       asset.animations.find((candidate) => candidate.name === name)!,
@@ -139,8 +140,7 @@ export function createImportedPush(
     });
     moves.set(move, { clip, loop, tracks, reach: measure(move, tracks, contact) });
   }
-  if (!moves.has('forearm-right') || !moves.has('both-90'))
-    throw new Error('Missing verified push clips');
+  if (!moves.size) throw new Error('Missing verified push clips');
 
   /** Read the contact pose once from the clip itself, then put the bind pose back. */
   function measure(

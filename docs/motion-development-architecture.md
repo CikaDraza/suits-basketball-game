@@ -90,6 +90,14 @@ report. No warning is a guarantee of visually natural motion; no warning is also
 not a guarantee that a pose is correct. The JSON retains measurements for further
 rules and explicit before/after comparisons.
 
+## ANIMATION-LIBRARY-1 — shared recordings and rig compatibility
+
+[The shared animation library](animation-library.md) resolves semantic IDs, individual
+takes and rig-specific rotations before the first pose. Each slot owns its controller
+and its skeleton clone. The fixed step in Duel validates possession at the hand contact
+marker. Character samples that clock and applies existing planted-foot and palm
+corrections. Diagnostics remain read-only.
+
 ## ANIM-CORE-1 — future animation ownership contract
 
 DIAG-1 reports current ownership. It does not install a new animation controller or

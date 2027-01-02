@@ -10,7 +10,7 @@ import { aimPush, createImportedPush, type PushMove } from '../src/game/entities
 import { createLegRig } from '../src/game/entities/legRig';
 
 const tuning = config.animation.importedPush;
-const { pushForearm, pushBoth, pushBoth45 } = ANIMATION_PATHS.shaq;
+const { pushForearm, pushBoth, pushBoth45 } = ANIMATION_PATHS;
 const loader = new GLTFLoader();
 loader.register(() => ({ name: 'CPUPush', loadTexture: async () => new Texture() }));
 const recordings = Promise.all(
@@ -222,5 +222,8 @@ test('a second shove starts over, a held push repeats, and a build without the c
   assert.equal(shipped.has('both-45'), false);
   shipped.step(1, { move: 'both-45', age: 0 }, false);
   assert.equal(shipped.debug.phase, 'inactive');
-  assert.throws(() => createImportedPush(model, assets.slice(0, 1)), /Missing verified push clips/);
+  const partial = createImportedPush(model, assets.slice(0, 1));
+  assert.equal(partial.has('forearm-right'), true);
+  assert.equal(partial.has('both-90'), false);
+  assert.throws(() => createImportedPush(model, []), /Missing verified push clips/);
 });

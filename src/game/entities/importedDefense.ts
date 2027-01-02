@@ -1,9 +1,10 @@
 import { Bone, Object3D, PropertyBinding, Quaternion, QuaternionLinearInterpolant } from 'three';
 import type { AnimationClip } from 'three';
-import { bindAnimationClip } from '../assets/animationClip';
+import { RECORDINGS } from '../assets/manifest';
+import { playbackClip } from '../assets/animationLibrary';
 import { config } from '../data/gameConfig';
 
-export const SHAQ_DEFENSE_CLIP = 'SHAQ_DEFENSE_SEQUENCE_V01';
+export const DEFENSE_CLIP = RECORDINGS.defense.clip;
 /**
  * A filmed frame of the stance an arm can hold: low, on its way out from his side with the
  * wrist half a metre off the hip; spread out to the side; or overhead.
@@ -21,9 +22,9 @@ export function createImportedDefense(
   source: Object3D,
   clips: readonly AnimationClip[],
 ) {
-  const sourceClip = clips.find((clip) => clip.name === SHAQ_DEFENSE_CLIP);
-  if (!sourceClip) throw new Error(`Missing animation clip: ${SHAQ_DEFENSE_CLIP}`);
-  const { clip } = bindAnimationClip(source, model, sourceClip);
+  const sourceClip = clips.find((clip) => clip.name === DEFENSE_CLIP);
+  if (!sourceClip) throw new Error(`Missing animation clip: ${DEFENSE_CLIP}`);
+  const clip = playbackClip(source, model, sourceClip);
   const tracks = clip.tracks.flatMap((track) => {
     const parsed = PropertyBinding.parseTrackName(track.name);
     if (parsed.propertyName !== 'quaternion') return [];
